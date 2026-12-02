@@ -1,0 +1,1 @@
+Bibliotecas de terceiros usadas pelo app.
