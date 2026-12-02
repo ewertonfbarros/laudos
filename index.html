@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laudos de Entorpecentes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<meta name="theme-color" content="#3b6fd4">
+<style>
+:root{--c:#3b6fd4;--bg:#f3f5f9;--card:#fff;--line:#d9dee8;--txt:#1d2433;--mut:#667085;--ok:#1f8a4c;--warn:#b54708;--pos:#c0262d;--neg:#2563eb}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.4 "Segoe UI",system-ui,Arial,sans-serif;color:var(--txt);background:var(--bg)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 10px;color:var(--txt)}
+button:hover{border-color:var(--c)}
+button.pri{background:var(--c);border-color:var(--c);color:#fff}
+button.sm{padding:3px 7px;font-size:12px}
+button.ghost{border-color:transparent;background:transparent}
+button.danger:hover{border-color:#c0262d;color:#c0262d}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 7px;background:#fff;color:var(--txt);width:100%}
+textarea{resize:vertical;min-height:54px}
+input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--c) 35%,transparent);border-color:var(--c)}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
+.topbar{height:52px;display:flex;align-items:center;gap:8px;padding:0 14px;background:#fff;border-bottom:1px solid var(--line)}
+.topbar h1{font-size:16px;margin:0 12px 0 0;white-space:nowrap}
+.topbar .sp{flex:1}
+.status{font-size:12px;color:var(--mut)}
+.layout{display:grid;grid-template-columns:230px minmax(480px,1fr) minmax(420px,46%);height:calc(100% - 52px)}
+aside{border-right:1px solid var(--line);background:#fff;display:flex;flex-direction:column;min-height:0}
+aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line)}
+#lista{overflow:auto;flex:1}
+#lista .it{padding:8px 10px;border-bottom:1px solid #eef0f4;cursor:pointer}
+#lista .it:hover{background:#f6f8fc}
+#lista .it.on{background:color-mix(in srgb,var(--c) 12%,#fff);border-left:3px solid var(--c)}
+#lista .it b{display:block;font-size:12px;word-break:break-all}
+#lista .it span{font-size:11px;color:var(--mut)}
+#form{overflow:auto;padding:14px;min-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.card>h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.card>h2 .sp{flex:1}
+.grid{display:grid;gap:8px 10px;grid-template-columns:repeat(12,1fr)}
+.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c9{grid-column:span 9}.c12{grid-column:span 12}
+.hint{font-size:12px;color:var(--mut)}
+.item{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;background:#fff;overflow:hidden}
+.item.active{border-color:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 20%,transparent)}
+.item-h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f7f9fd;border-bottom:1px solid var(--line)}
+.item-h .letra{font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
+.item-h select{width:auto;max-width:330px}
+.item-h .sp{flex:1}
+.item-b{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:10px}
+.fotos{display:flex;flex-direction:column;gap:6px}
+.drop{border:2px dashed var(--line);border-radius:8px;min-height:110px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--mut);cursor:pointer;padding:6px}
+.drop.over{border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,#fff)}
+.thumb{position:relative}
+.thumb img{width:100%;border-radius:6px;display:block;border:1px solid var(--line)}
+.thumb button{position:absolute;top:3px;right:3px;padding:0 6px;background:#fffd}
+.sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--c);margin:4px 0 -2px;grid-column:span 12}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-radius:999px;padding:3px 10px;font-size:12px;user-select:none}
+.chip.P{background:#fde8e8;border-color:var(--pos);color:var(--pos);font-weight:600}
+.chip.N{background:#e6efff;border-color:var(--neg);color:var(--neg);font-weight:600}
+.gen{font-size:12.5px;background:#f7f9fd;border:1px solid var(--line);border-radius:6px;padding:7px 9px;color:#344054}
+.chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--txt);margin:0}
+.chk input{width:auto}
+.addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.addbar select{width:auto;max-width:360px}
+#warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
+#previewWrap{overflow:auto;background:#e6e9ef;padding:14px;border-left:1px solid var(--line);min-height:0}
+.pv-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
+#preview{background:#fff;width:210mm;padding:10mm 20mm 8mm;box-shadow:0 1px 6px #0002;transform-origin:top left}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;width:min(920px,94vw);max-height:90vh}
+dialog::backdrop{background:#0006}
+.dlg-h{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.dlg-h h3{margin:0;font-size:15px;flex:1}
+.dlg-b{padding:14px 16px}
+.dlg-f{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line);position:sticky;bottom:0;background:#fff}
+.rowed{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.filled{background:#ecfdf3!important;transition:background 1.5s}
+
+/* ===== Documento (prévia e impressão) ===== */
+.doc{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000}
+.doc p{margin:0;text-align:justify}
+.doc p.first{text-indent:1.25cm}
+.doc p.mat{padding-left:.75cm}
+.doc p.hang{padding-left:1.27cm;text-indent:-.63cm}
+.doc p.center{text-align:center}
+.doc p.left{text-align:left}
+.doc h2{font-size:12pt;margin:12pt 0 0;font-weight:700}
+.doc h2 u{text-decoration:underline}
+.doc .cap{font-size:9pt;line-height:1.2;margin-top:4pt;text-align:left}
+.doc table.mass{border-collapse:collapse;margin:2pt auto 0;width:16.4cm;font-size:11pt;line-height:1.15}
+.doc table.mass th,.doc table.mass td{text-align:center;padding:2px 4px;font-weight:400;vertical-align:middle}
+.doc table.mass thead th{border-top:1.2px solid #000;border-bottom:1.2px solid #000}
+.doc table.mass td{border-bottom:.6px solid #000}
+.doc table.mass tr:last-child td{border-bottom:1.2px solid #000}
+.doc .sig{text-align:center;line-height:1.2;margin-top:24pt}
+.doc .sig .l1{display:inline-block;border-bottom:1px solid #000;padding:0 18px;font-style:italic}
+.doc figure{margin:6pt 0 4pt;text-align:center;break-inside:avoid}
+.doc figure img{max-width:10cm;max-height:7.5cm;border:1px solid #999}
+.doc figcaption{font-size:10pt;line-height:1.2;margin-top:2pt}
+.doc .pb{border-top:1px dashed #aab;margin:14pt 0 4pt;height:0}
+.hdr{display:grid;grid-template-columns:2.6cm 1fr auto;align-items:center;gap:8px;font-family:Calibri,Carlito,Arial,sans-serif;font-weight:700;color:var(--hc,#3b6fd4);font-size:10.5pt;line-height:1.25}
+.hdr .logo img{max-height:2.4cm;max-width:2.5cm;display:block}
+.hdr .logo .ph{width:2.3cm;height:2.3cm;border:1px dashed #bbb;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8pt;color:#999;font-weight:400;text-align:center}
+.hdr .end{text-align:right;border-left:4px solid var(--hc,#3b6fd4);padding-left:10px}
+.hdr-line{border-bottom:3px solid var(--hc,#3b6fd4);margin:4px 0 14pt}
+.ftr{background:var(--hc,#3b6fd4);color:#fff;font-family:Calibri,Carlito,Arial,sans-serif;font-size:8pt;text-align:center;padding:3px 8px;line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ftr .pg{float:right}
+#preview .ftr{margin-top:20pt}
+#print-root{display:none}
+#mnav{display:none}
+/* ===== Celular / telas estreitas ===== */
+@media (max-width:860px){
+  .topbar{height:auto;flex-wrap:wrap;gap:6px;padding:8px}
+  .topbar h1,.topbar .sp,.status{display:none}
+  .topbar button{font-size:12.5px;padding:7px 9px;flex:1 1 auto}
+  .layout{display:block;height:calc(100dvh - var(--tb,96px) - 56px)}
+  .layout>aside,.layout>#form,.layout>#previewWrap{display:none;height:100%;overflow:auto;border:0}
+  body[data-view="lista"] .layout>aside{display:flex}
+  body[data-view="form"] .layout>#form{display:block}
+  body[data-view="preview"] .layout>#previewWrap{display:block}
+  #form{padding:10px}
+  .card{padding:10px}
+  .grid>*{grid-column:span 12!important}
+  .grid>.c2,.grid>.c3{grid-column:span 6!important}
+  .item-h{flex-wrap:wrap}
+  .item-h select[data-modelo]{max-width:none;flex:1 1 100%;order:9}
+  .item-b{grid-template-columns:1fr}
+  .drop{min-height:70px;font-size:14px}
+  .fotos{flex-direction:row;flex-wrap:wrap}.fotos .thumb{width:110px}.fotos .drop{flex:1 1 100%}
+  .addbar select{max-width:100%;flex:1 1 100%}
+  input,select,textarea{font-size:16px} /* evita zoom automático no Android/iOS */
+  #mnav{display:flex;position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid var(--line);z-index:5}
+  #mnav button{flex:1;border:0;border-radius:0;background:#fff;font-size:13px;color:var(--mut)}
+  #mnav button.on{color:var(--c);font-weight:700;border-top:3px solid var(--c)}
+}
+@media print{
+  body>*:not(#print-root){display:none!important}
+  html,body{background:#fff;height:auto}
+  #print-root{display:block}
+  #print-root table.pt{width:100%;border-collapse:collapse}
+  #print-root table.pt>thead>tr>td,#print-root table.pt>tbody>tr>td,#print-root table.pt>tfoot>tr>td{padding:0}
+  #print-root .pbrow{break-before:page}
+  #print-root .foot-space{height:17mm}
+  #print-root .pfoot{position:fixed;left:0;right:0;bottom:0}
+  #print-root .ftr .pg{display:none}
+  .doc figure{break-inside:avoid}
+  .doc h2{break-after:avoid}
+}
+</style>
+<style id="pageStyle">@page{size:A4;margin:8mm 20mm 12mm 20mm}</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>Laudos de Entorpecentes</h1>
+  <button id="bReq" title="Ler o PDF ou a foto da requisição e preencher o Histórico">Importar requisição</button>
+  <button id="bDocx" class="pri">Gerar Word (.docx)</button>
+  <button id="bPdf">Gerar PDF</button>
+  <span class="sp"></span>
+  <span class="status" id="status"></span>
+  <button id="bCfg">Configurações</button>
+</div>
+<div class="layout">
+  <aside>
+    <div class="tools">
+      <button id="bNovo" class="pri">+ Novo laudo</button>
+      <div style="display:flex;gap:6px"><button id="bDup" style="flex:1">Duplicar</button><button id="bDel" class="danger" style="flex:1">Excluir</button></div>
+      <input id="busca" placeholder="Buscar nº, investigado…">
+    </div>
+    <div id="lista"></div>
+    <div class="tools" style="border-top:1px solid var(--line);border-bottom:0">
+      <div style="display:flex;gap:6px"><button id="bExp" style="flex:1" title="Exportar todos os laudos e configurações">Backup</button><button id="bImp" style="flex:1" title="Restaurar um backup">Restaurar</button></div>
+      <input type="file" id="fImp" accept=".json" hidden>
+    </div>
+  </aside>
+  <main id="form"></main>
+  <section id="previewWrap">
+    <div class="pv-top"><span>Prévia do laudo</span><span id="pvInfo"></span></div>
+    <ul id="warn"></ul>
+    <div id="pvScale"><div id="preview" class="doc"></div></div>
+  </section>
+</div>
+<nav id="mnav"><button data-view="lista">📁 Laudos</button><button data-view="form" class="on">✏️ Editar</button><button data-view="preview">📄 Prévia</button></nav>
+<div id="print-root"></div>
+
+<dialog id="dlgReq">
+  <div class="dlg-h"><h3>Importar requisição</h3><button class="ghost" data-close>✕</button></div>
+  <div class="dlg-b">
+    <div id="reqFileWarn"></div>
+    <div class="drop" id="reqDrop" style="min-height:90px">📄 Clique ou arraste aqui o <b>&nbsp;PDF da requisição&nbsp;</b> (inclusive assinado) ou uma <b>&nbsp;foto&nbsp;</b> dela</div>
+    <input type="file" id="reqFile" accept=".pdf,.p7s,application/pdf,image/*" hidden>
+    <div id="reqProg" class="hint" style="margin:6px 0"></div>
+    <label style="margin-top:8px">Texto lido (você também pode colar o texto da requisição aqui)</label>
+    <textarea id="reqTxt" style="min-height:180px" placeholder="O texto extraído aparece aqui…"></textarea>
+    <div id="reqOut" class="hint" style="margin-top:8px"></div>
+  </div>
+  <div class="dlg-f"><button data-close>Fechar</button><button class="pri" id="reqGo">Preencher campos</button></div>
+</dialog>
+
+<dialog id="dlgCfg">
+  <div class="dlg-h"><h3>Configurações</h3><button class="ghost" data-close>✕</button></div>
+  <div class="dlg-b" id="cfgBody"></div>
+  <div class="dlg-f"><button id="cfgExp" title="Gera um arquivo só com as configurações (sem laudos) para levar ao celular; lá, use Restaurar" style="margin-right:auto">Exportar configurações</button><button data-close>Cancelar</button><button class="pri" id="cfgSave">Salvar configurações</button></div>
+</dialog>
+
+<script src="listas.js"></script>
+<script src="config-local.js" onerror="void 0"></script>
+<script>
+'use strict';
+/* ================= Utilidades ================= */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const xe=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const debounce=(f,ms)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+const letra=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+const pad2=n=>String(n).padStart(2,'0');
+const ponto=s=>{s=String(s||'').trim();return !s?'':/[.!?]$/.test(s)?s:s+'.'};
+const semAcento=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+function canonico(v,lista){const k=semAcento(v);if(!k)return String(v||'').trim();const f=(lista||[]).find(x=>semAcento(x)===k);return f||String(v).trim()}
+function juntar(arr){if(arr.length<=1)return arr.join('');return arr.slice(0,-1).join(', ')+' e '+arr[arr.length-1]}
+function parseNum(v){if(v===null||v===undefined)return NaN;let s=String(v).trim().replace(/\s|g$/gi,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)}
+
+/* ---- Números por extenso ---- */
+const UN=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
+const DZ=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
+const CT=['','cento','duzentos','trezentos','quatrocentos','quinhentos','seiscentos','setecentos','oitocentos','novecentos'];
+const unid=(n,f)=>f&&n===1?'uma':f&&n===2?'duas':UN[n];
+function ate999(n,f){if(!n)return'';if(n===100)return'cem';const c=Math.floor(n/100),r=n%100,p=[];if(c)p.push(f&&c>1?CT[c].replace(/os$/,'as'):CT[c]);if(r){if(r<20)p.push(unid(r,f));else{const d=Math.floor(r/10),u=r%10;p.push(u?DZ[d]+' e '+unid(u,f):DZ[d])}}return p.join(' e ')}
+function extenso(n,f=false){n=Math.floor(n);if(n===0)return'zero';const mi=Math.floor(n/1e6),mil=Math.floor(n/1e3)%1000,r=n%1000,p=[];
+  if(mi)p.push(mi===1?'um milhão':ate999(mi,false)+' milhões');
+  if(mil)p.push(mil===1?'mil':ate999(mil,f)+' mil');
+  if(r)p.push((p.length&&(r<100||r%100===0)?'e ':'')+ate999(r,f));
+  return p.join(' ')}
+function massaExtenso(v){const t=Math.round(v*100),g=Math.floor(t/100),cg=t%100;
+  const gs=g?extenso(g)+(g===1?' grama':' gramas'):'',cs=cg?extenso(cg)+(cg===1?' centigrama':' centigramas'):'';
+  return g&&cg?gs+' e '+cs:(gs||cs||'zero grama')}
+const fmtMassa=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' g';
+const massaCompleta=v=>`${fmtMassa(v)} (${massaExtenso(v)})`;
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const fmtData=d=>{if(!d)return'';const[y,m,dd]=d.split('-');return`${dd}/${m}/${y}`};
+const fmtHora=h=>{if(!h)return'';const[a,b]=h.split(':');return`${a}h${b}min`};
+const dataExtensa=d=>{if(!d)return'';const[y,m,dd]=d.split('-').map(Number);return`${dd} de ${MESES[m-1]} de ${y}`};
+
+/* ================= Configuração padrão ================= */
+const ESPEC='{espectrometro}';
+const DEFAULT_CFG={
+  // Valores genéricos. Os dados do órgão e do perito vêm de config-local.js (não publicado) ou do Backup/Configurações.
+  orgLinhas:'NOME DO ÓRGÃO PERICIAL\nDiretoria\nCoordenadoria\nGerência',
+  endLinhas:'Endereço\nCidade-UF',
+  missaoTitulo:'MISSÃO:',
+  missaoTexto:'',
+  cor:'#3b6fd4', logo:'', logoW:0, logoH:0,
+  perito:'', cargo:'Perito Oficial Criminal', matricula:'',
+  diretoriaIntro:'Diretoria de Laboratório Forense', diretoriaGuarda:'Diretoria de Laboratório Forense',
+  balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC',
+  natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
+  incluirFotos:true, orgaoMap:{}, uf:'MT',
+  delegados:[],
+  delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
+  municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
+  balancas:['Marte AL 500','Toledo 9094'],
+  espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo NICOLET iS10 da marca Thermo Scientific'],
+  siglasLacre:['PJC','PM'],
+  exames:[
+    {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
+    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'},
+    {id:'ftir',rotulo:'Somente FTIR',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'}
+  ],
+  subs:[
+    {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída da lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
+    {id:'mac',rotulo:'Maconha',pos:'Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinóide THC (tetrahidrocanabinol)',neg:'Cannabis sativa L. (MACONHA)',controlada:true,disc:'o Tetrahidrocanabinol (THC) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
+    {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O Ácido Bórico é um sal de caráter levemente ácido, comumente acrescentado à cocaína em sua forma final como coadjuvante, com o objetivo de aumentar os lucros em sua comercialização ilícita. Esta substância possui venda controlada pela Polícia Federal (LISTA IV) – insumos químicos que possam ser destinados à elaboração de cocaína em suas diversas formas. Lei Nº. 10.357, de 27/12/2001; Decreto Nº. 4262 de 10/06/2002; Decreto nº 9.094, de 17/07/2017 e Portaria Nº. 240/MJ, de 12/03/2019.'}
+  ],
+  modelos:[
+    {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
+    {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
+    {id:'m3',nome:'Cocaína · pó esbranquiçado · trouxa transparente, linha branca',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'trouxa',embCor:'transparente',fech:'linha',fechCor:'branca',trouxa:true,exame:'coc',res:{coc:'P'}}},
+    {id:'m4',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, aquecimento',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'aquecimento',trouxa:true,exame:'coc',res:{coc:'P'}}},
+    {id:'m5',nome:'Cocaína · pó esbranquiçado · tubos plásticos cônicos',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'tubo',exame:'coc',res:{coc:'P'}}},
+    {id:'m6',nome:'Maconha · vegetal descompactado · trouxa transparente, nó do plástico',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'descompactado',emb:'trouxa',embCor:'transparente',fech:'no_plastico',trouxa:true,exame:'mac',res:{mac:'P'}}},
+    {id:'m7',nome:'Maconha · vegetal descompactado · ziplock',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'descompactado',emb:'ziplock',embCor:'transparente',exame:'mac',res:{mac:'P'}}},
+    {id:'m8',nome:'Maconha · cigarro artesanal (papel marrom)',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'descompactado',emb:'cigarro',embCor:'marrom',exame:'mac',res:{mac:'P'}}},
+    {id:'m10',nome:'Maconha · vegetal compactado · fita adesiva, "tablete"',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'compactado',emb:'fita',embCor:'marrom',formando:'tablete',exame:'mac',res:{mac:'P'}}},
+    {id:'m11',nome:'Maconha · cigarro parcialmente comburido',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'descompactado',emb:'cigarro',embCor:'branca',cigTipo:'cigarro parcialmente comburido',exame:'mac',res:{mac:'P'}}},
+    {id:'m12',nome:'Cocaína · pó esbranquiçado · trouxa de papel, dobradura',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'trouxa',envMat:'papel',embCor:'branca',fech:'dobradura',formando:'',exame:'coc',res:{coc:'P'}}},
+    {id:'m9',nome:'Ácido bórico · pó esbranquiçado · embalagem transparente sem tampa',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'semtampa',embCor:'transparente',exame:'coc',res:{coc:'N',acb:'P'}}}
+  ]
+};
+if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
+const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
+const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','res'];
+
+function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
+  emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
+  override:false,textoManual:'',massa:'',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
+function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
+  recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',
+  investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',encData:'',encHora:'',
+  docTipo:'Requisição',delegaciaTipo:'',municipio:'',balanca:cfg.balanca,espectrometro:cfg.espectrometro,devTipo:'um'}}
+
+/* ================= Armazenamento (IndexedDB local) ================= */
+const DB={db:null,
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open('laudosEntorpecentes',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+  get(k){return new Promise((res,rej)=>{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
+  set(k,v){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})},
+  del(k){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').delete(k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+};
+let cfg=clone(DEFAULT_CFG), indice=[], caso=null, itemAtivo=0;
+
+const setStatus=t=>{$('#status').textContent=t};
+const salvarCaso=debounce(async()=>{
+  if(!caso)return; caso.atualizadoEm=Date.now();
+  try{await DB.set('caso:'+caso.id,caso);
+    const e={id:caso.id,numero:caso.numero,investigados:caso.investigados,atualizadoEm:caso.atualizadoEm};
+    const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
+    await DB.set('indice',indice); await DB.set('atual',caso.id);
+    setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
+  }catch(err){setStatus('Erro ao salvar: '+err.message)}
+},500);
+function alterado(){setStatus('Salvando…');salvarCaso();atualizarPreview()}
+
+/* ================= Geração dos textos ================= */
+function textoEmbalagem(m,n){
+  const pl=n>1,s=pl?'s':'',ind=pl?'individualmente ':'',emb=pl?'embalagens':'embalagem';
+  const cor=c=>(!c||c==='transparente')?`transparente${s}`:`de cor predominante ${c}`;
+  const fc=(m.fechCor||'').trim()||'___';
+  const formando=f=>f?`, formando ${emb} do tipo "${f}"`:'';
+  const tipoForm=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');
+  switch(m.emb){
+    case 'trouxa':{let f;const papel=m.envMat==='papel',mat=papel?'papel':'plástico';
+      switch(m.fech){
+        case 'linha':f=pl?`fechadas por nós de linhas têxteis de cor ${fc}`:`fechada por nó de linha têxtil de cor ${fc}`;break;
+        case 'aquecimento':f=`fechada${s} por aquecimento do próprio ${mat}`;break;
+        case 'dobradura':f=`fechada${s} por dobradura do próprio ${mat}`;break;
+        case 'fita':f=`fechada${s} por fita adesiva${(m.fechCor||'').trim()?` de cor ${fc}`:''}`;break;
+        case 'grampo':f=`fechada${s} por grampos metálicos`;break;
+        case 'nenhum':f='';break;
+        default:f=pl?`fechadas por nós do próprio ${mat}`:`fechada por nó do próprio ${mat}`}
+      const frag=papel?`fragmento${s} ${pl?'de papéis':'de papel'}`:`fragmento${s} plástico${s}`;
+      return `envolta${s} ${ind}em ${frag} ${cor(m.embCor)}${f?', '+f:''}${formando(tipoForm)}`}
+    case 'fita':return `envolta${s} ${ind}em fragmento${s} de fita adesiva ${cor(m.embCor)}${formando(tipoForm)}`;
+    case 'ziplock':return `acondicionada${s} ${ind}em ${emb} plástica${s} ${cor(m.embCor)}, fechada${s} por pressão, do tipo "ziplock"`;
+    case 'tubo':{const id=(m.tuboId||'').trim();return id?`adicionada${s} ${ind}no interior de tubo${s} plástico${s}, cônico${s}, tampado${s} e identificado${s} como: ${id}`:`adicionada${s} ${ind}no interior de tubo${s} plástico${s}, cônico${s} e tampado${s}`}
+    case 'semtampa':return `acondicionada${s} ${ind}em ${emb} plástica${s} ${cor(m.embCor)}, sem tampa`;
+    case 'cigarro':return `envolta${s} ${ind}em fragmento${s} de papel de cor predominante ${(m.embCor&&m.embCor!=='transparente')?m.embCor:'branca'}, fechada${s} por dobradura do próprio papel, formando ${emb} do tipo "${m.cigTipo||'cigarro artesanal'}"`;
+    case 'sem':return 'sem qualquer tipo de envoltório';
+    case 'livre':return (m.embLivre||'').trim();
+    default:return '';
+  }
+}
+function textoGerado(m){
+  const n=Math.max(1,parseInt(m.qtd)||1);
+  const qtd=`${pad2(n)} (${extenso(n,true)}) ${n>1?'porções':'porção'}`;
+  let desc;
+  if(m.tipo==='vegetal')desc=`material vegetal seco${m.estado?' '+m.estado:''} de tonalidade ${m.tonalidade||'castanho-esverdeada'} constituída por ${m.constituicao||CONSTIT}`;
+  else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
+  else desc=`material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`;
+  const e=textoEmbalagem(m,n);
+  return `${qtd} de ${desc}${e?', '+e:''}.`;
+}
+const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():textoGerado(m);
+function textoExame(m){
+  if(m.exame==='livre')return (m.exameLivre||'').trim().replace(/\.$/,'')||'[exames]';
+  const e=cfg.exames.find(x=>x.id===m.exame);return e?e.texto.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro):'[exames]';
+}
+
+/* ================= Montagem do laudo (modelo de blocos) ================= */
+const T=text=>({text}),Bd=text=>({text,b:true}),It=text=>({text,i:true});
+function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
+
+function montarLaudo(c){
+  const B=[],W=[];
+  const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
+  const H=(n,title,o={})=>B.push({t:'h',n,title,...o});
+  const mats=c.materiais, L=mats.map((_,i)=>letra(i));
+  if(!cfg.perito)W.push('Configure o nome e a matrícula do perito em Configurações (ou restaure seu Backup).');
+  if(!c.numero)W.push('Informe o nº do laudo.');
+  if(!mats.length)W.push('Adicione ao menos um item.');
+
+  P([Bd('LAUDO PERICIAL Nº '),T(c.numero||'________')],{align:'left'});
+  P([Bd('PROTOCOLO Nº '),T(c.protocolo||'________')],{align:'left'});
+
+  H(1,'HISTÓRICO');
+  const lab=(l,v)=>P([Bd(l+': '),T(v)]);
+  lab('Autoridade Requisitante',ponto(c.autoridade)||'________');
+  lab('Órgão Solicitante',ponto(c.orgao)||'________');
+  lab('Documento Solicitante',c.docNumero?`${c.docTipo||'Requisição'} de Nº ${c.docNumero}.`:'________');
+  lab('Data do Documento Solicitante',fmtData(c.docData)||'________');
+  lab('Data e hora do Recebimento',(fmtData(c.recebData)||'__/__/____')+' – '+(fmtHora(c.recebHora)||'__h__min')+'.');
+  lab('Natureza da Perícia',c.natureza);
+  lab('Destino do Laudo',c.destino);
+  let info=(c.infoLivre||'').trim();
+  if(!info){const p=[];if(c.bo)p.push(`Boletim de Ocorrência de Nº ${c.bo}`);if(c.procNumero)p.push(`${c.procTipo} de Nº ${c.procNumero}`);info=p.length?p.join(' e ')+'.':'Não consta no documento.'}
+  lab('Informação Complementar',ponto(info));
+  lab('Nome(s) do(s) Investigado(s)',ponto(c.investigados)||'Não consta no documento.');
+  lab('Nome(s) da(s) Vítima(s)',ponto(c.vitimas)||'Não consta no documento.');
+  lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
+  B.push({t:'gap'});
+  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, o signatário do presente Laudo, ${cfg.cargo} ${cfg.perito}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
+
+  // 2. Descrição
+  H(2,'DESCRIÇÃO DO MATERIAL RECEBIDO');
+  P('Trata-se de:',{align:'left'});
+  const lacres=mats.map(m=>(m.lacre||'').trim());
+  const lacreUnico=lacres.length&&lacres.every(l=>l&&l===lacres[0])?lacres[0]:'';
+  const sigla=c.lacreSigla||'PJC';
+  let fig=0;
+  mats.forEach((m,i)=>{
+    const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
+    if(!lacreUnico&&lacres[i])runs.push(T(` Este material se encontrava armazenado no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacres[i]),T('.'));
+    P(runs,{ind:'mat'});
+    if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig} – Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
+    if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
+  });
+  if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(` no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacreUnico),T('.')])}
+
+  // 3. Massas
+  H(3,'AFERIÇÃO DE MASSA DOS MATERIAIS QUESTIONADOS');
+  B.push({t:'caption',runs:[T(`Tabela 1 – Indica os valores de massas dos materiais aferidos na balança "${c.balanca||cfg.balanca}", desta Gerência.`)]});
+  const rows=mats.map((m,i)=>{
+    const mi=parseNum(m.massa),md=parseNum(m.massaDev);
+    if(m.tipoMassa==='Resquício'&&isNaN(mi))return[[Bd(L[i])],[T('—')],[T('Resquício')],[T(m.semDevolucao||isNaN(md)?'Sem devolução':massaCompleta(md))]];
+    if(isNaN(mi))W.push(`Material ${L[i]}: massa inicial não informada.`);
+    if(!m.semDevolucao&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
+    if(!m.semDevolucao&&!isNaN(md)&&!isNaN(mi)&&md>=mi)W.push(`Material ${L[i]}: massa de devolução maior ou igual à inicial.`);
+    return[[Bd(L[i])],[T(isNaN(mi)?'—':massaCompleta(mi))],[T(m.tipoMassa)],[T(m.semDevolucao?'Sem devolução':isNaN(md)?'—':massaCompleta(md))]];
+  });
+  B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
+
+  // 4. Exames
+  H(4,'EXAMES REALIZADOS');
+  const gE=[];mats.forEach((m,i)=>{const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
+  gE.forEach(g=>{const pl=g.l.length>1;P([T(pl?'As alíquotas dos Materiais ':'A alíquota do Material '),...listaRuns(g.l),T(pl?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
+
+  // 5. Resultados
+  H(5,'RESULTADOS OBTIDOS');
+  P('Após a realização dos exames verificou-se que:',{ind:'first'});
+  const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
+  const gR=[];
+  mats.forEach((m,i)=>{
+    const pos=cfg.subs.filter(s=>m.res&&m.res[s.id]==='P'),neg=cfg.subs.filter(s=>m.res&&m.res[s.id]==='N');
+    if(!pos.length&&!neg.length)W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
+    const parts=[];
+    if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.neg)));
+    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.pos)));
+    const t=parts.join(' e ')||'[resultado]';
+    let g=gR.find(x=>x.t===t);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
+  });
+  const rr=[];gR.forEach((g,k)=>{const pl=g.l.length>1;if(k)rr.push(T(' '));rr.push(T(pl?'As alíquotas dos Materiais ':'A alíquota do Material '),...listaRuns(g.l),T(pl?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
+  P(rr,{ind:'first'});
+
+  // 6. Discussão
+  H(6,'DISCUSSÃO E CONSIDERAÇÕES');
+  P('A correta identificação de uma droga ou substância química depende da utilização de uma rotina analítica baseada em métodos validados não correlatos e na competência do analista, de modo a escolher o método mais apropriado, afastando assim resultados incertos sobre as peças em análise. (SWGDRUG).',{ind:'first'});
+  P('As técnicas para a análise de drogas estão classificadas em três categorias “A”, “B” e “C”, com base no seu potencial de discriminação em relação à amostra questionada. Quando uma técnica de Categoria “A” é incorporada à rotina analítica, pelo menos uma outra técnica, de qualquer categoria, deve ser utilizada. Na ausência de uma análise de Categoria “A”, a rotina analítica adotará ao menos 03 (três) análises diferentes, sendo que duas destas técnicas deverão ser obrigatoriamente de Categoria “B” não correlacionadas, garantindo assim a capacidade discriminatória necessária para identificar inequivocamente a amostra questionada.',{ind:'first'});
+  P('De acordo com o artigo 66 da Lei nº 11.343/2006, serão consideradas substâncias entorpecentes ou capazes de determinar dependência física ou psíquica aquelas que assim forem especificadas em lei ou relacionadas pelo Serviço Nacional de Fiscalização de Medicina e Farmácia, do Ministério da Saúde.',{ind:'first'});
+  const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
+  const subsPos=cfg.subs.filter(s=>usados.has(s.id));
+  const ctrl=subsPos.filter(s=>s.controlada&&s.disc.trim());
+  if(ctrl.length)P('Conforme a portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+juntar(ctrl.map(s=>s.disc.trim().replace(/\.$/,'')))+'.',{ind:'first'});
+  subsPos.filter(s=>!s.controlada&&s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
+
+  // 7. Quesitos
+  H(7,'DOS QUESITOS OFICIAIS');
+  [['1º Quesito: Qual a natureza e características das substâncias enviadas a exame?','Resposta: Vide os itens 2 (Descrição do Material Recebido) e 5 (Resultados Obtidos).'],
+   ['2º Quesito: Podem as mesmas causar dependência física ou psíquica?','Resposta: Vide o item 6 (Discussão e Considerações).'],
+   ['3º Quesito: Qual a massa das substâncias enviadas a exame?','Resposta: Vide o item 3 (Aferição de massa dos materiais questionados).']].forEach(([q,r])=>{P(q,{align:'left'});P(r,{align:'left'})});
+
+  // 8. Considerações finais
+  H(8,'DAS CONSIDERAÇÕES FINAIS');
+  P(mats.length>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
+  const dev=[],sem=[];mats.forEach((m,i)=>(m.semDevolucao?sem:dev).push(L[i]));
+  const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
+  const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
+  const guarda=`, de forma apropriada, na ${cfg.diretoriaGuarda} para a eventualidade de uma nova perícia.`;
+  if(dev.length&&sem.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(', e o restante '+desc(sem)),...itens(sem),T(' ficarão armazenados'+guarda)],{ind:'first'});
+  else if(dev.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(' ficará armazenada'+guarda)],{ind:'first'});
+  else if(sem.length)P([T('O restante '+desc(sem)),...itens(sem),T(' ficará armazenado'+guarda)],{ind:'first'});
+  if(dev.length){
+    const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
+    const DEV={um:'é devolvido com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
+      sao:'são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
+      envelopes:'são devolvidos com o presente laudo, em envelopes plásticos de segurança, lacrados e identificados por ',
+      objetos:'e os objetos encaminhados, são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por '};
+    const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
+    P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
+    if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
+    if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).')}
+  B.push({t:'gap'});
+  if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
+  P(`Nada mais havendo a lavrar é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'} que, relatado pelo signatário, vai devidamente assinado digitalmente pelo mesmo.`,{ind:'first'});
+  B.push({t:'gap'});
+  B.push({t:'sig',nome:cfg.perito,cargo:cfg.cargo,mat:cfg.matricula});
+
+  // 9. Referências
+  H(9,'REFERÊNCIAS BIBLIOGRÁFICAS',{pageBreak:true});
+  [[T('SENASP (Secretaria Nacional de Segurança Pública), '),Bd('Procedimento Operacional Padrão: Perícia Criminal.'),T(' Brasília, 2025.')],
+   [T('MOFFAT, A. C. '),Bd('Clarke’s Analysis Of Drugs and Poisons'),T(', 4ª Edição. Londres: The Pharmaceutical Press, 2011.')],
+   [T('SWGDRUG (Scientific Working Group for the Analysis of Seized Drugs) '),Bd('Recommendations.'),T(' Revision 6.1, 01 nov. 2013. Disponível em: < www.swgdrug.org/Documents/SWGDRUG%20Recommendations%20Version%206-1.pdf> Acesso em: 05 de janeiro de 2026.')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and scientific section. '),Bd('Rapid Testing Methods of Drugs of Abuse.'),T(' Nova York, 1994.')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and scientific section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Nova York, 2009.')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and scientific section. '),Bd('Recommended methods for the identification and analysis of cocaine in seized materials.'),T(' Nova York, 2012.')],
+   [T('SKOOG, D. A.; HOLLES, F. J.; CROUCH, S. R. '),Bd('Princípios de Análise Instrumental'),T('. 6ª Edição, Bookman, 2009.')],
+   [T('VOGEL, A. I., '),Bd('Química Analítica Quantitativa'),T('; 5ª Edição.; São Paulo; Mestre Jou, 1981.')]
+  ].forEach(r=>P([T('•  '),...r],{ind:'hang'}));
+
+  // 10. Glossário
+  H(10,'GLOSSÁRIO',{pageBreak:true});
+  [[Bd('MASSA:'),T(' Para efeito de medida de massas, considera-se massa bruta, como sendo a massa da substância sob análise, acrescida da massa do material que a acondicione ou a envolva (embalagem); Massa líquida, como sendo somente a massa da substância sob análise; Resquício como sendo resíduo de massa ínfima, desprezível e de difícil manuseio.')],
+   [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado para a medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
+   [Bd('Espectroscopia infravermelho com Transformada de Fourier (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro no infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al,'),T(' 2009).')],
+   [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando os mesmos sujeitos a confirmações com exames definitivos com a devida corroboração dos resultados. Em particular, o teste colorimétrico de '),It('Scott'),T(' (para cocaína) é considerado o resultado positivo a partir do resultado de uma coloração azulada do reagente quando em contato com o analito. Já o teste colorimétrico de '),It('Fast Blue Salt B'),T(' (para maconha) é considerado o resultado positivo quando uma coloração avermelhada/violeta é formada com a reação do mesmo com o analito extraído da planta (UNODC, 2009; 2012).')],
+   [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado. (SENASP, 2013).')],
+   [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
+  ].forEach(r=>P([T('•  '),...r],{ind:'first'}));
+  return{blocks:B,warnings:W};
+}
+
+/* ================= Renderização HTML ================= */
+function runsHTML(runs){return runs.map(r=>{let s=esc(r.text);if(r.b)s='<b>'+s+'</b>';if(r.i)s='<i>'+s+'</i>';if(r.u)s='<u>'+s+'</u>';return s}).join('')}
+function headerHTML(){
+  const lines=t=>t.split('\n').map(esc).join('<br>');
+  return `<div class="hdr"><div class="logo">${cfg.logo?`<img src="${cfg.logo}" alt="">`:'<div class="ph">Logo<br>(Configurações)</div>'}</div><div class="org">${lines(cfg.orgLinhas)}</div><div class="end">${lines(cfg.endLinhas)}</div></div><div class="hdr-line"></div>`}
+function footerHTML(){return `<div class="ftr"><span class="pg">Página <b>1</b> de <b>N</b></span>${esc(cfg.missaoTitulo)}<br>${esc(cfg.missaoTexto)}</div>`}
+function blockHTML(b){
+  switch(b.t){
+    case 'p':return `<p class="${b.ind} ${b.align||''}">${runsHTML(b.runs)}</p>`;
+    case 'h':return `${b.pageBreak?'<div class="pb"></div>':''}<h2>${b.n}.&nbsp; <u>${esc(b.title)}</u></h2>`;
+    case 'gap':return '<p>&nbsp;</p>';
+    case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
+    case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(c=>`<td>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    case 'img':return `<figure><img src="${b.src}" alt=""><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
+  }return''}
+let ultimoDoc=null;
+function atualizarPreviewAgora(){
+  if(!caso)return;
+  const d=montarLaudo(caso);ultimoDoc=d;
+  const pv=$('#preview');pv.style.setProperty('--hc',cfg.cor);
+  pv.innerHTML=headerHTML()+d.blocks.map(b=>b.pageBreak&&b.t!=='h'?'<div class="pb"></div>'+blockHTML(b):blockHTML(b)).join('')+footerHTML();
+  $('#warn').innerHTML=d.warnings.map(w=>`<li>${esc(w)}</li>`).join('');
+  $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
+  ajustarZoom();
+}
+const atualizarPreview=debounce(atualizarPreviewAgora,180);
+function ajustarZoom(){const w=$('#previewWrap').clientWidth-28,pv=$('#preview'),base=pv.offsetWidth;const z=Math.min(1,w/base);pv.style.transform=`scale(${z})`;$('#pvScale').style.height=(pv.offsetHeight*z)+'px'}
+window.addEventListener('resize',debounce(ajustarZoom,100));
+
+/* ================= Formulário ================= */
+const TONS=['esbranquiçada','branca','amarelada','bege','amarronzada','rosada','acinzentada','castanho-esverdeada','esverdeada','castanha','marrom'];
+const FORMAS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras','pedra','fragmentos','massa compacta','pasta'];
+const CORES=['transparente','preta','branca','azul','vermelha','verde','amarela','rosa','laranja','marrom','cinza','prata','dourada','lilás','roxa'];
+const EMBS=[['trouxa','Fragmento plástico/papel (trouxa)'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['tubo','Tubo plástico cônico tampado'],['semtampa','Embalagem plástica sem tampa'],['cigarro','Cigarro (papel)'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
+const FECHS=[['no_plastico','Nó do próprio material'],['linha','Nó de linha têxtil'],['aquecimento','Aquecimento do próprio material'],['dobradura','Dobradura do próprio material'],['fita','Fita adesiva'],['grampo','Grampos metálicos'],['nenhum','(sem fechamento)']];
+const FORMANDO=[['','(não informar)'],['trouxa','"trouxa"'],['tablete','"tablete"']];
+const CIGTIPOS=['cigarro artesanal','cigarro','cigarro parcialmente comburido'];
+const opt=(arr,v)=>arr.map(a=>{const[val,lab]=Array.isArray(a)?a:[a,a];return`<option value="${esc(val)}"${val===v?' selected':''}>${esc(lab)}</option>`}).join('');
+const dl=(id,arr)=>`<datalist id="${id}">${arr.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>`;
+const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-k="${k}" value="${esc(caso[k])}" ${attrs}></div>`;
+
+function renderForm(){
+  const c=caso;
+  const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
+  $('#form').innerHTML=`
+  ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
+  <div class="card"><h2>Identificação</h2><div class="grid">
+    ${inp('numero','Nº do laudo','c6','placeholder="313.3.26.9067.2026.000000-A01"')}
+    ${inp('protocolo','Protocolo nº','c3','placeholder="000000/2026"')}
+    ${inp('protPreliminar','Protocolo preliminar nº','c3','placeholder="0000/2026"')}
+  </div></div>
+  <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
+    ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
+    ${inp('autoridade','Autoridade requisitante (digite para buscar)','c12','list="dlDel" autocomplete="off"')}
+    <div class="c6"><label>Delegacia</label><select data-k="delegaciaTipo">${opt([['','— escolher —'],...cfg.delegacias.map(d=>[d,d])],c.delegaciaTipo)}</select></div>
+    ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
+    ${inp('orgao','Órgão solicitante (montado pela delegacia + município; pode editar)','c12','list="dlOrg"')}<datalist id="dlOrg">${orgs.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
+    <div class="c2"><label>Documento</label><select data-k="docTipo">${opt(['Requisição','Ofício'],c.docTipo||'Requisição')}</select></div>
+    ${inp('docNumero','Nº do documento','c2','placeholder="2026.15.00000"')}
+    ${inp('docData','Data da requisição','c3','type="date"')}
+    ${inp('recebData','Data do recebimento','c3','type="date"')}
+    ${inp('recebHora','Hora','c2','type="time"')}
+    ${inp('bo','Boletim de Ocorrência nº','c4','placeholder="2026.000000"')}
+    <div class="c3"><label>Procedimento</label><select data-k="procTipo">${opt(['A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','TCO'],c.procTipo)}</select></div>
+    ${inp('procNumero','Nº do procedimento','c5')}
+    ${inp('infoLivre','Informação complementar (texto livre – substitui BO/procedimento)','c12')}
+    ${inp('investigados','Investigado(s)','c8')}
+    ${inp('vitimas','Vítima(s)','c4')}
+    ${inp('natureza','Natureza da perícia','c8')}
+    ${inp('destino','Destino do laudo','c4')}
+  </div></div>
+  <div class="card"><h2>2–5. Itens periciados <span class="hint" style="font-weight:400">foto · descrição · massa · exame · resultado</span><span class="sp"></span>
+</h2>
+    <div class="grid" style="margin-bottom:10px">
+      <div class="c4"><label>Balança</label><select data-k="balanca">${opt([...new Set([...cfg.balancas,c.balanca].filter(Boolean))],c.balanca||cfg.balanca)}</select></div>
+      <div class="c5"><label>Espectrômetro (FTIR)</label><select data-k="espectrometro">${opt([...new Set([...cfg.espectrometros,c.espectrometro].filter(Boolean))],c.espectrometro||cfg.espectrometro)}</select></div>
+      <div class="c3"><label>Lacre de origem (sigla)</label><input data-k="lacreSigla" value="${esc(c.lacreSigla)}" list="dlSigla">${dl('dlSigla',cfg.siglasLacre)}</div>
+    </div>
+    <div id="itens"></div>
+    <div class="addbar"><button class="pri" data-act="add">+ Item em branco</button>
+      <select id="addModelo"><option value="">+ Item a partir de modelo rápido…</option>${cfg.modelos.map(m=>`<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select>
+      <span class="hint">Dica: com um item selecionado, Ctrl+V cola a foto nele.</span></div>
+  </div>
+  <div class="card"><h2>8. Encerramento</h2><div class="grid">
+    <div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
+    ${inp('lacreDevolucao','Lacre(s) de devolução','c4','placeholder="00000000 (vários: separe por vírgula)"')}
+    ${inp('encData','Data de encerramento','c3','type="date"')}
+    ${inp('encHora','Hora','c3','type="time"')}
+    <div class="c2" style="align-self:end"><button data-act="agora" style="width:100%">Agora</button></div>
+  </div></div>`;
+  renderItens();
+}
+
+function itemHTML(m,i){
+  const L=letra(i);const ex=cfg.exames.map(e=>[e.id,e.rotulo]).concat([['livre','Texto livre']]);
+  const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
+  const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
+  let desc='';
+  if(m.tipo==='solido')desc=mk('tonalidade','Tonalidade','c6','list="dlTon"')+mk('forma','Forma','c6','list="dlForma"');
+  else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+mk('tonalidade','Tonalidade','c4','list="dlTon"')+mk('constituicao','Constituído por','c5');
+  else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
+  let emb=sel('emb','Embalagem','c5',EMBS);
+  if(m.emb==='trouxa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['papel','papel']]);
+  if(['trouxa','fita','ziplock','semtampa','cigarro'].includes(m.emb))emb+=mk('embCor',m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4','list="dlCor"');
+  if(m.emb==='trouxa'){emb+=sel('fech','Fechamento','c4',FECHS);
+    if(m.fech==='linha'||m.fech==='fita')emb+=mk('fechCor',m.fech==='linha'?'Cor da linha':'Cor da fita','c4','list="dlCor"')}
+  if(m.emb==='trouxa'||m.emb==='fita'){const fv=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');emb+=`<div class="c4"><label>Formando embalagem do tipo</label><select data-mi="${i}" data-mk="formando">${opt(FORMANDO,fv)}</select></div>`}
+  if(m.emb==='cigarro')emb+=sel('cigTipo','Tipo','c4',CIGTIPOS,false);
+  if(m.emb==='tubo')emb+=mk('tuboId','Identificado como (opcional)','c7');
+  if(m.emb==='livre')emb+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="embLivre" value="${esc(m.embLivre)}"></div>`;
+  const chips=cfg.subs.map(s=>{const v=(m.res||{})[s.id]||'';return`<button class="chip ${v}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}</button>`}).join('');
+  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button></div>`).join('');
+  return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
+   <div class="item-h"><span class="letra">${L}</span>
+     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['livre','Descrição livre']],m.tipo)}</select>
+     <label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" value="${esc(m.qtd)}" style="width:64px">
+     <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
+     <span class="sp"></span>
+     <button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
+     <button class="sm" data-act="salvarModelo" data-mi="${i}" title="Salvar este item como modelo rápido">★ Modelo</button>
+     <button class="sm" data-act="dupitem" data-mi="${i}">Duplicar</button>
+     <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></div>
+   <div class="item-b">
+     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para fotografar ou escolher a foto do item ${L}`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"></div>
+     <div class="grid">
+       <div class="sec">Descrição</div>${desc}${emb}
+       ${mk('lacre','Lacre de entrada nº','c4','placeholder="00000000"')}
+       <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
+         <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
+         ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
+       <div class="sec">Massa (g)</div>
+       ${mk('massa','Massa inicial','c3','inputmode="decimal" placeholder="0,00"')}
+       ${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'],false)}
+       ${m.semDevolucao?'':mk('massaDev','Massa de devolução','c3','inputmode="decimal" placeholder="0,00"')}
+       <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>
+       <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>
+       <div class="sec">Exame e resultado</div>
+       ${sel('exame','Exames','c6',ex)}
+       ${m.exame==='livre'?`<div class="c12"><label>Exames (após "foi submetida")</label><input data-mi="${i}" data-mk="exameLivre" value="${esc(m.exameLivre)}" placeholder="ao exame de …"></div>`:''}
+       <div class="c6"><label>Resultado (clique para alternar)</label><div class="chips">${chips}</div></div>
+     </div></div></div>`;
+}
+function massaHint(m){const a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b));return esc(p.join(' · '))}
+function renderItens(){$('#itens').innerHTML=caso.materiais.map(itemHTML).join('')}
+
+function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
+  if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
+function aoMudarTipo(m){if(m.tipo==='vegetal'){m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}}
+
+const F=$('#form');
+function onEdit(e){
+  const el=e.target;if(!el.dataset)return;
+  if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
+  if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
+  const v=el.type==='checkbox'?el.checked:el.value;
+  if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;
+    if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
+      const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
+    if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}}
+    if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
+    alterado();return}
+  if(el.dataset.mk){
+    const i=+el.dataset.mi,m=caso.materiais[i],k=el.dataset.mk;
+    if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
+    m[k]=v;
+    if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
+    if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=textoGerado(m);
+    if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
+    else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
+    alterado();
+  }
+}
+F.addEventListener('input',onEdit);F.addEventListener('change',onEdit);
+F.addEventListener('focusin',e=>{const it=e.target.closest('[data-item]');if(it)ativar(+it.dataset.item)});
+F.addEventListener('mousedown',e=>{const it=e.target.closest('[data-item]');if(it)ativar(+it.dataset.item)});
+function ativar(i){if(i===itemAtivo)return;itemAtivo=i;$$('.item').forEach(x=>x.classList.toggle('active',+x.dataset.item===i))}
+
+F.addEventListener('click',async e=>{
+  const chip=e.target.closest('[data-chip]');
+  if(chip){const m=caso.materiais[+chip.dataset.mi];m.res=m.res||{};const v=m.res[chip.dataset.chip]||'';m.res[chip.dataset.chip]=v===''?'P':v==='P'?'N':'';renderItens();alterado();return}
+  const drop=e.target.closest('[data-drop]');if(drop){$(`[data-file="${drop.dataset.drop}"]`).click();return}
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const i=b.dataset.mi!==undefined?+b.dataset.mi:-1,M=caso.materiais;
+  switch(b.dataset.act){
+    case 'add':M.push(novoMaterial());itemAtivo=M.length-1;break;
+    case 'dupitem':{const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';M.splice(i+1,0,n);itemAtivo=i+1;break}
+    case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
+    case 'up':if(i>0){[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
+    case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
+    case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
+    case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
+    case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
+    case 'req':abrirReq();return;
+    default:return;
+  }
+  renderItens();alterado();
+});
+function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='vegetal'?'vegetal '+m.estado:m.tipo==='solido'?`${m.forma} ${m.tonalidade}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${m.embCor&&m.embCor!=='transparente'?' '+m.embCor:''}`}
+
+/* ---- Fotos ---- */
+function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
+async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
+  for(const f of imgs){try{caso.materiais[i].fotos.push(await carregarImagem(f))}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
+  itemAtivo=i;renderItens();alterado()}
+F.addEventListener('change',e=>{if(e.target.dataset.file!==undefined){addFotos(+e.target.dataset.file,e.target.files);e.target.value=''}});
+F.addEventListener('dragover',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.add('over')}});
+F.addEventListener('dragleave',e=>{const d=e.target.closest('[data-drop]');if(d)d.classList.remove('over')});
+F.addEventListener('drop',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.remove('over');addFotos(+d.dataset.drop,e.dataTransfer.files)}});
+document.addEventListener('paste',e=>{if($('dialog[open]'))return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length&&caso.materiais[itemAtivo]){e.preventDefault();addFotos(itemAtivo,fs)}});
+
+/* ================= Lista de laudos ================= */
+function renderLista(){
+  const q=($('#busca').value||'').toLowerCase();
+  const arr=[...indice].sort((a,b)=>b.atualizadoEm-a.atualizadoEm).filter(x=>!q||(x.numero||'').toLowerCase().includes(q)||(x.investigados||'').toLowerCase().includes(q));
+  $('#lista').innerHTML=arr.map(x=>`<div class="it ${caso&&x.id===caso.id?'on':''}" data-id="${x.id}"><b>${esc(x.numero||'(sem número)')}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(x.atualizadoEm).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+}
+$('#busca').addEventListener('input',renderLista);
+$('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-id]');if(!it)return;if(it.dataset.id!==caso.id)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form')});
+async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
+$('#bNovo').onclick=()=>{caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
+$('#bDup').onclick=()=>{const n=clone(caso);n.id=uid();n.criadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado()};
+$('#bDel').onclick=async()=>{if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste computador? Esta ação não pode ser desfeita.`))return;
+  await DB.del('caso:'+caso.id);indice=indice.filter(x=>x.id!==caso.id);await DB.set('indice',indice);
+  if(indice.length)await abrirCaso([...indice].sort((a,b)=>b.atualizadoEm-a.atualizadoEm)[0].id);else{caso=novoCaso();renderForm();alterado()}renderLista()};
+
+/* ================= Backup ================= */
+function baixar(blob,nome){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+$('#bExp').onclick=async()=>{const casos=[];for(const x of indice){const c=await DB.get('caso:'+x.id);if(c)casos.push(c)}
+  baixar(new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos})],{type:'application/json'}),`backup-laudos-${new Date().toISOString().slice(0,10)}.json`)};
+$('#bImp').onclick=()=>$('#fImp').click();
+$('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
+    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Laudos com o mesmo identificador serão substituídos. As configurações também serão restauradas.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
+    for(const c of d.casos){await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
+    await DB.set('indice',indice);if(d.cfg){cfg=Object.assign(clone(DEFAULT_CFG),d.cfg);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
+  catch(err){alert('Falha ao restaurar: '+err.message)}};
+
+/* ================= Requisição (Atena) ================= */
+function abrirReq(){
+  $('#reqOut').textContent='';$('#reqProg').textContent='';
+  $('#reqFileWarn').innerHTML=location.protocol==='file:'?'<p class="hint" style="color:var(--warn);margin-top:0"><b>Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".</b> Aberto direto pelo arquivo, o navegador bloqueia a leitura. Colar o texto funciona normalmente.</p>':'';
+  $('#dlgReq').showModal()}
+$('#bReq').onclick=abrirReq;
+
+/* ---- Leitura de PDF (inclusive assinado/PKCS#7) e OCR de fotos ---- */
+const libURL=p=>new URL('lib/'+p,location.href).href;
+let _pdfjs=null,_tess=null;
+async function pdfjs(){if(!_pdfjs){_pdfjs=await import(libURL('pdfjs/pdf.min.mjs'));_pdfjs.GlobalWorkerOptions.workerSrc=libURL('pdfjs/pdf.worker.min.mjs')}return _pdfjs}
+function carregarScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('não foi possível carregar '+src));document.head.appendChild(s)})}
+async function ocr(imagem){
+  if(!window.Tesseract)await carregarScript(libURL('tesseract/tesseract.min.js'));
+  if(!_tess)_tess=await Tesseract.createWorker('por',1,{workerPath:libURL('tesseract/worker.min.js'),corePath:libURL('tesseract/tesseract-core-simd-lstm.wasm.js'),langPath:libURL('tessdata'),
+    logger:m=>{if(m.status)$('#reqProg').textContent=`OCR: ${m.status}${m.progress?` (${Math.round(m.progress*100)}%)`:''}`}});
+  const {data}=await _tess.recognize(imagem);return limparOCR(data.text||'')}
+function extrairPdf(bytes){
+  if(bytes[0]===0x25&&bytes[1]===0x50&&bytes[2]===0x44&&bytes[3]===0x46)return bytes;
+  const s=new TextDecoder('latin1').decode(bytes);const i=s.indexOf('%PDF-');let e=s.lastIndexOf('%%EOF');
+  if(i<0||e<i)return null;e+=5;while(e<s.length&&(s[e]==='\r'||s[e]==='\n'))e++;return bytes.slice(i,e)}
+async function textoDoPdf(bytes){
+  const lib=await pdfjs();const doc=await lib.getDocument({data:bytes.slice()}).promise;const out=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const pg=await doc.getPage(p);const tc=await pg.getTextContent();const linhas=[];
+    tc.items.forEach(it=>{if(!it.str||!it.str.trim())return;if(Math.abs(it.transform[1])>Math.abs(it.transform[0]))return; // ignora texto vertical (margem)
+      const y=it.transform[5],x=it.transform[4];let l=linhas.find(l=>Math.abs(l.y-y)<3);if(!l)linhas.push(l={y,its:[]});l.its.push({x,s:it.str})});
+    linhas.sort((a,b)=>b.y-a.y).forEach(l=>out.push(l.its.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ').replace(/\s+/g,' ').trim()));
+  }
+  let txt=out.join('\n');
+  if(txt.replace(/\s/g,'').length<60){ // PDF escaneado: OCR página a página
+    txt='';for(let p=1;p<=doc.numPages;p++){$('#reqProg').textContent=`PDF sem texto: fazendo OCR da página ${p}/${doc.numPages}…`;
+      const pg=await doc.getPage(p);const vp=pg.getViewport({scale:2.2});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;txt+=await ocr(cv)+'\n'}}
+  return txt}
+async function lerArquivoRequisicao(file){
+  if(location.protocol==='file:'){alert('Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".');return}
+  const prog=$('#reqProg');prog.textContent='Lendo '+file.name+'…';
+  try{
+    let txt;
+    if(file.type.startsWith('image/')){txt=await ocr(file)}
+    else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');txt=await textoDoPdf(pdf)}
+    $('#reqTxt').value=txt.trim();prog.textContent=`Texto lido de "${file.name}". Confira o resumo abaixo e clique em "Preencher campos".`;mostrarResumoReq();
+  }catch(err){prog.innerHTML=`<span style="color:var(--warn)">Erro ao ler o arquivo: ${esc(err.message)}</span>`}
+}
+$('#reqDrop').onclick=()=>$('#reqFile').click();
+$('#reqFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)lerArquivoRequisicao(f)};
+$('#reqDrop').ondragover=e=>{e.preventDefault();e.currentTarget.classList.add('over')};
+$('#reqDrop').ondragleave=e=>e.currentTarget.classList.remove('over');
+$('#reqDrop').ondrop=e=>{e.preventDefault();e.currentTarget.classList.remove('over');const f=e.dataTransfer.files[0];if(f)lerArquivoRequisicao(f)};
+$('#reqTxt').addEventListener('input',debounce(mostrarResumoReq,400));
+document.getElementById('dlgReq').addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();lerArquivoRequisicao(f)}});
+function dataISO(s){const m=String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?`${m[3]}-${pad2(m[2])}-${pad2(m[1])}`:''}
+function horaISO(s){const m=String(s||'').match(/(\d{1,2})\s*(?:h|:)\s*(\d{2})/i);return m?`${pad2(m[1])}:${m[2]}`:''}
+function parseGenerico(txt){
+  const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
+  const r={};
+  const campo=(re)=>{const m=t.match(re);return m?m[1].trim().replace(/\s*\.$/,''):''};
+  const val='[:\\-–]?\\s*([^\\n]+)';
+  r.autoridade=campo(new RegExp('Autoridade(?:\\s+Requisitante)?\\s*'+val,'i'));
+  r.orgao=campo(new RegExp('(?:[ÓO]rg[ãa]o|Unidade)\\s*(?:Solicitante|Requisitante|de\\s+origem)\\s*'+val,'i'));
+  r.docNumero=campo(/Requisi[çc][ãa]o\s*(?:de\s*)?(?:N[ºo°.]*|n[uú]mero)?\s*[:\-–]?\s*(\d{4}\.\d+\.\d+)/i)||campo(/\b(\d{4}\.15\.\d{3,})\b/);
+  const dd=t.match(/Data\s*(?:da\s+requisi[çc][ãa]o|do\s+documento(?:\s+solicitante)?|de\s+emiss[ãa]o)\s*[:\-–]?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i);if(dd)r.docData=dataISO(dd[1]);
+  const rc=t.match(/(?:Recebi(?:mento|do)|Data\s+de\s+entrada)[^\n\d]*(\d{1,2}\/\d{1,2}\/\d{4})(?:[^\n\d]*(\d{1,2}\s*(?:h|:)\s*\d{2}))?/i);if(rc){r.recebData=dataISO(rc[1]);if(rc[2])r.recebHora=horaISO(rc[2])}
+  r.bo=campo(/(?:Boletim\s+de\s+Ocorr[êe]ncia|\bB\.?\s?O\.?)\s*(?:de\s*)?(?:N[ºo°.]*)?\s*[:\-–]?\s*(\d{4}\.\d{3,})/i);
+  const pr=t.match(/\b(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|I\.?\s?P\.?|Inqu[ée]rito(?:\s+Policial)?|TCO|T\.C\.O\.)\s*(?:de\s*)?(?:N[ºo°.]*)?\s*[:\-–]?\s*(\d{2,4}\.\d+\.\d{4}\.\d+|\d[\d.\/-]{5,})/i);
+  if(pr){const k=pr[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=pr[2].replace(/\.$/,'')}
+  r.investigados=campo(new RegExp('(?:Nome\\(s\\)\\s+do\\(s\\)\\s+)?(?:Investigad[oa]\\(?s?\\)?|Indiciad[oa]s?|Autuad[oa]s?|Conduzid[oa]s?|Suspeit[oa]s?|Envolvid[oa]s?)\\s*'+val,'i'));
+  r.vitimas=campo(new RegExp('(?:Nome\\(s\\)\\s+da\\(s\\)\\s+)?V[ií]tima\\(?s?\\)?\\s*'+val,'i'));
+  r.protocolo=campo(/(?<!Preliminar\s)Protocolo\s*(?:N[ºo°.]*)?\s*[:\-–]?\s*(\d{5,6}\/\d{4})/i);
+  r.protPreliminar=campo(/Protocolo\s+Preliminar\s*(?:N[ºo°.]*)?\s*[:\-–]?\s*(\d{1,6}\/\d{4})/i);
+  r.numero=campo(/\b(\d{3}\.\d\.\d{2}\.\d{4}\.\d{4}\.\d{6}-A\d{2})\b/);
+  const lacres=[...t.matchAll(/lacre[^\n\d]{0,20}(\d{6,10})/gi)].map(m=>m[1]);if(lacres.length)r.lacres=[...new Set(lacres)];
+  Object.keys(r).forEach(k=>{if(!r[k]||(Array.isArray(r[k])&&!r[k].length))delete r[k]});
+  return r;
+}
+const NOMES={numero:'Nº do laudo',protocolo:'Protocolo',protPreliminar:'Protocolo preliminar',autoridade:'Autoridade',orgao:'Órgão',docNumero:'Requisição nº',docData:'Data da requisição',recebData:'Data do recebimento',recebHora:'Hora do recebimento',bo:'BO',procTipo:'Tipo de procedimento',procNumero:'Nº do procedimento',investigados:'Investigado(s)',vitimas:'Vítima(s)'};
+/* ---- Leitor específico da requisição do Atena/PJC-MT (com o genérico como reserva) ---- */
+const MINUSC=new Set(['de','da','do','das','dos','e','a','o','em','na','no']);
+function nomeProprio(s){return String(s||'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ').trim().split(' ').map((w,i)=>i>0&&MINUSC.has(w)?w:w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)).join(' ')}
+function orgaoDe(raw,uf){
+  raw=raw.replace(/\s+/g,' ').trim();if(cfg.orgaoMap&&cfg.orgaoMap[raw])return cfg.orgaoMap[raw];
+  let m;
+  const cid=x=>canonico(nomeProprio(x),cfg.municipios);
+  if((m=raw.match(/^CENTRAL DE FLAGRANTES? (?:DE|DO|DA) (.+)$/i)))return`Delegacia de Polícia Judiciária Civil - Central de Flagrantes de ${cid(m[1])}/${uf}`;
+  if((m=raw.match(/^CENTRAL DE PLANT[ÃA]O (?:DE|DO|DA) (.+)$/i)))return`Delegacia de Polícia Judiciária Civil - Central de Plantão de ${cid(m[1])}/${uf}`;
+  if((m=raw.match(/^DELEGACIA REGIONAL (?:DE POL[ÍI]CIA )?(?:CIVIL )?(?:DE|DO|DA) (.+)$/i)))return`Delegacia Regional de Polícia Judiciária Civil de ${cid(m[1])}/${uf}`;
+  if((m=raw.match(/^DELEGACIA MUNICIPAL (?:DE POL[ÍI]CIA )?(?:CIVIL )?(?:DE|DO|DA) (.+)$/i)))return`Delegacia Municipal de Polícia Judiciária Civil de ${cid(m[1])}/${uf}`;
+  if((m=raw.match(/^([123])[ªA]? DELEGACIA (?:DE POL[ÍI]CIA )?(?:CIVIL )?(?:DE|DO|DA) (.+)$/i)))return`${m[1]}ª Delegacia de Polícia Judiciária Civil de ${cid(m[2])}/${uf}`;
+  if((m=raw.match(/^DELEGACIA (?:DE POL[ÍI]CIA )?(?:CIVIL )?(?:DE|DO|DA) (.+)$/i)))return`Delegacia de Polícia Judiciária Civil de ${cid(m[1])}/${uf}`;
+  return`Delegacia de Polícia Judiciária Civil - ${nomeProprio(raw)}`}
+function limparOCR(txt){ // remove "sujeira" no fim das linhas (ex.: carimbo/assinatura vertical na margem)
+  return txt.split('\n').map(l=>{for(let k=0;k<3;k++)l=l.replace(/\s+(?:[^\s\wÀ-ú]+|[A-Za-zÀ-ú]|[A-Za-zÀ-ú][^\s\wÀ-ú]|\d)\s*$/,'');return l.replace(/\s+—\s+/g,' ')}).join('\n')}
+function parseRequisicao(txt){
+  const r=parseGenerico(txt);
+  const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
+  const um=t.replace(/\s*\n\s*/g,' ');
+  let m;
+  if((m=um.match(/REQUISI[ÇC][ÃA]O DE PER[ÍI]CIA\s*N[ºo°.]*\s*:?\s*(\d{4}\.\d+\.\d+)/i)))r.docNumero=m[1];
+  const ufm=um.match(/([A-ZÀ-Úa-zà-ú ]+)\/([A-Z]{2}),\s*\d{1,2}\s+de\s+[a-zç]+\s+de\s+\d{4}/);const uf=ufm?ufm[2]:'MT';
+  if((m=um.match(/(\d{1,2})\s+de\s+(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/i))){const mi=MESES.findIndex(x=>x===m[2].toLowerCase().replace('marco','março'));if(mi>=0)r.docData=`${m[3]}-${pad2(mi+1)}-${pad2(m[1])}`}
+  if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))r.autoridade=nomeProprio(m[1]);
+  else if((m=t.match(/\n\s*([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})\s*\n\s*Delegad[oa](?:\(a\))?\s+de\s+Pol[íi]cia/)))r.autoridade=nomeProprio(m[1]);
+  else if(r.autoridade&&r.autoridade===r.autoridade.toUpperCase())r.autoridade=nomeProprio(r.autoridade);
+  if((m=t.match(/POL[ÍI]CIA JUDICI[ÁA]RIA CIVIL\s*\n\s*([^\n]+)/i))){r._orgaoRaw=m[1].trim();r.orgao=orgaoDe(m[1],uf)}
+  if((m=um.match(/Boletim de Ocorr[êe]ncia\s*:?\s*(?:BO\s*)?(?:N[ºo°.]*\s*)?(\d{4}\.\d{3,})/i)))r.bo=m[1];
+  if((m=um.match(/Procedimento\s*:?\s*(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|I\.?P\.?|Inqu[ée]rito(?: Policial)?|TCO|T\.C\.O\.)\s*(?:N[ºo°.]*\s*)?([\d][\d.\/-]+\d)/i))){const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
+  // Investigados: "Nome:" da seção Pessoa e "Autuado:"
+  const nomes=[];const add=n=>{n=n.replace(/\[[^\]]*\]/g,'').replace(/\s+/g,' ').trim();if(n&&!nomes.some(x=>x.toLowerCase()===n.toLowerCase()))nomes.push(n)};
+  [...t.matchAll(/(?:^|\n)\s*Nome\s*:\s*([^\n]+)/g)].forEach(x=>add(x[1]));
+  [...t.matchAll(/(?:^|\n)\s*(?:Autuado|Investigado|Indiciado|Conduzido)\(?s?\)?\s*:\s*([^\n]+)/gi)].forEach(x=>x[1].split(/\]\s*[,;]\s*/).forEach(add));
+  if(nomes.length)r.investigados=juntar(nomes.map(nomeProprio));
+  if((m=t.match(/(?:^|\n)\s*V[íi]tima\(?s?\)?\s*:\s*([^\n]+)/i))&&!/n[ãa]o consta/i.test(m[1]))r.vitimas=nomeProprio(m[1]);else delete r.vitimas;
+  // Itens/materiais/lacres da requisição são ignorados de propósito: o laudo usa só o que o perito constatar.
+  delete r.lacres;
+  if(r.autoridade)r.autoridade=canonico(r.autoridade,cfg.delegados); // grafia oficial da lista de delegados
+  Object.keys(r).forEach(k=>{if(r[k]===''||r[k]==null)delete r[k]});
+  return r}
+function mostrarResumoReq(){
+  const txt=$('#reqTxt').value;if(!txt.trim()){$('#reqOut').textContent='';return}
+  const r=parseRequisicao(txt);const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}`);
+  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
+$('#reqGo').onclick=()=>{
+  const r=parseRequisicao($('#reqTxt').value);const ok=[];
+  Object.keys(NOMES).forEach(k=>{if(r[k]){caso[k]=r[k];ok.push(NOMES[k])}});
+  if(r._orgaoRaw)caso._orgaoRaw=r._orgaoRaw;
+  // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
+  renderForm();alterado();$('#dlgReq').close();
+  setStatus(ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.');
+  Object.keys(NOMES).forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});
+};
+document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
+
+/* ================= Configurações ================= */
+async function salvarCfg(){await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
+function abrirCfg(){
+  const c=cfg;const f=(k,lab,cls,ta)=>`<div class="${cls}"><label>${lab}</label>${ta?`<textarea data-cfg="${k}" rows="${ta}">${esc(c[k])}</textarea>`:`<input data-cfg="${k}" value="${esc(c[k])}">`}</div>`;
+  $('#cfgBody').innerHTML=`
+  <div class="grid">
+   <div class="sec">Perito</div>${f('perito','Nome','c6')}${f('cargo','Cargo','c4')}${f('matricula','Matrícula','c2')}
+   <div class="sec">Cabeçalho e rodapé</div>
+   ${f('orgLinhas','Linhas do órgão (uma por linha)','c6',4)}${f('endLinhas','Endereço (uma por linha)','c6',4)}
+   ${f('missaoTitulo','Título do rodapé','c4')}${f('missaoTexto','Texto do rodapé','c8',2)}
+   <div class="c3"><label>Cor institucional</label><input type="color" data-cfg="cor" value="${esc(c.cor)}" style="height:34px;padding:2px"></div>
+   <div class="c9"><label>Brasão / logo (PNG ou JPG)</label><div style="display:flex;gap:8px;align-items:center">${c.logo?`<img src="${c.logo}" style="height:40px">`:''}<input type="file" id="cfgLogo" accept="image/*" style="width:auto">${c.logo?'<button class="sm" id="cfgLogoDel">Remover</button>':''}</div></div>
+   <div class="sec">Textos fixos</div>
+   ${f('diretoriaIntro','Diretoria (parágrafo inicial)','c6')}${f('diretoriaGuarda','Diretoria (guarda do material)','c6')}
+   ${f('balanca','Balança','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}
+   ${f('natureza','Natureza padrão','c8')}${f('destino','Destino padrão','c4')}
+   <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
+   <div class="sec">Listas (uma opção por linha)</div>
+   ${[['delegados','Delegados',6],['delegacias','Tipos de delegacia',6],['municipios','Municípios',6],['balancas','Balanças',3],['espectrometros','Espectrômetros (texto após "no espectrômetro")',3],['siglasLacre','Siglas de lacre',3]].map(([k,lab,cls])=>`<div class="c${cls}"><label>${lab} (${(c[k]||[]).length})</label><textarea data-lista="${k}" rows="${cls===6?8:3}">${esc((c[k]||[]).join('\n'))}</textarea></div>`).join('')}
+   <div class="sec">Substâncias (resultado e discussão)</div>
+   <div class="c12" id="cfgSubs">${c.subs.map(subHTML).join('')}</div>
+   <div class="c12"><button class="sm" id="addSub">+ Substância</button> <span class="hint">"Controlada" entra no parágrafo da Portaria 344/98; as não controladas (adulterantes) ganham parágrafo próprio.</span></div>
+   <div class="sec">Protocolos de exame</div>
+   <div class="c12" id="cfgEx">${c.exames.map(exHTML).join('')}</div>
+   <div class="c12"><button class="sm" id="addEx">+ Protocolo</button></div>
+   <div class="sec">Modelos rápidos</div>
+   <div class="c12" id="cfgMod">${c.modelos.map(m=>`<div class="rowed" data-mod="${m.id}" style="display:flex;gap:8px;align-items:center"><input data-f="nome" value="${esc(m.nome)}"><button class="sm danger" data-rm>Excluir</button></div>`).join('')}</div>
+   <div class="c12 hint">Crie modelos com o botão "★ Modelo" em qualquer item.</div>
+   <div class="c12" style="margin-top:6px"><button class="sm danger" id="cfgReset">Restaurar textos padrão</button></div>
+  </div>`;
+  $('#cfgLogo').onchange=async e=>{const file=e.target.files[0];if(!file)return;const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const k=Math.min(1,400/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);cfg.logo=cv.toDataURL('image/png');cfg.logoW=cv.width;cfg.logoH=cv.height;coletarCfg();abrirCfg()};img.src=fr.result};fr.readAsDataURL(file)};
+  const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
+  $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
+  $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
+  $('#cfgReset').onclick=()=>{if(!confirm('Restaurar substâncias, protocolos e textos fixos para o padrão? Perito, logo e modelos rápidos são mantidos.'))return;const keep={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,logo:cfg.logo,logoW:cfg.logoW,logoH:cfg.logoH,modelos:cfg.modelos};cfg=Object.assign(clone(DEFAULT_CFG),keep);abrirCfg()};
+  $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){rm.closest('.rowed').remove()}};
+  if(!$('#dlgCfg').open)$('#dlgCfg').showModal();
+}
+const subHTML=s=>`<div class="rowed grid" data-sub="${s.id}"><div class="c3"><label>Rótulo (botão)</label><input data-f="rotulo" value="${esc(s.rotulo)}"></div><div class="c6"><label>Texto quando POSITIVO</label><input data-f="pos" value="${esc(s.pos)}"></div><div class="c3"><label>Texto quando NEGATIVO</label><input data-f="neg" value="${esc(s.neg)}"></div><div class="c12"><label>Discussão</label><textarea data-f="disc" rows="2">${esc(s.disc)}</textarea></div><div class="c12" style="display:flex;justify-content:space-between"><label class="chk"><input type="checkbox" data-f="controlada" ${s.controlada?'checked':''}> Controlada (Portaria 344/98)</label><button class="sm danger" data-rm>Excluir</button></div></div>`;
+const exHTML=x=>`<div class="rowed grid" data-ex="${x.id}"><div class="c4"><label>Rótulo</label><input data-f="rotulo" value="${esc(x.rotulo)}"></div><div class="c8"><label>Texto (após "foi submetida")</label><textarea data-f="texto" rows="2">${esc(x.texto)}</textarea></div><div class="c12" style="text-align:right"><button class="sm danger" data-rm>Excluir</button></div></div>`;
+function coletarCfg(){
+  $$('[data-cfg]').forEach(el=>{cfg[el.dataset.cfg]=el.type==='checkbox'?el.checked:el.value});
+  $$('[data-lista]').forEach(el=>{cfg[el.dataset.lista]=[...new Set(el.value.split('\n').map(s=>s.trim()).filter(Boolean))]});
+  const rd=(sel,attr,keys)=>$$(sel).map(r=>{const o={id:r.dataset[attr]};keys.forEach(k=>{const el=$(`[data-f="${k}"]`,r);o[k]=el.type==='checkbox'?el.checked:el.value});return o});
+  cfg.subs=rd('#cfgSubs [data-sub]','sub',['rotulo','pos','neg','disc','controlada']);
+  cfg.exames=rd('#cfgEx [data-ex]','ex',['rotulo','texto']);
+  const mods=Object.fromEntries(cfg.modelos.map(m=>[m.id,m]));
+  cfg.modelos=$$('#cfgMod [data-mod]').map(r=>({...mods[r.dataset.mod],nome:$('[data-f="nome"]',r).value}));
+}
+$('#bCfg').onclick=abrirCfg;
+$('#cfgExp').onclick=()=>{coletarCfg();baixar(new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos:[]})],{type:'application/json'}),'configuracoes-laudos.json')};
+$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
+
+/* ================= ZIP (sem compressão) ================= */
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zip(files,mime){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const f of files){const nm=enc.encode(f.name),d=f.data,crc=crc32(d),sz=d.length;
+    const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x21,true);lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);lh.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(lh.buffer),nm,d);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x21,true);ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+sz}
+  const cs=cen.reduce((a,c)=>a+c.length,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(end.buffer)],{type:mime})}
+function dataURLBytes(u){const b=atob(u.split(',')[1]);const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+
+/* ================= DOCX ================= */
+const NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+function xrpr(r,o){let p='';if(o.font)p+=`<w:rFonts w:ascii="${o.font}" w:hAnsi="${o.font}" w:cs="${o.font}"/>`;if(r.b||o.b)p+='<w:b/><w:bCs/>';if(r.i)p+='<w:i/><w:iCs/>';if(o.color)p+=`<w:color w:val="${o.color}"/>`;if(o.sz)p+=`<w:sz w:val="${o.sz}"/><w:szCs w:val="${o.sz}"/>`;if(r.u)p+='<w:u w:val="single"/>';return p?`<w:rPr>${p}</w:rPr>`:''}
+function xr(r,o={}){const rp=xrpr(r,o);
+  if(r.tab)return`<w:r>${rp}<w:tab/></w:r>`;
+  if(r.field)return`<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:instrText xml:space="preserve"> ${r.field} </w:instrText></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:t>1</w:t></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>`;
+  if(r.raw)return r.raw;
+  return`<w:r>${rp}<w:t xml:space="preserve">${xe(r.text)}</w:t></w:r>`}
+function xp(runs,o={}){
+  const ind={first:'<w:ind w:firstLine="709"/>',mat:'<w:ind w:left="425"/>',hang:'<w:ind w:left="720" w:hanging="360"/>'}[o.ind]||'';
+  const al=o.align==='center'?'center':o.align==='left'?'left':o.align==='right'?'right':'both';
+  const ppr=`<w:pPr>${o.keepNext?'<w:keepNext/>':''}${o.keepLines?'<w:keepLines/>':''}${o.pageBreak?'<w:pageBreakBefore/>':''}${o.pBdr||''}${o.shd||''}${o.tabs||''}<w:spacing w:before="${o.before||0}" w:after="${o.after||0}" w:line="${o.line||360}" w:lineRule="auto"/>${ind}<w:jc w:val="${al}"/></w:pPr>`;
+  return`<w:p>${ppr}${runs.map(r=>xr(r,o)).join('')}</w:p>`}
+let drawId=1;
+function xdrawing(rid,cx,cy,name){const id=drawId++;return`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="6350"><a:solidFill><a:srgbClr val="999999"/></a:solidFill></a:ln></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`}
+function fit(w,h,maxW,maxH){const k=Math.min(maxW/w,maxH/h);return[Math.round(w*k),Math.round(h*k)]}
+
+async function gerarDocx(){
+  atualizarPreviewAgora();const d=ultimoDoc;
+  if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
+  drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
+  const docRels=[],media=[];let rn=10;
+  const color=cfg.cor.replace('#','').toUpperCase();
+  // Corpo
+  const body=d.blocks.map(b=>{
+    switch(b.t){
+      case 'p':return xp(b.runs,b);
+      case 'h':return xp([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{keepNext:true,before:240,pageBreak:b.pageBreak,align:'left'});
+      case 'gap':return xp([],{});
+      case 'caption':return xp(b.runs,{sz:18,line:240,keepNext:true,align:'left',before:80});
+      case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
+        const row=(cells,hdr)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:'center',line:240,sz:22})}</w:tc>`).join('')}</w:tr>`;
+        return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${xp([],{line:240})}`}
+      case 'img':{const ext=b.src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(b.src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
+        const[cw,ch]=fit(b.w,b.h,10*360000,7.5*360000);
+        return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp([T(b.caption)],{align:'center',line:240,sz:20,after:120})}
+      case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
+        return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
+    }return''}).join('');
+  const sect=`<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="2381" w:right="1134" w:bottom="1701" w:left="1134" w:header="425" w:footer="425" w:gutter="0"/></w:sectPr>`;
+  add('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`);
+  // Cabeçalho
+  const hrels=[];let logoCell=xp([],{line:240});
+  if(cfg.logo){media.push({name:'word/media/logo.png',data:dataURLBytes(cfg.logo)});hrels.push('<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>');
+    const[cw,ch]=fit(cfg.logoW||100,cfg.logoH||100,2.5*360000,2.4*360000);logoCell=xp([{raw:xdrawing('rIdLogo',cw,ch,'Logo')}],{align:'left',line:240})}
+  const hp=(txt,al)=>txt.split('\n').map(l=>xp([Bd(l)],{align:al,line:240,font:'Calibri',color,sz:21})).join('');
+  add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5528"/><w:gridCol w:w="2550"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5528" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2550" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${xp([],{line:120,pBdr:`<w:pBdr><w:bottom w:val="single" w:sz="24" w:space="1" w:color="${color}"/></w:pBdr>`})}</w:hdr>`);
+  // Rodapé
+  const fo={font:'Calibri',color:'FFFFFF',sz:16,line:240};
+  add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9638" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(cfg.missaoTitulo),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="4706"/><w:tab w:val="right" w:pos="9412"/></w:tabs>'})}${xp([T(cfg.missaoTexto)],{...fo,align:'center'})}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
+  add('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="pt-BR" w:eastAsia="pt-BR" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`);
+  add('word/settings.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="709"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
+  const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  add('word/_rels/document.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rId3" Type="${R}/header" Target="header1.xml"/><Relationship Id="rId4" Type="${R}/footer" Target="footer1.xml"/>${docRels.join('')}</Relationships>`);
+  if(hrels.length)add('word/_rels/header1.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hrels.join('')}</Relationships>`);
+  add('_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`);
+  const W='application/vnd.openxmlformats-officedocument.wordprocessingml';
+  files.unshift({name:'[Content_Types].xml',data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${W}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${W}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${W}.settings+xml"/><Override PartName="/word/header1.xml" ContentType="${W}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${W}.footer+xml"/></Types>`)});
+  media.forEach(m=>files.push(m));
+  const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  baixar(blob,nomeArquivo('docx'));setStatus('Word gerado.');
+}
+const nomeArquivo=ext=>`Laudo ${(caso.numero||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`;
+$('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
+
+/* ================= PDF (impressão do navegador) ================= */
+$('#bPdf').onclick=()=>{
+  atualizarPreviewAgora();const d=ultimoDoc;
+  if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
+  const chunks=[[]];d.blocks.forEach(b=>{if(b.pageBreak)chunks.push([]);chunks[chunks.length-1].push(b)});
+  const pr=$('#print-root');pr.style.setProperty('--hc',cfg.cor);
+  pr.innerHTML=`<table class="pt"><thead><tr><td>${headerHTML()}</td></tr></thead><tfoot><tr><td><div class="foot-space"></div></td></tr></tfoot><tbody>${chunks.map((c,i)=>`<tr class="${i?'pbrow':''}"><td><div class="doc">${c.map(b=>b.t==='h'?blockHTML({...b,pageBreak:false}):blockHTML(b)).join('')}</div></td></tr>`).join('')}</tbody></table><div class="pfoot">${footerHTML()}</div>`;
+  const css=s=>'"'+String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
+  $('#pageStyle').textContent=`@page{size:A4;margin:8mm 20mm 10mm 20mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8pt Arial;color:#333;vertical-align:top;padding-top:1mm}}`;
+  const t=document.title;document.title=nomeArquivo('pdf').replace(/\.pdf$/,'');
+  setTimeout(()=>{window.print();document.title=t},50);
+};
+
+/* ================= Navegação no celular ================= */
+const TOQUE=matchMedia('(pointer:coarse)').matches;
+function mudarVista(v){document.body.dataset.view=v;$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));if(v==='preview')setTimeout(()=>{atualizarPreviewAgora()},30)}
+$('#mnav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)mudarVista(b.dataset.view)});
+function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topbar').offsetHeight+'px')}
+window.addEventListener('resize',debounce(medirTopo,100));
+document.body.dataset.view='form';
+
+/* ================= Inicialização ================= */
+(async()=>{
+  try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
+  const sc=await DB.get('cfg');if(sc)cfg=Object.assign(clone(DEFAULT_CFG),sc);
+  document.documentElement.style.setProperty('--c',cfg.cor);
+  indice=(await DB.get('indice'))||[];
+  const at=await DB.get('atual');
+  if(at&&await DB.get('caso:'+at))await abrirCaso(at);
+  else{caso=novoCaso();renderForm();renderLista();atualizarPreviewAgora()}
+  setStatus('Dados salvos apenas neste aparelho.');medirTopo();
+  // App instalável/offline (exige https ou localhost) e pedido de armazenamento persistente
+  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+})();
+</script>
+</body>
+</html>
