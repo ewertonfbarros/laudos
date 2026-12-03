@@ -562,6 +562,18 @@ const atualizarPreview=debounce(atualizarPreviewAgora,180);
 function ajustarZoom(){const w=$('#previewWrap').clientWidth-28,pv=$('#preview'),base=pv.offsetWidth;const z=Math.min(1,w/base);pv.style.transform=`scale(${z})`;$('#pvScale').style.height=(pv.offsetHeight*z)+'px'}
 window.addEventListener('resize',debounce(ajustarZoom,100));
 
+/* ---- Lista de autoridades: aprende cada nova autoridade (importada ou digitada) e o cargo dela ---- */
+function aprenderAutoridade(nome,cargo,auto){
+  nome=String(nome||'').trim().replace(/\.$/,'');if(!nome||!pareceNome(nome))return;
+  cfg.delegados=cfg.delegados||[];cfg.cargoAut=cfg.cargoAut||{};let mudou=false;
+  // se esta autoridade foi incluída automaticamente neste laudo e o perito corrigiu o nome, troca a grafia errada pela correta
+  if(!auto&&caso._autAuto&&semAcento(caso._autAuto)!==semAcento(nome)){const i=cfg.delegados.findIndex(x=>x===caso._autAuto);if(i>=0){cfg.delegados.splice(i,1);delete cfg.cargoAut[caso._autAuto];mudou=true}caso._autAuto=''}
+  const existe=cfg.delegados.find(x=>semAcento(x)===semAcento(nome));
+  if(!existe){cfg.delegados.push(nome);cfg.delegados.sort((a,b)=>a.localeCompare(b,'pt-BR'));mudou=true;if(auto)caso._autAuto=nome}
+  const k=existe||nome;if(cargo&&cfg.cargoAut[k]!==cargo){cfg.cargoAut[k]=cargo;mudou=true}
+  if(mudou){salvarCfg();const dl=$('#dlDel');if(dl)dl.innerHTML=cfg.delegados.map(a=>`<option value="${esc(a)}">`).join('')}
+  return!existe}
+
 /* ---- Informações complementares (lista repetível, como os itens) ---- */
 const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão'];
 const UNIDADES_PM=['Batalhão de Polícia Militar','Companhia Independente de Polícia Militar','Força Tática da Polícia Militar','Batalhão de Rondas Ostensivas Tático Móvel (ROTAM)','Polícia Rodoviária Federal','Polícia Federal','Grupo Especial de Fronteira (GEFRON)'];
@@ -709,7 +721,9 @@ function onEdit(e){
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
-      else if(pareceNome(v.trim())&&!(cfg.delegados||[]).some(x=>semAcento(x)===semAcento(v))){cfg.delegados=[...(cfg.delegados||[]),v.trim()];salvarCfg()}} // aprende a autoridade para corrigir leituras futuras
+      aprenderAutoridade(caso.autoridade,caso.autoridadeCargo,false);
+      const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim()){caso.autoridadeCargo=cg;const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=cg}} // cargo já conhecido da autoridade
+    if(el.dataset.k==='autoridadeCargo'&&e.type==='change'&&caso.autoridade&&v.trim()){cfg.cargoAut=cfg.cargoAut||{};const k=(cfg.delegados||[]).find(x=>semAcento(x)===semAcento(caso.autoridade));if(k){cfg.cargoAut[k]=v.trim();salvarCfg()}}
     if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
     alterado();return}
   if(el.dataset.mk){
@@ -1076,6 +1090,9 @@ $('#reqGo').onclick=()=>{
   if(r.infos){const atuais=infosDe(caso).filter(x=>(x.tipo||'').trim()||(x.numero||'').trim());
     r.infos.forEach(n=>{if(!atuais.some(a=>(a.numero||'').trim()===n.numero))atuais.push(n)});caso.infos=atuais;ok.push('Informações complementares')}
   if(r._orgaoRaw)caso._orgaoRaw=r._orgaoRaw;
+  if(r.autoridade&&!r.autoridadeCargo){const cg=(cfg.cargoAut||{})[r.autoridade];if(cg){caso.autoridadeCargo=cg}}
+  const novaAut=r.autoridade?aprenderAutoridade(r.autoridade,r.autoridadeCargo||caso.autoridadeCargo,true):false;
+  if(novaAut)ok.push(`nova autoridade adicionada à lista (${r.autoridade})`);
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
   renderForm();alterado();$('#dlgReq').close();
   const faltam=[];
