@@ -330,16 +330,17 @@ const DB={db:null,
 let cfg=clone(DEFAULT_CFG), indice=[], caso=null, itemAtivo=0;
 
 const setStatus=t=>{$('#status').textContent=t};
-const salvarCaso=debounce(async()=>{
-  if(!caso)return; caso.atualizadoEm=Date.now();
+async function gravarCaso(){
+  if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado caso.atualizadoEm=Date.now();
   try{await DB.set('caso:'+caso.id,caso);
     const e={id:caso.id,numero:caso.numero,investigados:caso.investigados,atualizadoEm:caso.atualizadoEm};
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
   }catch(err){setStatus('Erro ao salvar: '+err.message)}
-},500);
-function alterado(){setStatus('Salvando…');salvarCaso();atualizarPreview()}
+}
+const salvarCaso=debounce(gravarCaso,500);
+function alterado(){if(caso)delete caso._vazio;setStatus('Salvando…');salvarCaso();atualizarPreview()}
 
 /* ================= Geração dos textos ================= */
 function textoEmbalagem(m,n){
@@ -1430,7 +1431,7 @@ async function gerarDocx(acao='salvar'){
   files.unshift({name:'[Content_Types].xml',data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${W}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${W}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${W}.settings+xml"/><Override PartName="/word/header1.xml" ContentType="${W}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${W}.footer+xml"/></Types>`)});
   media.forEach(m=>files.push(m));
   const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  await entregar(blob,nomeArquivo('docx'),acao);
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao))await concluirLaudo(nome);
 }
 const nomeArquivo=ext=>`Laudo ${(caso.numero||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`;
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
@@ -1453,11 +1454,18 @@ async function entregar(blob,nome,acao){
   if(acao==='compartilhar'){
     const file=new File([blob],nome,{type:blob.type});
     if(navigator.canShare&&navigator.canShare({files:[file]})){
-      try{await navigator.share({files:[file],title:nome});setStatus('Laudo compartilhado.');return}
-      catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return}
-        if(e.name==='NotAllowedError'){botaoCompartilhar(file);return}}}
-    baixar(blob,nome);avisoSemCompartilhar(nome);return}
-  baixar(blob,nome);setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`)}
+      try{await navigator.share({files:[file],title:nome});setStatus('Laudo compartilhado.');return true}
+      catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
+        if(e.name==='NotAllowedError'){botaoCompartilhar(file);return true}}}
+    baixar(blob,nome);avisoSemCompartilhar(nome);return true}
+  baixar(blob,nome);setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`);return true}
+/* Depois de gerar o Word/PDF: o laudo concluído fica salvo na lista e a tela começa um laudo novo, em branco */
+async function concluirLaudo(nome){
+  try{await gravarCaso()}catch(e){}
+  caso=novoCaso();caso._vazio=true;itemAtivo=0;try{await DB.set('atual','')}catch(e){}renderForm();renderLista();atualizarPreviewAgora();
+  if(document.body.dataset.view&&document.body.dataset.view!=='form'&&matchMedia('(max-width:860px)').matches)mudarVista('form');
+  $('#form').scrollTop=0;
+  setTimeout(()=>setStatus(`"${nome}" gerado. O laudo concluído está salvo na lista; a tela está pronta para um novo laudo.`),50)}
 function avisoSemCompartilhar(nome){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
   setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`);
   let d=$('#dlgShare');if(!d){d=document.createElement('dialog');d.id='dlgShare';document.body.appendChild(d)}
@@ -1573,7 +1581,7 @@ async function montarPdf(d){
 async function gerarPdf(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
-  setStatus('Gerando PDF…');const blob=await montarPdf(d);await entregar(blob,nomeArquivo('pdf'),acao)}
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao))await concluirLaudo(nome)}
 
 /* ================= Navegação no celular ================= */
 const TOQUE=matchMedia('(pointer:coarse)').matches;
