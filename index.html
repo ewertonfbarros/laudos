@@ -842,35 +842,48 @@ const libURL=p=>new URL('lib/'+p,location.href).href;
 let _pdfjs=null,_tess=null;
 async function pdfjs(){if(!_pdfjs){_pdfjs=await import(libURL('pdfjs/pdf.min.mjs'));_pdfjs.GlobalWorkerOptions.workerSrc=libURL('pdfjs/pdf.worker.min.mjs')}return _pdfjs}
 function carregarScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('não foi possível carregar '+src));document.head.appendChild(s)})}
-/* Prepara a foto para o OCR: corrige a rotação, apaga tinta colorida (assinatura azul, carimbo), corrige sombras e aumenta o contraste */
-async function prepararFoto(file){
+/* ---- Fotos da requisição: orientação automática, leitura e 2ª leitura do bloco de assinatura sem tinta ---- */
+async function abrirFoto(file){ // respeita a rotação gravada pela câmera (EXIF)
   let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){src=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('imagem inválida'));im.src=URL.createObjectURL(file)})}
-  const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;const k=Math.min(2600/Math.max(w0,h0),Math.max(1,1800/Math.max(w0,h0)));
-  const W=Math.round(w0*k),H=Math.round(h0*k);
-  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(src,0,0,W,H);
-  // fundo (iluminação) estimado por redução forte da imagem
-  const bw=Math.max(8,Math.round(W/24)),bh=Math.max(8,Math.round(H/24));const bc=document.createElement('canvas');bc.width=bw;bc.height=bh;const bg=bc.getContext('2d',{willReadFrequently:true});
-  bg.imageSmoothingEnabled=true;bg.drawImage(cv,0,0,bw,bh);
-  const fundoBig=document.createElement('canvas');fundoBig.width=W;fundoBig.height=H;const fg=fundoBig.getContext('2d',{willReadFrequently:true});fg.imageSmoothingEnabled=true;fg.filter='blur(2px)';fg.drawImage(bc,0,0,W,H);
+  const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;const k=Math.min(1,3000/Math.max(w0,h0));
+  const cv=document.createElement('canvas');cv.width=Math.round(w0*k);cv.height=Math.round(h0*k);cv.getContext('2d').drawImage(src,0,0,cv.width,cv.height);return cv}
+function girar(cv,ang){if(!ang)return cv;const c=document.createElement('canvas');const r=ang%180!==0;c.width=r?cv.height:cv.width;c.height=r?cv.width:cv.height;
+  const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(ang*Math.PI/180);g.drawImage(cv,-cv.width/2,-cv.height/2);return c}
+function reduzir(cv,max){const k=Math.min(1,max/Math.max(cv.width,cv.height));if(k===1)return cv;const c=document.createElement('canvas');c.width=Math.round(cv.width*k);c.height=Math.round(cv.height*k);c.getContext('2d').drawImage(cv,0,0,c.width,c.height);return c}
+function semTinta(cv){ // apaga assinatura/carimbo coloridos e corrige sombra
+  const W=cv.width,H=cv.height;const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(cv,0,0);
+  const bw=Math.max(8,Math.round(W/24)),bh=Math.max(8,Math.round(H/24));const bc=document.createElement('canvas');bc.width=bw;bc.height=bh;bc.getContext('2d').drawImage(cv,0,0,bw,bh);
+  const fb=document.createElement('canvas');fb.width=W;fb.height=H;const fg=fb.getContext('2d',{willReadFrequently:true});fg.filter='blur(2px)';fg.drawImage(bc,0,0,W,H);
   const img=g.getImageData(0,0,W,H),d=img.data,f=fg.getImageData(0,0,W,H).data;
   for(let i=0;i<d.length;i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);
     const fy=Math.max(60,0.299*f[i]+0.587*f[i+1]+0.114*f[i+2]);
-    const v=(mx-mn>32)?255:Math.min(255,(0.299*r+0.587*gg+0.114*b)/fy*255); // tinta colorida (assinatura/carimbo) some; sombra corrigida
-    d[i]=d[i+1]=d[i+2]=v}
-  g.putImageData(img,0,0);return cv}
-function recorte(cv,y0){const h=Math.round(cv.height*(1-y0)),c=document.createElement('canvas');const k=Math.min(1.6,3200/cv.width);c.width=Math.round(cv.width*k);c.height=Math.round(h*k);
-  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cv,0,cv.height-h,cv.width,h,0,0,c.width,c.height);return c}
+    const v=(mx-mn>32)?255:Math.min(255,(0.299*r+0.587*gg+0.114*b)/fy*255);d[i]=d[i+1]=d[i+2]=v}
+  g.putImageData(img,0,0);return c}
+function recortarFaixa(cv,y0,y1){y0=Math.max(0,Math.round(y0));y1=Math.min(cv.height,Math.round(y1));const h=y1-y0;const k=Math.min(2,3000/cv.width);
+  const c=document.createElement('canvas');c.width=Math.round(cv.width*k);c.height=Math.round(h*k);const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cv,0,y0,cv.width,h,0,0,c.width,c.height);return c}
+const qualidadeOCR=d=>{const pal=(d.text||'').match(/[A-Za-zÀ-ú]{4,}/g)||[];return(d.confidence||0)*Math.min(1,pal.length/25)};
 async function ocrFoto(file){
-  let txt=await ocr(file);
-  // 2ª leitura da parte de baixo (data, nome e cargo da autoridade): ampliada e sem a tinta da assinatura/carimbo
-  try{const cv=await prepararFoto(file);const rod=await ocr(recorte(cv,0.55));if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}catch(e){}
+  const prog=$('#reqProg');let cv=await abrirFoto(file);
+  // 1) orientação: testa a foto em pé; se a leitura sair ruim, testa deitada para os dois lados (e de cabeça para baixo)
+  const peq=reduzir(cv,1400);let melhor={ang:0,q:qualidadeOCR(await ocrDados(peq))};
+  if(melhor.q<55){for(const ang of [90,270,180]){prog.textContent=`Foto parece girada: testando ${ang}°…`;const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}}
+  cv=girar(cv,melhor.ang);
+  // 2) leitura da página inteira, com a posição de cada linha
+  prog.textContent='Lendo a página…';const d=await ocrDados(cv,true);let txt=limparOCR(d.text||'');
+  // 3) 2ª leitura do bloco de assinatura (data, nome e cargo), ampliada e sem a tinta da assinatura/carimbo
+  try{const linhas=[];(d.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>linhas.push(l))));
+    const cargo=linhas.filter(l=>ehCargo(l.text||'')).pop();let faixa;
+    if(cargo){const h=Math.max(20,cargo.bbox.y1-cargo.bbox.y0);faixa=recortarFaixa(semTinta(cv),cargo.bbox.y0-h*5,cargo.bbox.y1+h*1.5)}
+    else faixa=recortarFaixa(semTinta(cv),cv.height*0.45,cv.height);
+    prog.textContent='Relendo o bloco da assinatura…';const rod=limparOCR((await ocrDados(faixa)).text||'');if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}catch(e){console.warn(e)}
   return txt}
-const RODAPE='[rodapé ampliado]';
-async function ocr(imagem){
+const RODAPE='[assinatura ampliada]';
+async function ocrDados(imagem,blocos){
   if(!window.Tesseract)await carregarScript(libURL('tesseract/tesseract.min.js'));
   if(!_tess)_tess=await Tesseract.createWorker('por',1,{workerPath:libURL('tesseract/worker.min.js'),corePath:libURL('tesseract/tesseract-core-simd-lstm.wasm.js'),langPath:libURL('tessdata'),
-    logger:m=>{if(m.status)$('#reqProg').textContent=`OCR: ${m.status}${m.progress?` (${Math.round(m.progress*100)}%)`:''}`}});
-  const {data}=await _tess.recognize(imagem);return limparOCR(data.text||'')}
+    logger:m=>{if(m.status&&m.status!=='recognizing text')$('#reqProg').textContent=`OCR: ${m.status}${m.progress?` (${Math.round(m.progress*100)}%)`:''}`}});
+  const {data}=await _tess.recognize(imagem,{},blocos?{text:true,blocks:true}:{text:true});return data}
+async function ocr(imagem){return limparOCR((await ocrDados(imagem)).text||'')}
 function extrairPdf(bytes){
   if(bytes[0]===0x25&&bytes[1]===0x50&&bytes[2]===0x44&&bytes[3]===0x46)return bytes;
   const s=new TextDecoder('latin1').decode(bytes);const i=s.indexOf('%PDF-');let e=s.lastIndexOf('%%EOF');
@@ -949,9 +962,13 @@ const NOMES={numero:'Nº do laudo',protocolo:'Protocolo',protPreliminar:'Protoco
 const MINUSC=new Set(['de','da','do','das','dos','e','a','o','em','na','no']);
 function nomeProprio(s){return String(s||'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ').trim().split(' ').map((w,i)=>i>0&&MINUSC.has(w)?w:w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)).join(' ')}
 function orgaoDe(raw,uf){
-  raw=raw.replace(/\s+/g,' ').trim();if(cfg.orgaoMap&&cfg.orgaoMap[raw])return cfg.orgaoMap[raw];
+  raw=raw.replace(/^[^A-Za-zÀ-ú0-9]+/,'').replace(/[^A-Za-zÀ-ú0-9ºª)]+$/,'').replace(/\s+/g,' ').trim();if(cfg.orgaoMap&&cfg.orgaoMap[raw])return cfg.orgaoMap[raw];
   let m;
   const cid=x=>canonico(nomeProprio(x),cfg.municipios);
+  if((m=raw.match(/^DELEGACIA (?:DE POL[ÍI]CIA (?:JUDICI[ÁA]RIA )?(?:CIVIL )?)?ESPECIALIZADA\s+(.+)$/i))){ // ex.: Especializada em Repressão a Narcóticos (de Cuiabá)
+    let resto=m[1],cidade='';const cm=resto.match(/^(.+)\s+(?:DE|DO|DA)\s+(.+)$/i);
+    if(cm){const c=(cfg.municipios||[]).find(x=>semAcento(x)===semAcento(cm[2]));if(c){cidade=c;resto=cm[1]}}
+    return`Delegacia de Polícia Judiciária Civil Especializada ${nomeProprio(resto).replace(/^(Em|De|Do|Da)\b/,w=>w.toLowerCase())}`+(cidade?` de ${cidade}/${uf}`:'')}
   if((m=raw.match(/^CENTRAL DE FLAGRANTES? (?:DE|DO|DA) (.+)$/i)))return`Delegacia de Polícia Judiciária Civil - Central de Flagrantes de ${cid(m[1])}/${uf}`;
   if((m=raw.match(/^CENTRAL DE PLANT[ÃA]O (?:DE|DO|DA) (.+)$/i)))return`Delegacia de Polícia Judiciária Civil - Central de Plantão de ${cid(m[1])}/${uf}`;
   if((m=raw.match(/^DELEGACIA REGIONAL (?:DE POL[ÍI]CIA )?(?:CIVIL )?(?:DE|DO|DA) (.+)$/i)))return`Delegacia Regional de Polícia Judiciária Civil de ${cid(m[1])}/${uf}`;
@@ -984,14 +1001,28 @@ function ehCargo(l){const n=normOCR(l);if(!n||n.length>80)return false;return CA
 function cargoBonito(l){let c=String(l||'').replace(/[^A-Za-zÀ-ú0-9ºª' .()\/-]+/g,' ').replace(/\s+/g,' ').trim();
   const n=normOCR(c);
   if(/^delegad[oa]\s*\(?a?\)?\s*de\s*policia/.test(n)){const fem=/^delegada/.test(n);const resto=n.replace(/^delegad[oa]\s*\(?a?\)?\s*de\s*policia\s*/,'');return(fem?'Delegada':'Delegado')+' de Polícia'+(/judiciaria civil/.test(resto)?' Judiciária Civil':/civil/.test(resto)?' Civil':'')}
-  c=c.replace(/^[^A-Za-zÀ-ú]+/,'');return c===c.toUpperCase()?unidadeBonita(c):c}
+  c=c.replace(/^[^A-Za-zÀ-ú0-9]+/,'').replace(/^(\d)\s*[º°o]?\s+/,'$1º ');c=c===c.toUpperCase()?unidadeBonita(c):c;
+  const POSTO={sgt:'Sargento',cap:'Capitão',maj:'Major',ten:'Tenente',cel:'Coronel',sd:'Soldado',cb:'Cabo',subten:'Subtenente',cmt:'Comandante'};
+  return c.replace(/\b(Ten\.?\s*Cel|Subten|Sgt|Cap|Maj|Ten|Cel|Sd|Cb|Cmt)\b\.?/gi,w=>/ten\.?\s*cel/i.test(w)?'Tenente-Coronel':POSTO[w.replace('.','').toLowerCase()]||w)}
 function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return Math.max(m,n);let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]}
 function delegadoParecido(l){ // nome da lista de delegados escrito com erros pelo OCR
   const k=normOCR(l);if(k.length<6)return'';let best='',bd=1;
   for(const n of (cfg.delegados||[])){const kn=normOCR(n);if(kn.length<6)continue;const d=lev(k,kn)/Math.max(k.length,kn.length);if(d<bd){bd=d;best=n}}
   return bd<=0.28?best:''}
-function autoridadeDoFim(t){ // → {nome, cargo}
-  const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE);const fim=L.slice(Math.max(0,L.length-45));
+function autoridadeDoFim(t){ // → {nome, cargo}: primeiro o bloco de assinatura do fim; depois qualquer nome ligado a um cargo, em qualquer parte
+  const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE);
+  const fim=L.slice(Math.max(0,L.length-45));
+  for(const tentar of [()=>autoridadeEm(fim,false),()=>autoridadeEm(L,false),()=>autoridadeNoTexto(fim.join(' ')),()=>autoridadeNoTexto(L.join(' ')),()=>autoridadeEm(fim,true)]){const r=tentar();if(r.nome)return r}
+  return{nome:'',cargo:''}}
+// cargo escrito junto do nome na mesma frase: "Sgt PM João da Silva", "Delegado de Polícia JOÃO…", "Capitão Fulano"
+const RE_CARGO_ANTES='(?:Delegad[oa](?:\\s*\\(a\\))?(?:\\s+de\\s+Pol[íi]cia(?:\\s+Judici[áa]ria)?(?:\\s+Civil)?)?|Comandante(?:\\s+d[oa]\\s+[^,;\\n]{3,40}?)?|Subcomandante|Tenente[\\s-]+Coronel|Ten\\.?\\s*Cel\\.?|Coronel|Cel\\.?|Major|Maj\\.?|Capit[ãa]o|Cap\\.?|\\d?º?\\s*Tenente|\\d?º?\\s*Ten\\.?|Subtenente|Subten\\.?|\\d?º?\\s*Sargento|\\d?º?\\s*Sgt\\.?|Cabo|Cb\\.?|Soldado|Sd\\.?|Escriv[ãa][oa]|Investigador[a]?|Agente\\s+de\\s+Pol[íi]cia)(?:\\s+(?:PM|BM|QOPM|QPPM|PJC))?\\s*[:,\\-–]?\\s+(?:o\\s+|a\\s+)?(?:Dr[aª]?\\.?\\s+|Sr[aª]?\\.?\\s+)?';
+function autoridadeNoTexto(um){
+  const re=new RegExp(RE_CARGO_ANTES,'gi');let m;
+  while((m=re.exec(um))){const nm=new RegExp(RE_NOME_ANY,'y');nm.lastIndex=m.index+m[0].length;const n=nm.exec(um);if(!n)continue;
+    let w=n[0].split(/\s+/),nome='';while(w.length>=2&&!(nome=pareceNome(limparLinhaNome(w.join(' ')))))w.pop();
+    if(nome)return{nome:delegadoParecido(nome)||(nome===nome.toUpperCase()?nomeProprio(nome):nome),cargo:cargoBonito(m[0].replace(/[:,\-–]\s*$/,'').replace(/\s+(?:o|a|Dr[aª]?\.?|Sr[aª]?\.?)\s*$/i,'').trim())}}
+  return{nome:'',cargo:''}}
+function autoridadeEm(fim,ehFim){
   const ok=n=>n?(n===n.toUpperCase()?nomeProprio(n):n):'';
   // 1) nome da lista de delegados que apareça no fim do documento
   const fimSA=fim.map(semAcento);
@@ -1006,6 +1037,7 @@ function autoridadeDoFim(t){ // → {nome, cargo}
     for(let k=i-1;k>=Math.max(0,i-3);k--){if(ehCargo(fim[k]))continue;const bruto=fim[k];const n=pareceNome(limparLinhaNome(bruto));const dp=delegadoParecido(bruto);
       if(dp)return{nome:dp,cargo};if(n)return{nome:ok(n),cargo}}
     const abaixo=fim[i+1]&&pareceNome(limparLinhaNome(fim[i+1]));if(abaixo)return{nome:ok(abaixo),cargo}}
+  if(!ehFim)return{nome:'',cargo:''};
   // 3) sem cargo legível: nome em maiúsculas nas últimas linhas
   for(let i=fim.length-1;i>=Math.max(0,fim.length-12);i--){const bruto=fim[i];const dp=delegadoParecido(bruto);if(dp)return{nome:dp,cargo:''};
     const n=pareceNome(limparLinhaNome(bruto));if(n&&n===n.toUpperCase()&&n.split(' ').length>=2&&!/posse|investigad|autuad/i.test(fim[i-1]||''))return{nome:nomeProprio(n),cargo:''}}
@@ -1069,7 +1101,7 @@ function parseRequisicao(txt){
   else if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))r.autoridade=nomeProprio(m[1]);
   else if((m=t.match(/\n\s*([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})\s*\n\s*Delegad[oa](?:\(a\))?\s+de\s+Pol[íi]cia/)))r.autoridade=nomeProprio(m[1]);
   else if(r.autoridade&&r.autoridade===r.autoridade.toUpperCase())r.autoridade=nomeProprio(r.autoridade);
-  if((m=t.match(/POL[ÍI]CIA JUDICI[ÁA]RIA CIVIL\s*\n\s*([^\n]+)/i))&&RE_UNIDADE.test(m[1])){r._orgaoRaw=m[1].trim();r.orgao=orgaoDe(m[1],uf)}
+  if((m=t.match(/POL[ÍI]CIA JUDICI[ÁA]RIA CIVIL\s*\n\s*([^\n]+)/i))&&RE_UNIDADE.test(m[1])){r._orgaoRaw=m[1].replace(/^[^A-Za-zÀ-ú0-9]+/,'').trim();r.orgao=orgaoDe(m[1],uf)}
   else{ // outra unidade (PM, batalhão, companhia…) nas primeiras linhas
     const cab=t.split('\n').map(l=>l.trim()).filter(Boolean).slice(0,25).find(l=>RE_UNIDADE.test(l)&&l.length<120&&!/requisi[çc][ãa]o|laudo|per[íi]cia/i.test(l));
     if(cab){r._orgaoRaw=cab;r.orgao=(cfg.orgaoMap&&cfg.orgaoMap[cab])||(/DELEGACIA|CENTRAL DE/i.test(cab)?orgaoDe(cab,uf):unidadeBonita(cab))}}
@@ -1084,6 +1116,16 @@ function parseRequisicao(txt){
       if(mun){r.municipio=mun;if(r.orgao&&!/\/[A-Z]{2}$/.test(r.orgao))r.orgao+=` de ${mun}/${cm[2]}`}}}
   if((m=um.match(/Boletim de Ocorr[êe]ncia\s*:?\s*(?:BO\s*)?(?:N[ºo°.]*\s*)?(\d{4}\.\d{3,})/i)))r.bo=m[1];
   if((m=um.match(/Procedimento\s*:?\s*(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|I\.?P\.?|Inqu[ée]rito(?: Policial)?|TCO|T\.C\.O\.)\s*(?:N[ºo°.]*\s*)?([\d][\d.\/-]+\d)/i))){const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
+  // Linhas com rótulo (formato do Atena): "Procedimento: I.P. 209.4.2026.44113" e "Boletim de Ocorrência: …" — tolerante a erros do OCR
+  const valRot=re=>{const x=t.match(re);return x?x[1].replace(/[|_~*"“”]+/g,' ').replace(/\s+/g,' ').trim().replace(/[.,;:]$/,''):''};
+  const procL=valRot(/(?:^|\n)\s*Procedimento\s*[:;.]?\s*([^\n]{3,80})/i);
+  if(procL&&/\d/.test(procL)){let tipo='',num=procL;
+    const tp=procL.match(/^(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|[IL1l|]\s?\.?\s?P\.?|Inqu[ée]rito(?:\s+Policial)?|T\.?\s?C\.?\s?O\.?|Termo\s+Circunstanciado(?:\s+de\s+Ocorr[êe]ncia)?|Ato\s+Infracional)\s*(?:n[ºo°.]*\s*)?/i);
+    if(tp){const k=tp[1].toUpperCase().replace(/[\s.]/g,'').replace(/^[L1|]P$/,'IP');tipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':k.startsWith('TERMO')?'Termo Circunstanciado de Ocorrência':k.startsWith('ATO')?'Ato Infracional':'Inquérito Policial';num=procL.slice(tp[0].length)}
+    num=num.replace(/(\d)\s+(?=\d)/g,'$1.').replace(/[^\d.\/-]+$/,'').trim();
+    if(/\d{3,}/.test(num)){r.procNumero=num;if(tipo)r.procTipo=tipo}}
+  const boL=valRot(/(?:^|\n)\s*Boletim\s+de\s+Ocorr[êe]ncia\s*[:;.]?\s*([^\n]{3,60})/i);
+  if(boL&&/\d{3,}/.test(boL)&&!/n[ãa]o\s+consta/i.test(boL))r.bo=boL.replace(/^(?:BO\s*)?(?:n[ºo°.]*\s*)?/i,'').trim();
   // Investigados: "Nome:" da seção Pessoa e "Autuado:"
   const nomes=[];const add=n=>{n=n.replace(/\[[^\]]*\]/g,'').replace(/\s+/g,' ').trim();if(n&&!nomes.some(x=>x.toLowerCase()===n.toLowerCase()))nomes.push(n)};
   [...t.matchAll(/(?:^|\n)\s*Nome\s*:\s*([^\n]+)/g)].forEach(x=>add(x[1]));
