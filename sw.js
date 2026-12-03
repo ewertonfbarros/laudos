@@ -1,5 +1,5 @@
 // Cache offline do app. Ao publicar uma nova versão, altere VERSAO.
-const VERSAO = 'laudos-20261203-1900';
+const VERSAO = 'laudos-20261203-1930';
 const ARQUIVOS = [
   './', './index.html', './listas.js', './manifest.webmanifest', './icone-192.png', './icone-512.png', './modelo/brasao-politec.png',
   './lib/pdfjs/pdf.min.mjs', './lib/pdfjs/pdf.worker.min.mjs',
