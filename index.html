@@ -1432,7 +1432,7 @@ async function gerarDocx(acao='salvar'){
   const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   await entregar(blob,nomeArquivo('docx'),acao);
 }
-const nomeArquivo=ext=>`Laudo ${(caso.numero||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`;
+const nomeArquivo=ext=>`${(String(caso.numero||'').trim()||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`; // nome do arquivo = só o nº do laudo
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
 
 /* ================= PDF (impressão do navegador) ================= */
