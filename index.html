@@ -68,7 +68,10 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
 #previewWrap{overflow:auto;background:#e6e9ef;padding:14px;border-left:1px solid var(--line);min-height:0}
 .pv-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
-#preview{background:#fff;width:210mm;padding:10mm 20mm 8mm;box-shadow:0 1px 6px #0002;transform-origin:top left}
+#preview{width:210mm;transform-origin:top left}
+.pv-page{background:#fff;width:210mm;height:297mm;padding:8mm 20mm 10mm;box-shadow:0 1px 6px #0002;margin-bottom:12px;display:flex;flex-direction:column;overflow:hidden}
+.pv-body{flex:1;min-height:0;overflow:hidden}
+.pv-body>.blk:first-child>h2{margin-top:0}
 dialog{border:1px solid var(--line);border-radius:12px;padding:0;width:min(920px,94vw);max-height:90vh}
 dialog::backdrop{background:#0006}
 .dlg-h{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
@@ -119,7 +122,7 @@ dialog::backdrop{background:#0006}
 .hdr-line{border-bottom:3px solid var(--hc,#3b6fd4);margin:4px 0 14pt}
 .ftr{background:var(--hc,#3b6fd4);color:#fff;font-family:Calibri,Carlito,Arial,sans-serif;font-size:8pt;text-align:center;padding:3px 8px;line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr .pg{float:right}
-#preview .ftr{margin-top:20pt}
+#preview .ftr{margin-top:8pt}
 #print-root{display:none}
 #mnav{display:none}
 /* ===== Celular / telas estreitas ===== */
@@ -154,7 +157,7 @@ dialog::backdrop{background:#0006}
   #print-root table.pt{width:100%;border-collapse:collapse}
   #print-root table.pt>thead>tr>td,#print-root table.pt>tbody>tr>td,#print-root table.pt>tfoot>tr>td{padding:0}
   #print-root .pbrow{break-before:page}
-  #print-root .foot-space{height:17mm}
+  #print-root .foot-space{height:20mm}
   #print-root .pfoot{position:fixed;left:0;right:0;bottom:0}
   #print-root .ftr .pg{display:none}
   .doc figure{break-inside:avoid}
@@ -568,7 +571,15 @@ function runsHTML(runs){return runs.map(r=>{let s=esc(r.text);if(r.b)s='<b>'+s+'
 function headerHTML(){
   const lines=t=>t.split('\n').map(esc).join('<br>');
   return `<div class="hdr"><div class="logo">${cfg.logo?`<img src="${cfg.logo}" alt="">`:'<div class="ph">Logo<br>(Configurações)</div>'}</div><div class="org">${lines(cfg.orgLinhas)}</div><div class="end">${lines(cfg.endLinhas)}</div></div><div class="hdr-line"></div>`}
-function footerHTML(){return `<div class="ftr"><span class="pg">Página <b>1</b> de <b>N</b></span>${esc(cfg.missaoTitulo)}<br>${esc(cfg.missaoTexto)}</div>`}
+/* Rodapé em linhas: 1ª = título (ex.: MISSÃO POLITEC); depois o texto da missão.
+   Se o texto tiver quebras de linha (Configurações), elas são respeitadas; senão, quebra antes de "contribuindo" (com vírgula antes). */
+function linhasRodape(){
+  const tit=String(cfg.missaoTitulo||'').trim(),tx=String(cfg.missaoTexto||'').replace(/\r/g,'').trim();
+  let L;
+  if(tx.includes('\n'))L=tx.split('\n').map(s=>s.trim()).filter(Boolean);
+  else{const m=tx.match(/^([\s\S]*?\S)[\s,;]+(contribuindo\b[\s\S]*)$/i);L=m?[m[1]+',',m[2]]:[tx].filter(Boolean)}
+  return[tit,...L].filter(Boolean)}
+function footerHTML(pg='1',tot='N'){const[a,...r]=linhasRodape();return `<div class="ftr"><span class="pg">Página <b>${pg}</b> de <b>${tot}</b></span>${[a||'',...r].map(esc).join('<br>')}</div>`}
 function blockHTML(b){
   switch(b.t){
     case 'p':return `<p class="${b.ind} ${b.align||''}">${runsHTML(b.runs)}</p>`;
@@ -576,7 +587,8 @@ function blockHTML(b){
     case 'gap':return '<p>&nbsp;</p>';
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
     case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(c=>`<td>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    case 'img':return `<figure><img src="${b.src}" alt=""><figcaption>${esc(b.caption)}</figcaption></figure>`;
+    case 'img':{let st='';if(b.w&&b.h){const wc=Math.min(10,7.5*b.w/b.h);st=` style="width:${wc.toFixed(2)}cm;height:${(wc*b.h/b.w).toFixed(2)}cm"`} // tamanho fixo: a prévia mede a página antes de a foto carregar
+      return `<figure><img src="${b.src}" alt=""${st}><figcaption>${esc(b.caption)}</figcaption></figure>`}
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null;
@@ -584,7 +596,19 @@ function atualizarPreviewAgora(){
   if(!caso)return;
   const d=montarLaudo(caso);ultimoDoc=d;
   const pv=$('#preview');pv.style.setProperty('--hc',cfg.cor);
-  pv.innerHTML=headerHTML()+d.blocks.map(b=>b.pageBreak&&b.t!=='h'?'<div class="pb"></div>'+blockHTML(b):blockHTML(b)).join('')+footerHTML();
+  // Prévia paginada em folhas A4, com cabeçalho e rodapé em cada folha (aproximação; o Word/PDF fazem a paginação final)
+  pv.innerHTML='';const paginas=[];let corpo=null;
+  const nova=()=>{const f=document.createElement('div');f.className='pv-page';f.innerHTML=headerHTML()+'<div class="pv-body"></div>'+footerHTML();pv.appendChild(f);paginas.push(f);corpo=f.querySelector('.pv-body')};
+  const estoura=()=>corpo.scrollHeight>corpo.clientHeight+1;
+  nova();
+  d.blocks.forEach(b=>{
+    if(b.pageBreak&&corpo.children.length)nova();
+    const el=document.createElement('div');el.className='blk';el.dataset.t=b.t;el.innerHTML=blockHTML({...b,pageBreak:false});corpo.appendChild(el);
+    if(estoura()&&corpo.children.length>1){
+      const levar=[el];let ant=el.previousElementSibling; // título/legenda não ficam sozinhos no fim da folha
+      while(ant&&(ant.dataset.t==='h'||ant.dataset.t==='caption')&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
+      nova();levar.forEach(x=>corpo.appendChild(x))}});
+  paginas.forEach((f,i)=>{f.querySelector('.ftr').outerHTML=footerHTML(i+1,paginas.length)});
   $('#warn').innerHTML=d.warnings.map(w=>`<li>${esc(w)}</li>`).join('');
   $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
   ajustarZoom();
@@ -1355,8 +1379,8 @@ async function gerarDocx(acao='salvar'){
   const hp=(txt,al)=>txt.split('\n').map(l=>xp([Bd(l)],{align:al,line:240,font:'Calibri',color,sz:21})).join('');
   add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5528"/><w:gridCol w:w="2550"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5528" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2550" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${xp([],{line:120,pBdr:`<w:pBdr><w:bottom w:val="single" w:sz="24" w:space="1" w:color="${color}"/></w:pBdr>`})}</w:hdr>`);
   // Rodapé
-  const fo={font:'Calibri',color:'FFFFFF',sz:16,line:240};
-  add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9638" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(cfg.missaoTitulo),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="4706"/><w:tab w:val="right" w:pos="9412"/></w:tabs>'})}${xp([T(cfg.missaoTexto)],{...fo,align:'center'})}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
+  const fo={font:'Calibri',color:'FFFFFF',sz:16,line:240};const rod=linhasRodape();
+  add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9638" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(rod[0]||''),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="4706"/><w:tab w:val="right" w:pos="9412"/></w:tabs>'})}${rod.slice(1).map(l=>xp([T(l)],{...fo,align:'center'})).join('')}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
   add('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="pt-BR" w:eastAsia="pt-BR" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`);
   add('word/settings.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="709"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
   const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -1430,7 +1454,7 @@ async function montarPdf(d){
   const hsz=10.5,hlh=hsz*1.25,orgL=String(cfg.orgLinhas||'').split('\n'),endL=String(cfg.endLinhas||'').split('\n').filter(x=>x.trim());
   let logo=null;if(cfg.logo){const k=await img(cfg.logo);const im=imgs[k];const f=Math.min(25*MM/im.w,24*MM/im.h);logo={k,w:im.w*f,h:im.h*f}}
   const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=8*MM;const corpoTopo=topo+hH+4+3+14;
-  const ftSz=8,ftLh=ftSz*1.3,ftH=2*ftLh+6,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
+  const ft=linhasRodape(),ftSz=8,ftLh=ftSz*1.3,ftH=Math.max(2,ft.length)*ftLh+6,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
   const pages=[];let ops=null,y=0;
   const novaPagina=()=>{ops=[];pages.push(ops);y=corpoTopo};
   const txt=(x,yy,t,neg,it,sz,rgb)=>{const f=neg?(it?'F4':'F2'):(it?'F3':'F1');ops.push(`BT ${rgb?rgb+' rg ':''}/${f} ${sz} Tf ${x.toFixed(2)} ${(PH-yy).toFixed(2)} Td ${pdfStr(t)} Tj ET${rgb?' 0 0 0 rg':''}`)};
@@ -1487,7 +1511,6 @@ async function montarPdf(d){
     if(endL.length){endL.forEach((l,i)=>txt(ML+CW-pdfLarg(l,true,hsz),hy+(hH-endL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));linha(ex-12,hy+(hH-endL.length*hlh)/2,ex-12,hy+(hH+endL.length*hlh)/2,4,cor)}
     linha(ML,hy+hH+5.5,ML+CW,hy+hH+5.5,3,cor);
     ops.push(`q ${cor} rg ${ML.toFixed(2)} ${(PH-ftY-ftH).toFixed(2)} ${CW.toFixed(2)} ${ftH.toFixed(2)} re f Q`);
-    const ft=[String(cfg.missaoTitulo||''),String(cfg.missaoTexto||'')];
     ft.forEach((l,i)=>{let s2=ftSz;while(pdfLarg(l,false,s2)>CW-70&&s2>5)s2-=0.25;txt(ML+(CW-pdfLarg(l,false,s2))/2,ftY+3+i*ftLh+ftSz,l,false,false,s2,'1 1 1')});
     const pg=`Página ${pi+1} de ${N}`;txt(ML+CW-pdfLarg(pg,false,ftSz)-4,ftY+3+ftSz,pg,false,false,ftSz,'1 1 1')});
   // montagem binária
