@@ -277,7 +277,7 @@ const DEFAULT_CFG={
   balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC',
   natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
   incluirFotos:true, orgaoMap:{}, uf:'MT',
-  odAtivo:false, odClientId:'', odPasta:'Laudos', // OneDrive
+  gdAtivo:false, gdClientId:'', gdPasta:'Laudos', // Google Drive
   delegados:[],
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
@@ -1318,12 +1318,12 @@ function abrirCfg(){
    ${f('balanca','Balança','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}
    ${f('natureza','Natureza padrão','c8')}${f('destino','Destino padrão','c4')}
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
-   <div class="sec">OneDrive</div>
-   <div class="c12"><label class="chk"><input type="checkbox" data-cfg="odAtivo" ${c.odAtivo?'checked':''}> Ao salvar ou compartilhar o Word/PDF, enviar também para o OneDrive</label></div>
-   <div class="c6"><label>ID do aplicativo (cliente) — do registro no Azure</label><input data-cfg="odClientId" value="${esc(c.odClientId)}" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off"></div>
-   <div class="c6"><label>Pasta no OneDrive (subpastas com /)</label><input data-cfg="odPasta" value="${esc(c.odPasta)}" placeholder="Laudos/2026"></div>
-   <div class="c12 hint">URI de redirecionamento para cadastrar no Azure (tipo "Aplicativo de página única"): <b style="user-select:all">${esc(OD.redirect())}</b></div>
-   <div class="c12" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm" id="odCon">Conectar / testar OneDrive</button><button class="sm danger" id="odDes">Desconectar</button><span class="hint" id="odSt"></span></div>
+   <div class="sec">Google Drive</div>
+   <div class="c12"><label class="chk"><input type="checkbox" data-cfg="gdAtivo" ${c.gdAtivo?'checked':''}> Ao salvar ou compartilhar o Word/PDF, enviar também para o Google Drive</label></div>
+   <div class="c6"><label>ID do cliente OAuth (Google Cloud)</label><input data-cfg="gdClientId" value="${esc(c.gdClientId)}" placeholder="000000000000-xxxxxxxx.apps.googleusercontent.com" autocomplete="off"></div>
+   <div class="c6"><label>Pasta no Google Drive (subpastas com /)</label><input data-cfg="gdPasta" value="${esc(c.gdPasta)}" placeholder="Laudos/2026"></div>
+   <div class="c12 hint">Para cadastrar no Google Cloud — Origem JavaScript autorizada: <b style="user-select:all">${esc(location.origin)}</b> · URI de redirecionamento autorizado: <b style="user-select:all">${esc(GD.redirect())}</b></div>
+   <div class="c12" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm" id="gdCon">Conectar / testar Google Drive</button><button class="sm danger" id="gdDes">Desconectar</button><span class="hint" id="gdSt"></span></div>
    <div class="sec">Listas (uma opção por linha)</div>
    ${[['delegados','Delegados',6],['delegacias','Tipos de delegacia',6],['municipios','Municípios',6],['balancas','Balanças',3],['espectrometros','Espectrômetros (texto após "no espectrômetro")',3],['siglasLacre','Siglas de lacre',3]].map(([k,lab,cls])=>`<div class="c${cls}"><label>${lab} (${(c[k]||[]).length})</label><textarea data-lista="${k}" rows="${cls===6?8:3}">${esc((c[k]||[]).join('\n'))}</textarea></div>`).join('')}
    <div class="sec">Substâncias (resultado e discussão)</div>
@@ -1343,9 +1343,9 @@ function abrirCfg(){
       const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});cfg.logo=u;cfg.logoW=im.naturalWidth;cfg.logoH=im.naturalHeight}
     catch(e){alert('Não foi possível carregar o brasão (verifique a internet). Os textos foram aplicados.')}
     abrirCfg();setStatus('Modelo POLITEC aplicado — clique em "Salvar configurações".')};
-  $('#odCon').onclick=async()=>{coletarCfg();await salvarCfg();$('#odSt').textContent='Conectando…';try{const r=await OD.testar();$('#odSt').textContent=r}catch(e){$('#odSt').textContent='Erro: '+e.message}};
-  $('#odDes').onclick=async()=>{await OD.sair();$('#odSt').textContent='Desconectado.'};
-  OD.situacao().then(t=>{const e=$('#odSt');if(e)e.textContent=t});
+  $('#gdCon').onclick=async()=>{coletarCfg();await salvarCfg();$('#gdSt').textContent='Conectando…';try{const r=await GD.testar();$('#gdSt').textContent=r}catch(e){$('#gdSt').textContent='Erro: '+e.message}};
+  $('#gdDes').onclick=async()=>{await GD.sair();$('#gdSt').textContent='Desconectado.'};
+  GD.situacao().then(t=>{const e=$('#gdSt');if(e)e.textContent=t});
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
   $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
@@ -1441,7 +1441,7 @@ async function gerarDocx(acao='salvar'){
   files.unshift({name:'[Content_Types].xml',data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${W}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${W}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${W}.settings+xml"/><Override PartName="/word/header1.xml" ContentType="${W}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${W}.footer+xml"/></Types>`)});
   media.forEach(m=>files.push(m));
   const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);OD.enviarSeAtivo(blob,nome)}
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}
 }
 const nomeArquivo=ext=>`${(String(caso.numero||'').trim()||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`; // nome do arquivo = só o nº do laudo
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
@@ -1591,64 +1591,71 @@ async function montarPdf(d){
 async function gerarPdf(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
-  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);OD.enviarSeAtivo(blob,nome)}}
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}}
 
-/* ================= OneDrive (Microsoft Graph, login com PKCE, sem bibliotecas externas) =================
-   O perito registra o app uma vez no Azure (SPA) e cola o ID do cliente em Configurações.
-   Se precisar entrar na conta, o arquivo fica guardado no aparelho, a página vai ao login da Microsoft
-   e, ao voltar, o envio é concluído automaticamente. */
+/* ================= Google Drive (OAuth do Google por redirecionamento, sem bibliotecas externas) =================
+   O perito cria uma vez um "ID do cliente OAuth" (aplicativo da Web) no Google Cloud e cola em Configurações.
+   Permissão "drive.file": o app só enxerga as pastas e arquivos que ele mesmo criou.
+   Quando o acesso expira (1 h), o app vai ao Google e volta sozinho; o arquivo fica guardado até o envio terminar. */
 function aviso(msg,erro){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:100;max-width:92vw;padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 2px 10px #0004';document.body.appendChild(t)}
   t.style.background=erro?'#fde8e8':'#1f2937';t.style.color=erro?'#9b1c1c':'#fff';t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',erro?9000:5000);setStatus(msg)}
-const OD={
-  AUT:'https://login.microsoftonline.com/common/oauth2/v2.0',ESC:'Files.ReadWrite offline_access User.Read',
+const GD={
+  AUT:'https://accounts.google.com/o/oauth2/v2/auth',ESC:'https://www.googleapis.com/auth/drive.file',API:'https://www.googleapis.com/drive/v3',UP:'https://www.googleapis.com/upload/drive/v3',
   redirect(){return location.origin+location.pathname.replace(/index\.html$/,'')},
-  b64u(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
-  async login(){
-    if(!cfg.odClientId)throw new Error('informe o ID do aplicativo em Configurações → OneDrive');
-    const ver=OD.b64u(crypto.getRandomValues(new Uint8Array(48))),est=OD.b64u(crypto.getRandomValues(new Uint8Array(16)));
-    const desafio=OD.b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
-    await DB.set('odPkce',{ver,est});
-    const q=new URLSearchParams({client_id:cfg.odClientId,response_type:'code',redirect_uri:OD.redirect(),scope:OD.ESC,state:est,code_challenge:desafio,code_challenge_method:'S256',prompt:'select_account'});
-    location.assign(OD.AUT+'/authorize?'+q)},
-  async token(params){
-    const r=await fetch(OD.AUT+'/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.odClientId,scope:OD.ESC,...params})});
-    const j=await r.json();if(!r.ok)throw new Error(j.error_description?j.error_description.split('\n')[0]:j.error||('HTTP '+r.status));
-    const t={acesso:j.access_token,expira:Date.now()+(j.expires_in-120)*1000,renovar:j.refresh_token||''};await DB.set('odToken',t);return t},
-  async acesso(){ // token válido sem sair da página, ou null (precisa de login)
-    const t=await DB.get('odToken');if(!t)return null;if(t.acesso&&t.expira>Date.now())return t.acesso;
-    if(!t.renovar)return null;try{return(await OD.token({grant_type:'refresh_token',refresh_token:t.renovar})).acesso}catch(e){await DB.del('odToken');return null}},
-  async voltaDoLogin(){ // chamado ao abrir o app: conclui o login se a URL trouxer ?code=
-    const u=new URL(location.href),code=u.searchParams.get('code'),err=u.searchParams.get('error');if(!code&&!err)return;
-    history.replaceState(null,'',OD.redirect());
-    if(err){aviso('OneDrive: login não concluído ('+(u.searchParams.get('error_description')||err).split('\n')[0]+')',true);return}
-    const pk=await DB.get('odPkce');await DB.del('odPkce');
-    if(!pk||pk.est!==u.searchParams.get('state')){aviso('OneDrive: resposta de login inválida. Tente de novo.',true);return}
-    try{await OD.token({grant_type:'authorization_code',code,redirect_uri:OD.redirect(),code_verifier:pk.ver})}catch(e){aviso('OneDrive: '+e.message,true);return}
-    const pend=await DB.get('odPendente');
-    if(pend){await DB.del('odPendente');await OD.enviar(pend.blob,pend.nome)}else aviso('OneDrive conectado.')},
-  caminho(nome){return[...String(cfg.odPasta||'').split('/').map(x=>x.trim()).filter(Boolean),nome].map(encodeURIComponent).join('/')},
-  async subir(tk,blob,nome){
-    const G='https://graph.microsoft.com/v1.0/me/drive/root:/'+OD.caminho(nome);
-    if(blob.size<=4e6){const r=await fetch(G+':/content',{method:'PUT',headers:{Authorization:'Bearer '+tk,'Content-Type':blob.type||'application/octet-stream'},body:blob});
-      if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error?.message||('HTTP '+r.status));return r.json()}
-    const s=await fetch(G+':/createUploadSession',{method:'POST',headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'replace'}})});
-    if(!s.ok)throw new Error((await s.json().catch(()=>({}))).error?.message||('HTTP '+s.status));
-    const url=(await s.json()).uploadUrl,PED=320*1024*16;let ult=null;
-    for(let i=0;i<blob.size;i+=PED){const f=blob.slice(i,Math.min(blob.size,i+PED));
-      const r=await fetch(url,{method:'PUT',headers:{'Content-Range':`bytes ${i}-${i+f.size-1}/${blob.size}`},body:f});if(!r.ok)throw new Error('HTTP '+r.status);ult=r}
-    return ult.json()},
+  async login(interativo){
+    if(!cfg.gdClientId)throw new Error('informe o ID do cliente em Configurações → Google Drive');
+    const est=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/[^A-Za-z0-9]/g,'');
+    await DB.set('gdEstado',{est,interativo:!!interativo});
+    const q=new URLSearchParams({client_id:cfg.gdClientId,redirect_uri:GD.redirect(),response_type:'token',scope:GD.ESC,state:est,include_granted_scopes:'true'});
+    const em=(await DB.get('gdToken')||{}).email;if(em)q.set('login_hint',em);
+    if(!interativo)q.set('prompt','none'); // já autorizado: volta na hora, sem tela
+    location.assign(GD.AUT+'?'+q)},
+  async acesso(){const t=await DB.get('gdToken');return t&&t.acesso&&t.expira>Date.now()?t.acesso:null},
+  async voltaDoLogin(){ // chamado ao abrir o app: lê o token que o Google devolve após o "#"
+    if(!/access_token=|error=/.test(location.hash))return;
+    const h=new URLSearchParams(location.hash.slice(1));history.replaceState(null,'',GD.redirect());
+    const ant=await DB.get('gdEstado');await DB.del('gdEstado');
+    if(!ant||ant.est!==h.get('state')){aviso('Google Drive: resposta de login inválida. Tente de novo.',true);return}
+    const err=h.get('error');
+    if(err){if(!ant.interativo&&/interaction_required|login_required|consent_required|account_selection_required/.test(err))return GD.login(true); // precisa da tela do Google
+      await DB.del('gdPendente');aviso('Google Drive: login não concluído ('+err+').',true);return}
+    const t=(await DB.get('gdToken'))||{};t.acesso=h.get('access_token');t.expira=Date.now()+(parseInt(h.get('expires_in'))||3600)*1000-120000;await DB.set('gdToken',t);
+    if(!t.email)try{const r=await GD.api('/about?fields=user(emailAddress,displayName)');t.email=r.user.emailAddress;t.nome=r.user.displayName;await DB.set('gdToken',t)}catch(e){}
+    const pend=await DB.get('gdPendente');
+    if(pend){await DB.del('gdPendente');await GD.enviar(pend.blob,pend.nome)}else aviso('Google Drive conectado'+(t.email?' ('+t.email+')':'')+'.')},
+  async api(caminho,op={},base){const tk=await GD.acesso();if(!tk)throw new Error('sem acesso');
+    const r=await fetch((base||GD.API)+caminho,{...op,headers:{Authorization:'Bearer '+tk,...(op.headers||{})}});
+    const j=r.status===204?{}:await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));return j},
+  q:s=>"'"+String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'",
+  async pasta(){ // cria (ou reaproveita) as pastas do caminho, a partir da raiz do Drive
+    const nomes=String(cfg.gdPasta||'').split('/').map(x=>x.trim()).filter(Boolean);const mapa=(await DB.get('gdPastas'))||{};let pai='root',chave='';
+    for(const n of nomes){chave+='/'+n;let id=mapa[chave];
+      if(id){try{const f=await GD.api(`/files/${id}?fields=id,trashed`);if(f.trashed)id=''}catch(e){id=''}}
+      if(!id){const l=await GD.api('/files?fields=files(id)&q='+encodeURIComponent(`name=${GD.q(n)} and mimeType='application/vnd.google-apps.folder' and ${GD.q(pai)} in parents and trashed=false`));
+        id=l.files&&l.files[0]?l.files[0].id:(await GD.api('/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,mimeType:'application/vnd.google-apps.folder',parents:[pai]})})).id;mapa[chave]=id}
+      pai=id}
+    await DB.set('gdPastas',mapa);return pai},
+  async subir(blob,nome){
+    const pai=await GD.pasta();
+    const ex=await GD.api('/files?fields=files(id)&q='+encodeURIComponent(`name=${GD.q(nome)} and ${GD.q(pai)} in parents and trashed=false`));
+    const id=ex.files&&ex.files[0]&&ex.files[0].id; // mesmo nº de laudo: substitui o arquivo
+    const meta=id?{}:{name:nome,parents:[pai]};
+    const ini=await fetch(GD.UP+'/files'+(id?'/'+id:'')+'?uploadType=resumable&fields=id,webViewLink',{method:id?'PATCH':'POST',
+      headers:{Authorization:'Bearer '+(await GD.acesso()),'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':blob.type||'application/octet-stream','X-Upload-Content-Length':String(blob.size)},body:JSON.stringify(meta)});
+    if(!ini.ok)throw new Error((await ini.json().catch(()=>({}))).error?.message||('HTTP '+ini.status));
+    const url=ini.headers.get('Location');if(!url)throw new Error('o Google não devolveu o endereço de envio');
+    const r=await fetch(url,{method:'PUT',headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error?.message||('HTTP '+r.status));return r.json()},
   async enviar(blob,nome){
-    try{const tk=await OD.acesso();
-      if(!tk){await DB.set('odPendente',{blob,nome});aviso('OneDrive: entre na sua conta Microsoft para concluir o envio…');setTimeout(()=>OD.login().catch(e=>aviso('OneDrive: '+e.message,true)),900);return}
-      aviso(`Enviando "${nome}" ao OneDrive…`);await OD.subir(tk,blob,nome);
-      aviso(`"${nome}" salvo no OneDrive em /${String(cfg.odPasta||'').replace(/^\/+|\/+$/g,'')}.`)}
-    catch(e){aviso(`OneDrive: não foi possível enviar "${nome}" (${e.message}). O arquivo continua salvo no aparelho.`,true)}},
-  enviarSeAtivo(blob,nome){if(cfg.odAtivo&&cfg.odClientId)OD.enviar(blob,nome)},
-  async testar(){const tk=await OD.acesso();if(!tk){await OD.login();return'Abrindo o login da Microsoft…'}
-    const r=await fetch('https://graph.microsoft.com/v1.0/me/drive',{headers:{Authorization:'Bearer '+tk}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));
-    return`Conectado: ${j.owner?.user?.displayName||''} (${j.driveType==='personal'?'OneDrive pessoal':'OneDrive corporativo'}).`},
-  async situacao(){const t=await DB.get('odToken');return !cfg.odClientId?'Informe o ID do aplicativo.':t?'Conta conectada neste aparelho.':'Não conectado.'},
-  async sair(){await DB.del('odToken');await DB.del('odPendente')}
+    try{if(!await GD.acesso()){await DB.set('gdPendente',{blob,nome});aviso('Google Drive: confirmando o acesso à sua conta…');setTimeout(()=>GD.login(false).catch(e=>aviso('Google Drive: '+e.message,true)),700);return}
+      aviso(`Enviando "${nome}" ao Google Drive…`);await GD.subir(blob,nome);
+      aviso(`"${nome}" salvo no Google Drive em /${String(cfg.gdPasta||'').replace(/^\/+|\/+$/g,'')}.`)}
+    catch(e){aviso(`Google Drive: não foi possível enviar "${nome}" (${e.message}). O arquivo continua salvo no aparelho.`,true)}},
+  enviarSeAtivo(blob,nome){if(cfg.gdAtivo&&cfg.gdClientId)GD.enviar(blob,nome)},
+  async testar(){if(!await GD.acesso()){await GD.login(!(await DB.get('gdToken')));return'Abrindo o login do Google…'}
+    const r=await GD.api('/about?fields=user(emailAddress,displayName)');await GD.pasta();return`Conectado: ${r.user.displayName} (${r.user.emailAddress}). Pasta pronta.`},
+  async situacao(){const t=await DB.get('gdToken');return !cfg.gdClientId?'Informe o ID do cliente.':t&&t.email?'Conta conectada neste aparelho: '+t.email:'Não conectado.'},
+  async sair(){const tk=await GD.acesso();if(tk)fetch('https://oauth2.googleapis.com/revoke?token='+tk,{method:'POST'}).catch(()=>{});await DB.del('gdToken');await DB.del('gdPendente');await DB.del('gdPastas')}
 };
 
 /* ================= Navegação no celular ================= */
@@ -1669,7 +1676,7 @@ document.body.dataset.view='form';
   if(at&&await DB.get('caso:'+at))await abrirCaso(at);
   else{caso=novoCaso();renderForm();renderLista();atualizarPreviewAgora()}
   setStatus('Dados salvos apenas neste aparelho.');medirTopo();
-  OD.voltaDoLogin().catch(e=>aviso('OneDrive: '+e.message,true));
+  GD.voltaDoLogin().catch(e=>aviso('Google Drive: '+e.message,true));
   // App instalável/offline (exige https ou localhost) e pedido de armazenamento persistente
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
