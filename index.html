@@ -426,9 +426,12 @@ function montarLaudo(c){
   const lab=(l,v)=>P([Bd(l+': '),T(v)]);
   lab('Autoridade Requisitante',ponto([c.autoridade,c.autoridadeCargo].map(x=>(x||'').trim().replace(/\.$/,'')).filter(Boolean).join(' - '))||'________');
   lab('Órgão Solicitante',ponto(c.orgao)||'________');
-  lab('Documento Solicitante',c.docNumero?`${c.docTipo||'Requisição'} de Nº ${c.docNumero}.`:'________');
+  const docNum=String(c.docNumero||'').trim();
+  lab('Documento Solicitante',docNum?`${c.docTipo||'Requisição'} de Nº ${docNum}.`:c.docSemNum?`${c.docTipo||'Requisição'} sem número.`:'________');
+  if(!docNum&&!c.docSemNum)W.push('Documento solicitante: informe o nº ou marque "sem número".');
   lab('Data do Documento Solicitante',fmtData(c.docData)||'________');
-  lab('Data e hora do Recebimento',(fmtData(c.recebData)||'__/__/____')+' – '+(fmtHora(c.recebHora)||'__h__min')+'.');
+  if(c.recebData&&!c.recebHora)lab('Data do Recebimento',fmtData(c.recebData)+'.'); // sem hora: só a data
+  else lab('Data e hora do Recebimento',(fmtData(c.recebData)||'__/__/____')+' – '+(fmtHora(c.recebHora)||'__h__min')+'.');
   lab('Natureza da Perícia',c.natureza);
   lab('Destino do Laudo',c.destino);
   const infos=infosDe(c).map(textoInfo).filter(Boolean);
@@ -693,10 +696,11 @@ function renderForm(){
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
     ${inp('orgao','Órgão solicitante (montado pela delegacia + município; pode editar)','c12','list="dlOrg"')}<datalist id="dlOrg">${orgs.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
     <div class="c2"><label>Documento</label><select data-k="docTipo">${opt(['Requisição','Ofício'],c.docTipo||'Requisição')}</select></div>
-    ${inp('docNumero','Nº do documento','c2','placeholder="2026.15.00000"')}
+    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
+      <label class="chk" style="margin-top:3px"><input type="checkbox" data-k="docSemNum" ${c.docSemNum?'checked':''}> sem número</label></div>
     ${inp('docData','Data da requisição','c3','type="date"')}
     ${inp('recebData','Data do recebimento','c3','type="date"')}
-    ${inp('recebHora','Hora','c2','type="time"')}
+    ${inp('recebHora','Hora (opcional)','c2','type="time"')}
     <div class="c12"><label>Informações complementares (BO, procedimento etc. — opcional; vazio = "Não consta no documento.")</label>${dl('dlInfo',TIPOS_INFO)}
       ${infosDe(c).map((x,i)=>`<div class="info-row"><b class="info-n">${i+1}.</b><input data-ii="${i}" data-ik="tipo" list="dlInfo" autocomplete="off" value="${esc(x.tipo)}" placeholder="Tipo (ex.: Boletim de Ocorrência) ou texto livre"><input data-ii="${i}" data-ik="numero" value="${esc(x.numero)}" placeholder="Nº (opcional)"><button class="sm danger" data-act="delinfo" data-ii="${i}" title="Remover esta informação">✕</button></div>`).join('')||'<div class="hint" style="margin:4px 0">Nenhuma informação complementar.</div>'}
       <button class="sm" data-act="addinfo">+ Adicionar informação complementar</button></div>
@@ -830,6 +834,7 @@ function onEdit(e){
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
+    if(el.dataset.k==='docSemNum'){const n=$('[data-k="docNumero"]');if(n){if(v){caso.docNumero='';n.value=''}n.disabled=!!v}}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
       aprenderAutoridade(caso.autoridade,caso.autoridadeCargo,false);
       const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim()){caso.autoridadeCargo=cg;const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=cg}} // cargo já conhecido da autoridade
@@ -1276,6 +1281,8 @@ $('#reqGo').onclick=()=>{
   if(r.infos){const atuais=infosDe(caso).filter(x=>(x.tipo||'').trim()||(x.numero||'').trim());
     r.infos.forEach(n=>{if(!atuais.some(a=>(a.numero||'').trim()===n.numero))atuais.push(n)});caso.infos=atuais;ok.push('Informações complementares')}
   if(r._orgaoRaw)caso._orgaoRaw=r._orgaoRaw;
+  if(r.docNumero)caso.docSemNum=false;
+  else if($('#reqTxt').value.trim()&&!String(caso.docNumero||'').trim()){caso.docSemNum=true;ok.push('Requisição sem número')}
   if(r.autoridade&&!r.autoridadeCargo){const cg=(cfg.cargoAut||{})[r.autoridade];if(cg){caso.autoridadeCargo=cg}}
   const novaAut=r.autoridade?aprenderAutoridade(r.autoridade,r.autoridadeCargo||caso.autoridadeCargo,true):false;
   if(novaAut)ok.push(`nova autoridade adicionada à lista (${r.autoridade})`);
