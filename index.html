@@ -514,7 +514,7 @@ function montarLaudo(c){
 
   // 8. Considerações finais
   H(8,'DAS CONSIDERAÇÕES FINAIS');
-  P(mats.length>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
+  P(comp?(mats.length>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):mats.length>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
   const dev=[],sem=[];mats.forEach((m,i)=>(comp||m.semDevolucao?sem:dev).push(L[i]));
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
   const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
@@ -780,7 +780,7 @@ const F=$('#form');
 function onEdit(e){
   const el=e.target;if(!el.dataset)return;
   if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
-  if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
+  if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);if(ehComp())m.tipoMassa='Líquida';caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
   const v=el.type==='checkbox'?el.checked:el.value;
   if(el.dataset.ai!==undefined){const i=+el.dataset.mi,m=caso.materiais[i],a=aliqsDe(m)[+el.dataset.ai];if(!a)return;a[el.dataset.af]=v;
     const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m);alterado();return}
@@ -793,7 +793,7 @@ function onEdit(e){
       const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim()){caso.autoridadeCargo=cg;const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=cg}} // cargo já conhecido da autoridade
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&e.type==='change')aprenderUnidade(el.dataset.k==='delegaciaTipo'?v:null,el.dataset.k==='municipio'?v:null,false);
     if(el.dataset.k==='autoridadeCargo'&&e.type==='change'&&caso.autoridade&&v.trim()){cfg.cargoAut=cfg.cargoAut||{};const k=(cfg.delegados||[]).find(x=>semAcento(x)===semAcento(caso.autoridade));if(k){cfg.cargoAut[k]=v.trim();salvarCfg()}}
-    if(el.dataset.k==='modo'&&e.type==='change'){caso.materiais.forEach(aliqsDe);renderForm()}
+    if(el.dataset.k==='modo'&&e.type==='change'){caso.materiais.forEach(m=>{aliqsDe(m);if(v==='complementar'&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'});renderForm()}
     if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
     alterado();return}
   if(el.dataset.mk){
@@ -821,7 +821,7 @@ F.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const i=b.dataset.mi!==undefined?+b.dataset.mi:-1,M=caso.materiais;
   switch(b.dataset.act){
-    case 'add':M.push(novoMaterial());itemAtivo=M.length-1;break;
+    case 'add':{const n=novoMaterial();if(ehComp())n.tipoMassa='Líquida';M.push(n)}itemAtivo=M.length-1;break;
     case 'dupitem':{const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));M.splice(i+1,0,n);itemAtivo=i+1;break}
     case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
     case 'up':if(i>0){[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
