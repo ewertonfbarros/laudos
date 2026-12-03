@@ -277,6 +277,7 @@ const DEFAULT_CFG={
   balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC',
   natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
   incluirFotos:true, orgaoMap:{}, uf:'MT',
+  odAtivo:false, odClientId:'', odPasta:'Laudos', // OneDrive
   delegados:[],
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
@@ -1317,6 +1318,12 @@ function abrirCfg(){
    ${f('balanca','Balança','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}
    ${f('natureza','Natureza padrão','c8')}${f('destino','Destino padrão','c4')}
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
+   <div class="sec">OneDrive</div>
+   <div class="c12"><label class="chk"><input type="checkbox" data-cfg="odAtivo" ${c.odAtivo?'checked':''}> Ao salvar ou compartilhar o Word/PDF, enviar também para o OneDrive</label></div>
+   <div class="c6"><label>ID do aplicativo (cliente) — do registro no Azure</label><input data-cfg="odClientId" value="${esc(c.odClientId)}" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off"></div>
+   <div class="c6"><label>Pasta no OneDrive (subpastas com /)</label><input data-cfg="odPasta" value="${esc(c.odPasta)}" placeholder="Laudos/2026"></div>
+   <div class="c12 hint">URI de redirecionamento para cadastrar no Azure (tipo "Aplicativo de página única"): <b style="user-select:all">${esc(OD.redirect())}</b></div>
+   <div class="c12" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm" id="odCon">Conectar / testar OneDrive</button><button class="sm danger" id="odDes">Desconectar</button><span class="hint" id="odSt"></span></div>
    <div class="sec">Listas (uma opção por linha)</div>
    ${[['delegados','Delegados',6],['delegacias','Tipos de delegacia',6],['municipios','Municípios',6],['balancas','Balanças',3],['espectrometros','Espectrômetros (texto após "no espectrômetro")',3],['siglasLacre','Siglas de lacre',3]].map(([k,lab,cls])=>`<div class="c${cls}"><label>${lab} (${(c[k]||[]).length})</label><textarea data-lista="${k}" rows="${cls===6?8:3}">${esc((c[k]||[]).join('\n'))}</textarea></div>`).join('')}
    <div class="sec">Substâncias (resultado e discussão)</div>
@@ -1336,6 +1343,9 @@ function abrirCfg(){
       const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});cfg.logo=u;cfg.logoW=im.naturalWidth;cfg.logoH=im.naturalHeight}
     catch(e){alert('Não foi possível carregar o brasão (verifique a internet). Os textos foram aplicados.')}
     abrirCfg();setStatus('Modelo POLITEC aplicado — clique em "Salvar configurações".')};
+  $('#odCon').onclick=async()=>{coletarCfg();await salvarCfg();$('#odSt').textContent='Conectando…';try{const r=await OD.testar();$('#odSt').textContent=r}catch(e){$('#odSt').textContent='Erro: '+e.message}};
+  $('#odDes').onclick=async()=>{await OD.sair();$('#odSt').textContent='Desconectado.'};
+  OD.situacao().then(t=>{const e=$('#odSt');if(e)e.textContent=t});
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
   $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
@@ -1431,7 +1441,7 @@ async function gerarDocx(acao='salvar'){
   files.unshift({name:'[Content_Types].xml',data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${W}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${W}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${W}.settings+xml"/><Override PartName="/word/header1.xml" ContentType="${W}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${W}.footer+xml"/></Types>`)});
   media.forEach(m=>files.push(m));
   const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao))await concluirLaudo(nome);
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);OD.enviarSeAtivo(blob,nome)}
 }
 const nomeArquivo=ext=>`${(String(caso.numero||'').trim()||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`; // nome do arquivo = só o nº do laudo
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
@@ -1581,7 +1591,65 @@ async function montarPdf(d){
 async function gerarPdf(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
-  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao))await concluirLaudo(nome)}
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);OD.enviarSeAtivo(blob,nome)}}
+
+/* ================= OneDrive (Microsoft Graph, login com PKCE, sem bibliotecas externas) =================
+   O perito registra o app uma vez no Azure (SPA) e cola o ID do cliente em Configurações.
+   Se precisar entrar na conta, o arquivo fica guardado no aparelho, a página vai ao login da Microsoft
+   e, ao voltar, o envio é concluído automaticamente. */
+function aviso(msg,erro){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:100;max-width:92vw;padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 2px 10px #0004';document.body.appendChild(t)}
+  t.style.background=erro?'#fde8e8':'#1f2937';t.style.color=erro?'#9b1c1c':'#fff';t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',erro?9000:5000);setStatus(msg)}
+const OD={
+  AUT:'https://login.microsoftonline.com/common/oauth2/v2.0',ESC:'Files.ReadWrite offline_access User.Read',
+  redirect(){return location.origin+location.pathname.replace(/index\.html$/,'')},
+  b64u(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+  async login(){
+    if(!cfg.odClientId)throw new Error('informe o ID do aplicativo em Configurações → OneDrive');
+    const ver=OD.b64u(crypto.getRandomValues(new Uint8Array(48))),est=OD.b64u(crypto.getRandomValues(new Uint8Array(16)));
+    const desafio=OD.b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
+    await DB.set('odPkce',{ver,est});
+    const q=new URLSearchParams({client_id:cfg.odClientId,response_type:'code',redirect_uri:OD.redirect(),scope:OD.ESC,state:est,code_challenge:desafio,code_challenge_method:'S256',prompt:'select_account'});
+    location.assign(OD.AUT+'/authorize?'+q)},
+  async token(params){
+    const r=await fetch(OD.AUT+'/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:cfg.odClientId,scope:OD.ESC,...params})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error_description?j.error_description.split('\n')[0]:j.error||('HTTP '+r.status));
+    const t={acesso:j.access_token,expira:Date.now()+(j.expires_in-120)*1000,renovar:j.refresh_token||''};await DB.set('odToken',t);return t},
+  async acesso(){ // token válido sem sair da página, ou null (precisa de login)
+    const t=await DB.get('odToken');if(!t)return null;if(t.acesso&&t.expira>Date.now())return t.acesso;
+    if(!t.renovar)return null;try{return(await OD.token({grant_type:'refresh_token',refresh_token:t.renovar})).acesso}catch(e){await DB.del('odToken');return null}},
+  async voltaDoLogin(){ // chamado ao abrir o app: conclui o login se a URL trouxer ?code=
+    const u=new URL(location.href),code=u.searchParams.get('code'),err=u.searchParams.get('error');if(!code&&!err)return;
+    history.replaceState(null,'',OD.redirect());
+    if(err){aviso('OneDrive: login não concluído ('+(u.searchParams.get('error_description')||err).split('\n')[0]+')',true);return}
+    const pk=await DB.get('odPkce');await DB.del('odPkce');
+    if(!pk||pk.est!==u.searchParams.get('state')){aviso('OneDrive: resposta de login inválida. Tente de novo.',true);return}
+    try{await OD.token({grant_type:'authorization_code',code,redirect_uri:OD.redirect(),code_verifier:pk.ver})}catch(e){aviso('OneDrive: '+e.message,true);return}
+    const pend=await DB.get('odPendente');
+    if(pend){await DB.del('odPendente');await OD.enviar(pend.blob,pend.nome)}else aviso('OneDrive conectado.')},
+  caminho(nome){return[...String(cfg.odPasta||'').split('/').map(x=>x.trim()).filter(Boolean),nome].map(encodeURIComponent).join('/')},
+  async subir(tk,blob,nome){
+    const G='https://graph.microsoft.com/v1.0/me/drive/root:/'+OD.caminho(nome);
+    if(blob.size<=4e6){const r=await fetch(G+':/content',{method:'PUT',headers:{Authorization:'Bearer '+tk,'Content-Type':blob.type||'application/octet-stream'},body:blob});
+      if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error?.message||('HTTP '+r.status));return r.json()}
+    const s=await fetch(G+':/createUploadSession',{method:'POST',headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'replace'}})});
+    if(!s.ok)throw new Error((await s.json().catch(()=>({}))).error?.message||('HTTP '+s.status));
+    const url=(await s.json()).uploadUrl,PED=320*1024*16;let ult=null;
+    for(let i=0;i<blob.size;i+=PED){const f=blob.slice(i,Math.min(blob.size,i+PED));
+      const r=await fetch(url,{method:'PUT',headers:{'Content-Range':`bytes ${i}-${i+f.size-1}/${blob.size}`},body:f});if(!r.ok)throw new Error('HTTP '+r.status);ult=r}
+    return ult.json()},
+  async enviar(blob,nome){
+    try{const tk=await OD.acesso();
+      if(!tk){await DB.set('odPendente',{blob,nome});aviso('OneDrive: entre na sua conta Microsoft para concluir o envio…');setTimeout(()=>OD.login().catch(e=>aviso('OneDrive: '+e.message,true)),900);return}
+      aviso(`Enviando "${nome}" ao OneDrive…`);await OD.subir(tk,blob,nome);
+      aviso(`"${nome}" salvo no OneDrive em /${String(cfg.odPasta||'').replace(/^\/+|\/+$/g,'')}.`)}
+    catch(e){aviso(`OneDrive: não foi possível enviar "${nome}" (${e.message}). O arquivo continua salvo no aparelho.`,true)}},
+  enviarSeAtivo(blob,nome){if(cfg.odAtivo&&cfg.odClientId)OD.enviar(blob,nome)},
+  async testar(){const tk=await OD.acesso();if(!tk){await OD.login();return'Abrindo o login da Microsoft…'}
+    const r=await fetch('https://graph.microsoft.com/v1.0/me/drive',{headers:{Authorization:'Bearer '+tk}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));
+    return`Conectado: ${j.owner?.user?.displayName||''} (${j.driveType==='personal'?'OneDrive pessoal':'OneDrive corporativo'}).`},
+  async situacao(){const t=await DB.get('odToken');return !cfg.odClientId?'Informe o ID do aplicativo.':t?'Conta conectada neste aparelho.':'Não conectado.'},
+  async sair(){await DB.del('odToken');await DB.del('odPendente')}
+};
 
 /* ================= Navegação no celular ================= */
 const TOQUE=matchMedia('(pointer:coarse)').matches;
@@ -1601,6 +1669,7 @@ document.body.dataset.view='form';
   if(at&&await DB.get('caso:'+at))await abrirCaso(at);
   else{caso=novoCaso();renderForm();renderLista();atualizarPreviewAgora()}
   setStatus('Dados salvos apenas neste aparelho.');medirTopo();
+  OD.voltaDoLogin().catch(e=>aviso('OneDrive: '+e.message,true));
   // App instalável/offline (exige https ou localhost) e pedido de armazenamento persistente
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
