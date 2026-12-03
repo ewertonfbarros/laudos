@@ -1,7 +1,7 @@
 // Cache offline do app. Ao publicar uma nova versão, altere VERSAO.
-const VERSAO = 'laudos-20261203-1810';
+const VERSAO = 'laudos-20261203-1900';
 const ARQUIVOS = [
-  './', './index.html', './listas.js', './manifest.webmanifest', './icone-192.png', './icone-512.png',
+  './', './index.html', './listas.js', './manifest.webmanifest', './icone-192.png', './icone-512.png', './modelo/brasao-politec.png',
   './lib/pdfjs/pdf.min.mjs', './lib/pdfjs/pdf.worker.min.mjs',
   './lib/tesseract/tesseract.min.js', './lib/tesseract/worker.min.js', './lib/tesseract/tesseract-core-simd-lstm.wasm.js',
   './lib/tessdata/por.traineddata.gz'
