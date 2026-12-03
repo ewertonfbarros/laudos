@@ -637,7 +637,7 @@ function renderForm(){
   <div class="card"><h2>Salvar ou compartilhar o laudo</h2>
     <div class="fim-bts"><button class="pri" data-act="docSalvar">💾 Salvar Word</button><button class="pri" data-act="pdfSalvar">💾 Salvar PDF</button>
     <button data-act="docComp">📤 Compartilhar Word</button><button data-act="pdfComp">📤 Compartilhar PDF</button><button data-act="imprimir">🖨️ Imprimir</button></div>
-    <p class="hint" style="margin:6px 0 0">"Salvar" grava o arquivo no aparelho (pasta Downloads). "Compartilhar" abre WhatsApp, e-mail, Drive etc.${navigator.canShare?'':' Este navegador não permite compartilhar arquivos: o arquivo será salvo.'}</p></div>`;
+    <p class="hint" style="margin:6px 0 0">"Salvar" grava o arquivo no aparelho (pasta Downloads). "Compartilhar" abre WhatsApp, e-mail, Drive etc. No Android, o Word não pode ser compartilhado direto pelo navegador: ele é salvo em Downloads (o PDF compartilha normalmente).</p></div>`;
   renderItens();
 }
 
@@ -1160,8 +1160,17 @@ async function entregar(blob,nome,acao){
       try{await navigator.share({files:[file],title:nome});setStatus('Laudo compartilhado.');return}
       catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return}
         if(e.name==='NotAllowedError'){botaoCompartilhar(file);return}}}
-    setStatus('Este navegador não permite compartilhar arquivos: o laudo foi salvo no aparelho.')}
-  baixar(blob,nome);if(acao!=='compartilhar')setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`)}
+    baixar(blob,nome);avisoSemCompartilhar(nome);return}
+  baixar(blob,nome);setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`)}
+function avisoSemCompartilhar(nome){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
+  setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`);
+  let d=$('#dlgShare');if(!d){d=document.createElement('dialog');d.id='dlgShare';document.body.appendChild(d)}
+  const word=/\.docx$/i.test(nome);
+  d.innerHTML=`<div class="dlg-h"><h3>Compartilhar</h3><button class="ghost" data-close>✕</button></div><div class="dlg-b"><p style="margin-top:0">${word?'O navegador não permite que aplicativos web compartilhem arquivos <b>Word</b> diretamente (só PDF, imagens e textos).':'Este navegador não permite compartilhar arquivos diretamente.'}</p>
+    <p>O arquivo <b>${esc(nome)}</b> foi <b>salvo no aparelho</b>. Para enviá-lo, abra o app <b>Arquivos</b> (pasta <b>Downloads</b>), toque e segure o arquivo e escolha <b>Compartilhar</b>.${word?' Ou, no WhatsApp, use 📎 → Documento e escolha o arquivo.':''}</p>
+    ${word&&navigator.canShare?'<p>Se preferir, compartilhe o laudo em <b>PDF</b>, que abre direto as opções de compartilhamento.</p>':''}</div>
+    <div class="dlg-f"><button data-close>OK</button>${word&&navigator.canShare?'<button class="pri" id="shPdf">📤 Compartilhar PDF</button>':''}</div>`;
+  d.showModal();const bp=d.querySelector('#shPdf');if(bp)bp.onclick=()=>{d.close();gerarPdf('compartilhar').catch(e=>alert('Erro ao gerar o PDF: '+e.message))}}
 function botaoCompartilhar(file){ // quando a geração demora, o navegador exige um novo toque para compartilhar
   let b=$('#shareNow');if(!b){b=document.createElement('button');b.id='shareNow';b.className='pri';b.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99;padding:12px 20px;box-shadow:0 2px 10px #0004';document.body.appendChild(b)}
   b.textContent=`📤 Toque para compartilhar "${file.name}"`;b.onclick=async()=>{b.remove();try{await navigator.share({files:[file],title:file.name})}catch(e){}}}
