@@ -399,7 +399,7 @@ function montarLaudo(c){
 
   H(1,'HISTÓRICO');
   const lab=(l,v)=>P([Bd(l+': '),T(v)]);
-  lab('Autoridade Requisitante',ponto(c.autoridade)||'________');
+  lab('Autoridade Requisitante',ponto([c.autoridade,c.autoridadeCargo].map(x=>(x||'').trim().replace(/\.$/,'')).filter(Boolean).join(', '))||'________');
   lab('Órgão Solicitante',ponto(c.orgao)||'________');
   lab('Documento Solicitante',c.docNumero?`${c.docTipo||'Requisição'} de Nº ${c.docNumero}.`:'________');
   lab('Data do Documento Solicitante',fmtData(c.docData)||'________');
@@ -597,7 +597,8 @@ function renderForm(){
   </div></div>
   <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
     ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
-    ${inp('autoridade','Autoridade requisitante (digite para buscar)','c12','list="dlDel" autocomplete="off"')}
+    ${inp('autoridade','Autoridade requisitante (digite para buscar)','c7','list="dlDel" autocomplete="off"')}
+    ${dl('dlCargo',['Delegado de Polícia','Delegada de Polícia','Delegado de Polícia Judiciária Civil','Delegada de Polícia Judiciária Civil','Comandante','Capitão PM','Tenente PM','Major PM','Promotor de Justiça','Juiz de Direito'])}${inp('autoridadeCargo','Cargo da autoridade','c5','list="dlCargo" autocomplete="off" placeholder="ex.: Delegado de Polícia"')}
     ${dl('dlDelTipo',[...new Set([...cfg.delegacias,...UNIDADES_PM])])}
     ${inp('delegaciaTipo','Delegacia / Batalhão / Unidade (escolha ou digite)','c6','list="dlDelTipo" autocomplete="off" placeholder="Digite se não estiver na lista"')}
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
@@ -707,7 +708,8 @@ function onEdit(e){
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
-    if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}}
+    if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
+      else if(pareceNome(v.trim())&&!(cfg.delegados||[]).some(x=>semAcento(x)===semAcento(v))){cfg.delegados=[...(cfg.delegados||[]),v.trim()];salvarCfg()}} // aprende a autoridade para corrigir leituras futuras
     if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
     alterado();return}
   if(el.dataset.mk){
@@ -808,6 +810,30 @@ const libURL=p=>new URL('lib/'+p,location.href).href;
 let _pdfjs=null,_tess=null;
 async function pdfjs(){if(!_pdfjs){_pdfjs=await import(libURL('pdfjs/pdf.min.mjs'));_pdfjs.GlobalWorkerOptions.workerSrc=libURL('pdfjs/pdf.worker.min.mjs')}return _pdfjs}
 function carregarScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('não foi possível carregar '+src));document.head.appendChild(s)})}
+/* Prepara a foto para o OCR: corrige a rotação, apaga tinta colorida (assinatura azul, carimbo), corrige sombras e aumenta o contraste */
+async function prepararFoto(file){
+  let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){src=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('imagem inválida'));im.src=URL.createObjectURL(file)})}
+  const w0=src.width||src.naturalWidth,h0=src.height||src.naturalHeight;const k=Math.min(2600/Math.max(w0,h0),Math.max(1,1800/Math.max(w0,h0)));
+  const W=Math.round(w0*k),H=Math.round(h0*k);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(src,0,0,W,H);
+  // fundo (iluminação) estimado por redução forte da imagem
+  const bw=Math.max(8,Math.round(W/24)),bh=Math.max(8,Math.round(H/24));const bc=document.createElement('canvas');bc.width=bw;bc.height=bh;const bg=bc.getContext('2d',{willReadFrequently:true});
+  bg.imageSmoothingEnabled=true;bg.drawImage(cv,0,0,bw,bh);
+  const fundoBig=document.createElement('canvas');fundoBig.width=W;fundoBig.height=H;const fg=fundoBig.getContext('2d',{willReadFrequently:true});fg.imageSmoothingEnabled=true;fg.filter='blur(2px)';fg.drawImage(bc,0,0,W,H);
+  const img=g.getImageData(0,0,W,H),d=img.data,f=fg.getImageData(0,0,W,H).data;
+  for(let i=0;i<d.length;i+=4){const r=d[i],gg=d[i+1],b=d[i+2];const mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);
+    const fy=Math.max(60,0.299*f[i]+0.587*f[i+1]+0.114*f[i+2]);
+    const v=(mx-mn>32)?255:Math.min(255,(0.299*r+0.587*gg+0.114*b)/fy*255); // tinta colorida (assinatura/carimbo) some; sombra corrigida
+    d[i]=d[i+1]=d[i+2]=v}
+  g.putImageData(img,0,0);return cv}
+function recorte(cv,y0){const h=Math.round(cv.height*(1-y0)),c=document.createElement('canvas');const k=Math.min(1.6,3200/cv.width);c.width=Math.round(cv.width*k);c.height=Math.round(h*k);
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cv,0,cv.height-h,cv.width,h,0,0,c.width,c.height);return c}
+async function ocrFoto(file){
+  let txt=await ocr(file);
+  // 2ª leitura da parte de baixo (data, nome e cargo da autoridade): ampliada e sem a tinta da assinatura/carimbo
+  try{const cv=await prepararFoto(file);const rod=await ocr(recorte(cv,0.55));if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}catch(e){}
+  return txt}
+const RODAPE='[rodapé ampliado]';
 async function ocr(imagem){
   if(!window.Tesseract)await carregarScript(libURL('tesseract/tesseract.min.js'));
   if(!_tess)_tess=await Tesseract.createWorker('por',1,{workerPath:libURL('tesseract/worker.min.js'),corePath:libURL('tesseract/tesseract-core-simd-lstm.wasm.js'),langPath:libURL('tessdata'),
@@ -843,7 +869,7 @@ function lerArquivosRequisicao(files){
     const pag={nome:file.name||'foto',txt:'',lendo:true,thumb:file.type.startsWith('image/')?URL.createObjectURL(file):''};reqPags.push(pag);renderReqPags();
     reqFila=reqFila.then(async()=>{const prog=$('#reqProg');prog.textContent=`Lendo página ${reqPags.indexOf(pag)+1}: ${pag.nome}…`;
       try{
-        if(file.type.startsWith('image/'))pag.txt=await ocr(file);
+        if(file.type.startsWith('image/'))pag.txt=await ocrFoto(file);
         else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');pag.txt=await textoDoPdf(pdf)}
         prog.textContent=`${reqPags.length} página(s) lida(s). Se a requisição tiver mais páginas, clique em "Adicionar página". Depois confira o resumo e clique em "Preencher campos".`;
       }catch(err){prog.innerHTML=`<span style="color:var(--warn)">Erro ao ler "${esc(pag.nome)}": ${esc(err.message)}</span>`}
@@ -886,7 +912,7 @@ function parseGenerico(txt){
   Object.keys(r).forEach(k=>{if(!r[k]||(Array.isArray(r[k])&&!r[k].length))delete r[k]});
   return r;
 }
-const NOMES={numero:'Nº do laudo',protocolo:'Protocolo',protPreliminar:'Protocolo preliminar',autoridade:'Autoridade',orgao:'Órgão',docNumero:'Requisição nº',docData:'Data da requisição',recebData:'Data do recebimento',recebHora:'Hora do recebimento',bo:'BO',procTipo:'Tipo de procedimento',procNumero:'Nº do procedimento',investigados:'Investigado(s)',vitimas:'Vítima(s)'};
+const NOMES={numero:'Nº do laudo',protocolo:'Protocolo',protPreliminar:'Protocolo preliminar',autoridade:'Autoridade',autoridadeCargo:'Cargo',orgao:'Órgão',docNumero:'Requisição nº',docData:'Data da requisição',recebData:'Data do recebimento',recebHora:'Hora do recebimento',bo:'BO',procTipo:'Tipo de procedimento',procNumero:'Nº do procedimento',investigados:'Investigado(s)',vitimas:'Vítima(s)'};
 /* ---- Leitor específico da requisição do Atena/PJC-MT (com o genérico como reserva) ---- */
 const MINUSC=new Set(['de','da','do','das','dos','e','a','o','em','na','no']);
 function nomeProprio(s){return String(s||'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ').trim().split(' ').map((w,i)=>i>0&&MINUSC.has(w)?w:w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)).join(' ')}
@@ -906,21 +932,72 @@ function limparOCR(txt){ // remove "sujeira" no fim das linhas (ex.: carimbo/ass
 /* Autoridade: bloco de assinatura no FIM da requisição (nome + cargo logo abaixo) */
 const RE_CARGO=/\b(Delegad[oa]|Comandante|Cmt\.?|Subcomandante|Coronel|Cel\.?|Tenente|Ten\.?|Capit[ãa]o|Cap\.?|Major|Maj\.?|Subtenente|Sargento|Sgt\.?|Cabo|Soldado|Sd\.?|Escriv[ãa]o|Investigador[a]?|Agente|Promotor[a]?|Ju[ií]z[a]?|Oficial|Chefe|Diretor[a]?|Superintendente|Coordenador[a]?|Respons[áa]vel|Plantonista|Matr[íi]cula|Mat\.|RG\s*PM)\b/i;
 const RE_NAO_NOME=/\b(POL[ÍI]CIA|DELEGACIA|ESTADO|SECRETARIA|GOVERNO|JUDICI[ÁA]RIA|MILITAR|CIVIL|BATALH[ÃA]O|COMPANHIA|ATENCIOSAMENTE|REQUISI[ÇC][ÃA]O|P[ÁA]GINA|ASSINAD[OA]|DOCUMENTO|VALIDA|C[ÓO]DIGO|ENDERE[ÇC]O|TELEFONE|RUA|AVENIDA|BAIRRO|CEP|PER[ÍI]CIA|PERITO|POLITEC|LAUDO|MATERIAL|OCORR[ÊE]NCIA|PROCEDIMENTO|SENHOR|SENHORA|EXAME|PROTOCOLO|FLAGRANTE|PLANT[ÃA]O|REGIONAL|MUNICIPAL|CENTRAL|COMANDO|GRUPO|FOR[ÇC]A|T[ÁA]TICA|DIRETORIA|NARC[ÓO]TICOS|ENTORPECENTE|SUBST[ÂA]NCIA|BRASIL|MATO GROSSO|CUIAB[ÁA])\b/i;
+function limparLinhaNome(l){ // tira sujeira do OCR: símbolos, dígitos, letras soltas
+  l=String(l||'').replace(/^(?:Dr[aª]?\.?|Bel[aª]?\.?|Sr[aª]?\.?)\s+/i,'').replace(/(?<=[A-Za-zÀ-ú])0(?=[A-Za-zÀ-ú])/g,'O').replace(/(?<=[A-ZÀ-Ú])1(?=[A-ZÀ-Ú])/g,'I');
+  l=l.replace(/[^A-Za-zÀ-ú' .]+/g,' ').replace(/\s+/g,' ').trim();
+  const w=l.split(' ').filter(x=>x.replace(/\./g,'').length>=3||MINUSC.has(x.toLowerCase())||/^[A-ZÀ-Ú]\.$/.test(x));
+  while(w.length&&MINUSC.has(w[0].toLowerCase()))w.shift();while(w.length&&MINUSC.has(w[w.length-1].toLowerCase()))w.pop();
+  return w.join(' ')}
 function pareceNome(l){l=String(l||'').replace(/^(?:Dr[aª]?\.?|Bel[aª]?\.?|Sr[aª]?\.?)\s+/i,'').replace(/[_|*•"“”]+/g,' ').replace(/\s+/g,' ').trim();
-  if(!/^[A-Za-zÀ-ú' .]{5,70}$/.test(l)||RE_NAO_NOME.test(l)||RE_CARGO.test(l))return'';
+  if(!/^[A-Za-zÀ-ú' .]{5,70}$/.test(l)||RE_NAO_NOME.test(l)||RE_CARGO.test(l)||ehCargo(l))return'';
   const w=l.replace(/\./g,' ').split(' ').filter(Boolean);if(w.length<2||w.length>8)return'';
+  if(w.some(x=>x.length<3&&!MINUSC.has(x.toLowerCase())&&!/^[A-ZÀ-Ú]$/.test(x)))return''; // palavra curta estranha = OCR ruim
+  if(w.filter(x=>!MINUSC.has(x.toLowerCase())).length<2)return'';
   if(w.filter(x=>x.length>2&&!MINUSC.has(x.toLowerCase())).some(x=>x[0]!==x[0].toLocaleUpperCase('pt-BR')))return''; // todas as palavras com inicial maiúscula
   return l}
-function autoridadeDoFim(t){
-  const L=t.split('\n').map(l=>l.trim()).filter(Boolean);const ini=Math.max(0,L.length-40),fim=L.slice(ini);
+// cargo da autoridade, tolerante a erros do OCR (sem acento, 0 no lugar de o, 1 no lugar de l…)
+const CARGOS=['delegad','comandante','subcomandante','capitao','tenente','major','coronel','sargento','subtenente','escrivao','escriva','investigador','agente de policia','promotor','juiz','juiza','oficial de','chefe de','diretor','superintendente','coordenador','plantonista','cmt '];
+const normOCR=l=>semAcento(l).replace(/0/g,'o').replace(/1/g,'l').replace(/[^a-z ]+/g,' ').replace(/\s+/g,' ').trim();
+function ehCargo(l){const n=normOCR(l);if(!n||n.length>80)return false;return CARGOS.some(c=>n.includes(c.trim())&&(c!=='delegad'||!/delegacia/.test(n)))||/\b(cap|cel|maj|ten|sgt)\s*(qopm|pm|bm)\b/.test(n)}
+function cargoBonito(l){let c=String(l||'').replace(/[^A-Za-zÀ-ú0-9ºª' .()\/-]+/g,' ').replace(/\s+/g,' ').trim();
+  const n=normOCR(c);
+  if(/^delegad[oa]\s*\(?a?\)?\s*de\s*policia/.test(n)){const fem=/^delegada/.test(n);const resto=n.replace(/^delegad[oa]\s*\(?a?\)?\s*de\s*policia\s*/,'');return(fem?'Delegada':'Delegado')+' de Polícia'+(/judiciaria civil/.test(resto)?' Judiciária Civil':/civil/.test(resto)?' Civil':'')}
+  c=c.replace(/^[^A-Za-zÀ-ú]+/,'');return c===c.toUpperCase()?unidadeBonita(c):c}
+function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return Math.max(m,n);let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]}
+function delegadoParecido(l){ // nome da lista de delegados escrito com erros pelo OCR
+  const k=normOCR(l);if(k.length<6)return'';let best='',bd=1;
+  for(const n of (cfg.delegados||[])){const kn=normOCR(n);if(kn.length<6)continue;const d=lev(k,kn)/Math.max(k.length,kn.length);if(d<bd){bd=d;best=n}}
+  return bd<=0.28?best:''}
+function autoridadeDoFim(t){ // → {nome, cargo}
+  const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE);const fim=L.slice(Math.max(0,L.length-45));
+  const ok=n=>n?(n===n.toUpperCase()?nomeProprio(n):n):'';
   // 1) nome da lista de delegados que apareça no fim do documento
   const fimSA=fim.map(semAcento);
-  for(let i=fim.length-1;i>=0;i--){const d=(cfg.delegados||[]).find(n=>{const k=semAcento(n);return k.length>6&&fimSA[i].includes(k)});if(d)return d}
-  // 2) linha de cargo com o nome na linha de cima (ou na mesma linha)
-  for(let i=fim.length-1;i>=0;i--){const l=fim[i];if(!RE_CARGO.test(l)||l.length>90)continue;
-    let m=l.match(/^(?:(?:CEL|TEN\s*CEL|MAJ|CAP|\d?º?\s*TEN|SUBTEN|\d?º?\s*SGT|CB|SD)\.?\s*(?:QOPM|QPPM|PM|BM)?\s+)([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})$/i);if(m&&pareceNome(m[1]))return nomeProprio(pareceNome(m[1]));
-    m=l.match(/^(.{5,60}?)\s*[-–,]\s*(?:Dr[aª]?\.?\s*)?(?:Delegad|Comandante|Cmt|Capit|Tenente|Major|Coronel|Sargento|Escriv|Investigador|Agente)/i);if(m&&pareceNome(m[1]))return nomeProprio(pareceNome(m[1]));
-    for(let k=i-1;k>=Math.max(0,i-3);k--){const n=pareceNome(fim[k]);if(n)return n===n.toUpperCase()?nomeProprio(n):n}}
+  for(let i=fim.length-1;i>=0;i--){const d=(cfg.delegados||[]).find(n=>{const k=semAcento(n);return k.length>6&&fimSA[i].includes(k)});
+    if(d){const c=fim.slice(i,i+3).find(ehCargo);return{nome:d,cargo:c?cargoBonito(c):''}}}
+  // 2) linha de cargo com o nome logo acima (ou na mesma linha / logo abaixo)
+  for(let i=fim.length-1;i>=0;i--){const l=fim[i];if(!ehCargo(l))continue;const cargo=cargoBonito(l);
+    let m=l.match(/^(?:(?:CEL|TEN\s*CEL|MAJ|CAP|\d?º?\s*TEN|SUBTEN|\d?º?\s*SGT|CB|SD)\.?\s*(?:QOPM|QPPM|PM|BM)?\s+)([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})$/i);
+    if(m&&pareceNome(limparLinhaNome(m[1]))){const prox=fim[i+1]&&ehCargo(fim[i+1])?cargoBonito(fim[i+1]):cargoBonito(l.slice(0,m.index+l.length-m[1].length));return{nome:ok(pareceNome(limparLinhaNome(m[1]))),cargo:prox}}
+    m=l.match(/^(.{5,60}?)\s*[-–,]\s*(?:Dr[aª]?\.?\s*)?(Delegad.*|Comandante.*|Cmt.*|Capit.*|Tenente.*|Major.*|Coronel.*|Sargento.*|Escriv.*|Investigador.*|Agente.*|(?:CAP|CEL|MAJ|TEN|SGT|SUBTEN|CB|SD)\b.*)$/i);
+    if(m&&pareceNome(limparLinhaNome(m[1])))return{nome:ok(pareceNome(limparLinhaNome(m[1]))),cargo:cargoBonito(m[2])};
+    for(let k=i-1;k>=Math.max(0,i-3);k--){if(ehCargo(fim[k]))continue;const bruto=fim[k];const n=pareceNome(limparLinhaNome(bruto));const dp=delegadoParecido(bruto);
+      if(dp)return{nome:dp,cargo};if(n)return{nome:ok(n),cargo}}
+    const abaixo=fim[i+1]&&pareceNome(limparLinhaNome(fim[i+1]));if(abaixo)return{nome:ok(abaixo),cargo}}
+  // 3) sem cargo legível: nome em maiúsculas nas últimas linhas
+  for(let i=fim.length-1;i>=Math.max(0,fim.length-12);i--){const bruto=fim[i];const dp=delegadoParecido(bruto);if(dp)return{nome:dp,cargo:''};
+    const n=pareceNome(limparLinhaNome(bruto));if(n&&n===n.toUpperCase()&&n.split(' ').length>=2&&!/posse|investigad|autuad/i.test(fim[i-1]||''))return{nome:nomeProprio(n),cargo:''}}
+  return{nome:'',cargo:''}}
+/* Data da requisição: no fim (local e data) ou perto do cabeçalho */
+const MESES_N=['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const digOCR=x=>String(x).replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/S/g,'5').replace(/B/g,'8');
+function datasDaLinha(l){const out=[];
+  const ex=/([0-9OIl]{1,2})\s*[º°ª]?\s*d\s*[eoc]\s*([A-Za-zÀ-ú0-9]{4,10})\s*d\s*[eoc]\s*([0-9OIlS]{4})/g;let m;
+  while((m=ex.exec(l))){const mes=normOCR(m[2]);let mi=MESES_N.indexOf(mes);if(mi<0){let bd=9;MESES_N.forEach((x,i)=>{const d=lev(mes,x);if(d<bd){bd=d;mi=d<=2?i:mi}})}
+    const dia=+digOCR(m[1]),ano=+digOCR(m[3]);if(mi>=0&&dia>=1&&dia<=31&&ano>=2000&&ano<=2100)out.push(`${ano}-${pad2(mi+1)}-${pad2(dia)}`)}
+  const nu=/(?<![\d.])([0-9OIl]{1,2})\s*[\/.\-]\s*([0-9OIl]{1,2})\s*[\/.\-]\s*((?:20)?[0-9OIl]{2})(?![\d.])/g;
+  while((m=nu.exec(l))){const dia=+digOCR(m[1]),mes=+digOCR(m[2]);let ano=+digOCR(m[3]);if(ano<100)ano+=2000;if(dia>=1&&dia<=31&&mes>=1&&mes<=12&&ano>=2000&&ano<=2100)out.push(`${ano}-${pad2(mes)}-${pad2(dia)}`)}
+  return out}
+function dataDoDoc(t){
+  const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE);const hoje=new Date();const lim=`${hoje.getFullYear()+1}-12-31`;
+  const valida=d=>d&&d<=lim;
+  // a) linha "Cidade/UF, dd de mês de aaaa" (ou "Cidade-UF") em qualquer lugar, preferindo a última
+  for(let i=L.length-1;i>=0;i--){if(/[A-Za-zÀ-ú]\s*[\/\-–]\s*[A-Z]{2}\s*[,.]?\s*(?:em\s+)?\d|,\s*(?:em\s+)?[0-9OIl]{1,2}\s*[º°]?\s*d\s*[eo]\s+[a-zç]{4}/i.test(L[i])){const d=datasDaLinha(L[i]).find(valida);if(d)return d}}
+  // b) rótulos "Data:", "Emitido em", "Expedido em"
+  for(const l of L){if(/\b(data|emitid[oa]|expedid[oa]|gerad[oa])\b[^0-9]{0,25}[0-9OIl]/i.test(l)){const d=datasDaLinha(l).find(valida);if(d)return d}}
+  // c) últimas 15 linhas, depois primeiras 20
+  for(let i=L.length-1;i>=Math.max(0,L.length-15);i--){const d=datasDaLinha(L[i]).find(valida);if(d)return d}
+  for(let i=0;i<Math.min(20,L.length);i++){const d=datasDaLinha(L[i]).find(valida);if(d)return d}
   return''}
 /* Unidade solicitante: delegacia, batalhão, companhia… no cabeçalho */
 const RE_UNIDADE=/\b(DELEGACIA|CENTRAL DE (?:FLAGRANTES?|PLANT[ÃA]O)|BATALH[ÃA]O|\d+\s*º?\s*BPM|COMPANHIA|\d+\s*ª?\s*CIA|PELOT[ÃA]O|FOR[ÇC]A T[ÁA]TICA|ROTAM|GEFRON|N[ÚU]CLEO|DIVIS[ÃA]O|GER[ÊE]NCIA)\b/i;
@@ -937,7 +1014,9 @@ function nomesApos(um,prefixo,nomeRe){ // rótulo sem diferenciar maiúsculas; o
   return out}
 function investigadosDoTexto(t,excluir){
   const achados=[];const ex=excluir.filter(Boolean).map(semAcento);
-  const add=n=>{n=pareceNome(String(n).replace(/\s+(?:e|E)$/,'').trim());if(!n)return;const k=semAcento(n);if(ex.some(e=>e&&(e.includes(k)||k.includes(e))))return;if(!achados.some(a=>semAcento(a)===k))achados.push(n===n.toUpperCase()?nomeProprio(n):n)};
+  const add=n=>{let w=String(n).replace(/\s+(?:e|E)$/,'').trim().split(/\s+/);n='';
+    while(w.length>=2&&!(n=pareceNome(w.join(' '))))w.pop(); // corta palavras que vieram grudadas depois do nome
+    if(!n)return;const k=semAcento(n);if(ex.some(e=>e&&(e.includes(k)||k.includes(e))))return;if(!achados.some(a=>semAcento(a)===k))achados.push(n===n.toUpperCase()?nomeProprio(n):n)};
   const um=t.replace(/\s*\n\s*/g,' ');
   const trat='(?:(?:o|a|sr[aª]?\\.?|senhor[a]?|nacional|indiv[íi]duo|de\\s+nome)\\s+)*';
   nomesApos(um,RE_INV_ROT0+'\\s*(?:\\(?a?s?\\)?)?\\s*[:\\-–]?\\s*'+trat,RE_NOME_CAPS).forEach(add);
@@ -952,9 +1031,9 @@ function parseRequisicao(txt){
   let m;
   if((m=um.match(/REQUISI[ÇC][ÃA]O DE PER[ÍI]CIA\s*N[ºo°.]*\s*:?\s*(\d{4}\.\d+\.\d+)/i)))r.docNumero=m[1];
   const ufm=um.match(/([A-ZÀ-Úa-zà-ú ]+)\/([A-Z]{2}),\s*\d{1,2}\s+de\s+[a-zç]+\s+de\s+\d{4}/);const uf=ufm?ufm[2]:'MT';
-  if((m=um.match(/(\d{1,2})\s+de\s+(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/i))){const mi=MESES.findIndex(x=>x===m[2].toLowerCase().replace('marco','março'));if(mi>=0)r.docData=`${m[3]}-${pad2(mi+1)}-${pad2(m[1])}`}
+  if(!r.docData){const dd=dataDoDoc(t);if(dd)r.docData=dd}
   const autFim=autoridadeDoFim(t);
-  if(autFim)r.autoridade=autFim;
+  if(autFim.nome){r.autoridade=autFim.nome;if(autFim.cargo)r.autoridadeCargo=autFim.cargo}
   else if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))r.autoridade=nomeProprio(m[1]);
   else if((m=t.match(/\n\s*([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})\s*\n\s*Delegad[oa](?:\(a\))?\s+de\s+Pol[íi]cia/)))r.autoridade=nomeProprio(m[1]);
   else if(r.autoridade&&r.autoridade===r.autoridade.toUpperCase())r.autoridade=nomeProprio(r.autoridade);
@@ -989,7 +1068,7 @@ function parseRequisicao(txt){
 function mostrarResumoReq(){
   const txt=$('#reqTxt').value;if(!txt.trim()){$('#reqOut').textContent='';return}
   const r=parseRequisicao(txt);const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}`);
-  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
+  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}${r.docData?'':'<br><b style="color:var(--warn)">Data da requisição não encontrada — você poderá digitar no formulário.</b>'}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
 $('#reqGo').onclick=()=>{
   const r=parseRequisicao($('#reqTxt').value);const ok=[];
   Object.keys(NOMES).forEach(k=>{if(r[k]&&!['bo','procTipo','procNumero'].includes(k)){caso[k]=r[k];ok.push(NOMES[k])}});
@@ -1000,7 +1079,7 @@ $('#reqGo').onclick=()=>{
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
   renderForm();alterado();$('#dlgReq').close();
   const faltam=[];
-  if(!r.orgao)faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade)faltam.push(['autoridade','Autoridade']);
+  if(!r.orgao)faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade)faltam.push(['autoridade','Autoridade']);if(!r.docData)faltam.push(['docData','Data da requisição']);
   setStatus((ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.')+(faltam.length?` Não encontrado(s): ${faltam.map(f=>f[1]).join(', ')} — preencha no campo destacado em amarelo.`:''));
   [...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});
   faltam.forEach(([k])=>{const el=$(`[data-k="${k}"]`);if(el)el.classList.add('falta')});
