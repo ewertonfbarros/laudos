@@ -82,6 +82,7 @@ dialog::backdrop{background:#0006}
 .fim-bts{display:flex;gap:8px;flex-wrap:wrap}.fim-bts button{flex:1 1 140px}
 .info-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .info-row input[data-ik="tipo"]{flex:2}.info-row input[data-ik="numero"]{flex:1}.info-n{min-width:18px;color:#667}
+.num-row{display:flex;gap:4px;align-items:center}.num-row select{flex:0 0 auto;width:auto}.num-row input{flex:1;min-width:0}.num-fixo{color:#445;font-weight:600;white-space:nowrap}
 .info-row input[data-af="id"]{flex:1;min-width:0}.info-row input[data-af="massa"]{flex:0 0 96px;min-width:0}
 .req-pags{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .req-pag{display:flex;align-items:center;gap:8px;padding:4px 6px;border:1px solid #d6dbe6;border-radius:6px;font-size:13px;background:#fff}
@@ -428,7 +429,7 @@ function montarLaudo(c){
   lab(infos.length>1?'Informações Complementares':'Informação Complementar',infos.length?ponto(juntar(infos)):'Não consta no documento.');
   lab('Nome(s) do(s) Investigado(s)',ponto(c.investigados)||'Não consta no documento.');
   lab('Nome(s) da(s) Vítima(s)',ponto(c.vitimas)||'Não consta no documento.');
-  lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
+  if(!ehComp(c))lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
   B.push({t:'gap'});
   P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, o signatário do presente Laudo, ${cfg.cargo} ${cfg.perito}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
 
@@ -651,9 +652,10 @@ function renderForm(){
   ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
   <div class="card"><h2>Identificação</h2><div class="grid">
     <div class="c12"><label>Tipo de laudo</label><select data-k="modo" data-rf>${opt([['padrao','Padrão (porções, massa inicial e devolução)'],['complementar','Exames complementares (alíquotas em tubos cônicos, sem devolução)']],c.modo||'padrao')}</select></div>
-    ${inp('numero','Nº do laudo','c6','placeholder="313.3.26.9067.2026.000000-A01"')}
-    ${inp('protocolo','Protocolo nº','c3','placeholder="000000/2026"')}
-    ${inp('protPreliminar','Protocolo preliminar nº','c3','placeholder="0000/2026"')}
+    ${(()=>{const n=partesNumero(c.numero),p=partesProtocolo(c.protocolo);
+      return `<div class="c12"><label>Nº do laudo</label><div class="num-row"><span class="num-fixo">${PREFIXO_LAUDO}.</span><select data-num="ano">${opt(anosOpcoes(n.ano),n.ano)}</select><span class="num-fixo">.</span><input data-num="seq" value="${esc(n.seq)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">${SUFIXO_LAUDO}</span></div></div>
+      <div class="c6"><label>Protocolo nº</label><div class="num-row"><input data-prot="num" value="${esc(p.num)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-prot="ano">${opt(anosOpcoes(p.ano),p.ano)}</select></div></div>`})()}
+    ${ehComp()?'':inp('protPreliminar','Protocolo preliminar nº','c6','placeholder="0000/2026"')}
   </div></div>
   <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
     ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
@@ -700,6 +702,15 @@ function renderForm(){
   renderItens();
 }
 
+/* ---- Nº do laudo (prefixo fixo + ano + sequencial) e protocolo (nº + ano) ---- */
+const PREFIXO_LAUDO='313.3.26.9067';
+const anoAtual=()=>String(new Date().getFullYear());
+function anosOpcoes(sel){const a=+anoAtual(),l=[0,1,2,3].map(k=>String(a-k));if(sel&&!l.includes(sel))l.push(sel);return l}
+function partesNumero(v){v=String(v||'').trim();const m=v.match(/^313\.3\.26\.9067\.(\d{4})\.?(.*?)(?:-A01)?$/i);
+  if(m)return{ano:m[1],seq:m[2]};return{ano:caso.numAno||anoAtual(),seq:v.replace(/-A01$/i,'')}}
+const SUFIXO_LAUDO='-A01';
+function partesProtocolo(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4})$/);
+  if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.protAno||anoAtual()}}
 function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
@@ -784,6 +795,10 @@ function onEdit(e){
   const v=el.type==='checkbox'?el.checked:el.value;
   if(el.dataset.ai!==undefined){const i=+el.dataset.mi,m=caso.materiais[i],a=aliqsDe(m)[+el.dataset.ai];if(!a)return;a[el.dataset.af]=v;
     const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m);alterado();return}
+  if(el.dataset.num){const n=partesNumero(caso.numero);n[el.dataset.num]=String(v).trim();caso.numAno=n.ano;
+    caso.numero=n.seq?`${PREFIXO_LAUDO}.${n.ano}.${n.seq}${n.seq.includes('-')?'':SUFIXO_LAUDO}`:'';if(n.seq)el.classList.remove('falta');alterado();return}
+  if(el.dataset.prot){const p=partesProtocolo(caso.protocolo);p[el.dataset.prot]=String(v).trim();caso.protAno=p.ano;
+    caso.protocolo=p.num?`${p.num}/${p.ano}`:'';if(p.num)el.classList.remove('falta');alterado();return}
   if(el.dataset.ik){const x=infosDe(caso)[+el.dataset.ii];if(x){x[el.dataset.ik]=v;el.classList.remove('falta');alterado()}return}
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
