@@ -571,12 +571,29 @@ function aprenderAutoridade(nome,cargo,auto){
   const existe=cfg.delegados.find(x=>semAcento(x)===semAcento(nome));
   if(!existe){cfg.delegados.push(nome);cfg.delegados.sort((a,b)=>a.localeCompare(b,'pt-BR'));mudou=true;if(auto)caso._autAuto=nome}
   const k=existe||nome;if(cargo&&cfg.cargoAut[k]!==cargo){cfg.cargoAut[k]=cargo;mudou=true}
-  if(mudou){salvarCfg();const dl=$('#dlDel');if(dl)dl.innerHTML=cfg.delegados.map(a=>`<option value="${esc(a)}">`).join('')}
+  if(mudou){salvarCfg();atualizarListasForm()}
   return!existe}
+
+/* ---- Listas de delegacias/batalhões e municípios: aprende cada nova unidade e localidade ---- */
+function aprenderItem(lista,valor,auto,chaveAuto,valida){
+  valor=String(valor||'').replace(/\s+/g,' ').trim().replace(/[.,;]$/,'');cfg[lista]=cfg[lista]||[];let mudou=false;
+  if(!auto&&caso[chaveAuto]&&semAcento(caso[chaveAuto])!==semAcento(valor)){const i=cfg[lista].indexOf(caso[chaveAuto]);if(i>=0){cfg[lista].splice(i,1);mudou=true}caso[chaveAuto]=''}
+  let novo=false;
+  if(valor&&valida(valor)&&!cfg[lista].some(x=>semAcento(x)===semAcento(valor))){cfg[lista].push(valor);cfg[lista].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));mudou=novo=true;if(auto)caso[chaveAuto]=valor}
+  if(mudou){salvarCfg();atualizarListasForm()}
+  return novo}
+const unidadeValida=v=>v.length>=6&&v.length<=120&&/[A-Za-zÀ-ú]{4}/.test(v)&&!/[|_~*#@]/.test(v);
+const municipioValido=v=>/^[A-Za-zÀ-ú' -]{3,40}$/.test(v)&&v.split(' ').every(w=>w.length>=2||MINUSC.has(w.toLowerCase()));
+function aprenderUnidade(tipo,mun,auto){ // null = campo não mexido
+  const a=tipo==null?false:aprenderItem('delegacias',tipo,auto,'_uniAuto',unidadeValida);
+  const b=mun==null?false:aprenderItem('municipios',mun?canonico(mun,cfg.municipios):'',auto,'_munAuto',municipioValido);return[a,b]}
+function atualizarListasForm(){
+  const set=(id,arr)=>{const dl=$('#'+id);if(dl)dl.innerHTML=arr.map(a=>`<option value="${esc(a)}">`).join('')};
+  set('dlDelTipo',[...new Set([...(cfg.delegacias||[]),...UNIDADES_PM])]);set('dlMun',cfg.municipios||[]);set('dlDel',cfg.delegados||[])}
 
 /* ---- Informações complementares (lista repetível, como os itens) ---- */
 const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão'];
-const UNIDADES_PM=['Batalhão de Polícia Militar','Companhia Independente de Polícia Militar','Força Tática da Polícia Militar','Batalhão de Rondas Ostensivas Tático Móvel (ROTAM)','Polícia Rodoviária Federal','Polícia Federal','Grupo Especial de Fronteira (GEFRON)'];
+const UNIDADES_PM=[...Array.from({length:30},(_,i)=>`${i+1}º Batalhão de Polícia Militar`),...Array.from({length:10},(_,i)=>`${i+1}ª Companhia Independente de Polícia Militar`),'Batalhão de Polícia Militar','Companhia Independente de Polícia Militar','Força Tática da Polícia Militar','Batalhão de Rondas Ostensivas Tático Móvel (ROTAM)','Polícia Rodoviária Federal','Polícia Federal','Grupo Especial de Fronteira (GEFRON)'];
 function infosDe(c){ // migra laudos antigos (bo / procedimento / texto livre) para a lista
   if(!Array.isArray(c.infos)){const l=[];
     if((c.infoLivre||'').trim())l.push({tipo:c.infoLivre.trim(),numero:''});
@@ -723,6 +740,7 @@ function onEdit(e){
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
       aprenderAutoridade(caso.autoridade,caso.autoridadeCargo,false);
       const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim()){caso.autoridadeCargo=cg;const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=cg}} // cargo já conhecido da autoridade
+    if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&e.type==='change')aprenderUnidade(el.dataset.k==='delegaciaTipo'?v:null,el.dataset.k==='municipio'?v:null,false);
     if(el.dataset.k==='autoridadeCargo'&&e.type==='change'&&caso.autoridade&&v.trim()){cfg.cargoAut=cfg.cargoAut||{};const k=(cfg.delegados||[]).find(x=>semAcento(x)===semAcento(caso.autoridade));if(k){cfg.cargoAut[k]=v.trim();salvarCfg()}}
     if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
     alterado();return}
@@ -1060,6 +1078,10 @@ function parseRequisicao(txt){
     if(mm){const ps=mm[1].split(' de ');for(let k=1;k<ps.length&&!ok;k++){const mun=ps.slice(k).join(' de ');if((cfg.municipios||[]).some(x=>semAcento(x)===semAcento(mun))){r.delegaciaTipo=ps.slice(0,k).join(' de ');r.municipio=mun;ok=true}}
       if(!ok){const k=ps.length-1;if(k>0){r.delegaciaTipo=ps.slice(0,k).join(' de ');r.municipio=ps[k];ok=true}}}
     if(!ok)r.delegaciaTipo=r.orgao}
+  if(!r.municipio){ // cidade da linha "Cidade/UF, dd de mês de aaaa"
+    const cm=t.match(/([A-Za-zÀ-ú' ]{3,60})\s*[\/\-–]\s*([A-Z]{2})\s*[,.]\s*(?:em\s+)?[0-9OIl]{1,2}/);
+    if(cm){const k=semAcento(cm[1]);const mun=(cfg.municipios||[]).filter(x=>k.endsWith(semAcento(x))).sort((a,b)=>b.length-a.length)[0];
+      if(mun){r.municipio=mun;if(r.orgao&&!/\/[A-Z]{2}$/.test(r.orgao))r.orgao+=` de ${mun}/${cm[2]}`}}}
   if((m=um.match(/Boletim de Ocorr[êe]ncia\s*:?\s*(?:BO\s*)?(?:N[ºo°.]*\s*)?(\d{4}\.\d{3,})/i)))r.bo=m[1];
   if((m=um.match(/Procedimento\s*:?\s*(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|I\.?P\.?|Inqu[ée]rito(?: Policial)?|TCO|T\.C\.O\.)\s*(?:N[ºo°.]*\s*)?([\d][\d.\/-]+\d)/i))){const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
   // Investigados: "Nome:" da seção Pessoa e "Autuado:"
@@ -1093,6 +1115,8 @@ $('#reqGo').onclick=()=>{
   if(r.autoridade&&!r.autoridadeCargo){const cg=(cfg.cargoAut||{})[r.autoridade];if(cg){caso.autoridadeCargo=cg}}
   const novaAut=r.autoridade?aprenderAutoridade(r.autoridade,r.autoridadeCargo||caso.autoridadeCargo,true):false;
   if(novaAut)ok.push(`nova autoridade adicionada à lista (${r.autoridade})`);
+  const [novaUni,novoMun]=aprenderUnidade(r.delegaciaTipo||null,r.municipio||null,true);
+  if(novaUni)ok.push(`nova delegacia/unidade adicionada à lista (${r.delegaciaTipo})`);if(novoMun)ok.push(`novo município adicionado à lista (${r.municipio})`);
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
   renderForm();alterado();$('#dlgReq').close();
   const faltam=[];
