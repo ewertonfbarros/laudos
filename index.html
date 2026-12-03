@@ -77,6 +77,16 @@ dialog::backdrop{background:#0006}
 .dlg-f{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line);position:sticky;bottom:0;background:#fff}
 .rowed{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
 .filled{background:#ecfdf3!important;transition:background 1.5s}
+.falta{background:#fff7d6!important;border-color:#e0a800!important}
+.foto-bts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.fim-bts{display:flex;gap:8px;flex-wrap:wrap}.fim-bts button{flex:1 1 140px}
+.info-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.info-row input[data-ik="tipo"]{flex:2}.info-row input[data-ik="numero"]{flex:1}.info-n{min-width:18px;color:#667}
+.req-pags{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.req-pag{display:flex;align-items:center;gap:8px;padding:4px 6px;border:1px solid #d6dbe6;border-radius:6px;font-size:13px;background:#fff}
+.req-pag img{width:36px;height:46px;object-fit:cover;border-radius:3px;border:1px solid #ccd}
+.req-pag .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.req-pag button{padding:2px 8px}
 
 /* ===== Documento (prévia e impressão) ===== */
 .doc{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000}
@@ -188,8 +198,11 @@ dialog::backdrop{background:#0006}
   <div class="dlg-h"><h3>Importar requisição</h3><button class="ghost" data-close>✕</button></div>
   <div class="dlg-b">
     <div id="reqFileWarn"></div>
-    <div class="drop" id="reqDrop" style="min-height:90px">📄 Clique ou arraste aqui o <b>&nbsp;PDF da requisição&nbsp;</b> (inclusive assinado) ou uma <b>&nbsp;foto&nbsp;</b> dela</div>
-    <input type="file" id="reqFile" accept=".pdf,.p7s,application/pdf,image/*" hidden>
+    <div class="drop" id="reqDrop" style="min-height:90px">📄 Clique ou arraste aqui o <b>&nbsp;PDF da requisição&nbsp;</b> (inclusive assinado) ou as <b>&nbsp;fotos&nbsp;</b> das páginas (pode escolher várias)</div>
+    <input type="file" id="reqFile" accept=".pdf,.p7s,application/pdf,image/*" multiple hidden>
+    <input type="file" id="reqCam" accept="image/*" capture="environment" hidden>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="sm" id="reqAddPag">➕ Adicionar página</button><button class="sm" id="reqFoto">📷 Fotografar página</button><button class="sm" id="reqLimpar">Limpar páginas</button></div>
+    <div id="reqPags" class="req-pags"></div>
     <div id="reqProg" class="hint" style="margin:6px 0"></div>
     <label style="margin-top:8px">Texto lido (você também pode colar o texto da requisição aqui)</label>
     <textarea id="reqTxt" style="min-height:180px" placeholder="O texto extraído aparece aqui…"></textarea>
@@ -298,7 +311,7 @@ function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranqu
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
   override:false,textoManual:'',massa:'',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
-  recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',
+  recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
   investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',encData:'',encHora:'',
   docTipo:'Requisição',delegaciaTipo:'',municipio:'',balanca:cfg.balanca,espectrometro:cfg.espectrometro,devTipo:'um'}}
 
@@ -393,9 +406,8 @@ function montarLaudo(c){
   lab('Data e hora do Recebimento',(fmtData(c.recebData)||'__/__/____')+' – '+(fmtHora(c.recebHora)||'__h__min')+'.');
   lab('Natureza da Perícia',c.natureza);
   lab('Destino do Laudo',c.destino);
-  let info=(c.infoLivre||'').trim();
-  if(!info){const p=[];if(c.bo)p.push(`Boletim de Ocorrência de Nº ${c.bo}`);if(c.procNumero)p.push(`${c.procTipo} de Nº ${c.procNumero}`);info=p.length?p.join(' e ')+'.':'Não consta no documento.'}
-  lab('Informação Complementar',ponto(info));
+  const infos=infosDe(c).map(textoInfo).filter(Boolean);
+  lab(infos.length>1?'Informações Complementares':'Informação Complementar',infos.length?ponto(juntar(infos)):'Não consta no documento.');
   lab('Nome(s) do(s) Investigado(s)',ponto(c.investigados)||'Não consta no documento.');
   lab('Nome(s) da(s) Vítima(s)',ponto(c.vitimas)||'Não consta no documento.');
   lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
@@ -550,6 +562,17 @@ const atualizarPreview=debounce(atualizarPreviewAgora,180);
 function ajustarZoom(){const w=$('#previewWrap').clientWidth-28,pv=$('#preview'),base=pv.offsetWidth;const z=Math.min(1,w/base);pv.style.transform=`scale(${z})`;$('#pvScale').style.height=(pv.offsetHeight*z)+'px'}
 window.addEventListener('resize',debounce(ajustarZoom,100));
 
+/* ---- Informações complementares (lista repetível, como os itens) ---- */
+const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão'];
+const UNIDADES_PM=['Batalhão de Polícia Militar','Companhia Independente de Polícia Militar','Força Tática da Polícia Militar','Batalhão de Rondas Ostensivas Tático Móvel (ROTAM)','Polícia Rodoviária Federal','Polícia Federal','Grupo Especial de Fronteira (GEFRON)'];
+function infosDe(c){ // migra laudos antigos (bo / procedimento / texto livre) para a lista
+  if(!Array.isArray(c.infos)){const l=[];
+    if((c.infoLivre||'').trim())l.push({tipo:c.infoLivre.trim(),numero:''});
+    else{if(c.bo)l.push({tipo:'Boletim de Ocorrência',numero:c.bo});if(c.procNumero)l.push({tipo:c.procTipo||'A.P.F.D.',numero:c.procNumero})}
+    c.infos=l.length?l:[{tipo:'',numero:''}]}
+  return c.infos}
+function textoInfo(x){const t=(x.tipo||'').trim(),n=(x.numero||'').trim().replace(/\.$/,'');return t&&n?`${t} de Nº ${n}`:t?t.replace(/\.$/,''):n?`Nº ${n}`:''}
+
 /* ================= Formulário ================= */
 const TONS=['esbranquiçada','branca','amarelada','bege','amarronzada','rosada','acinzentada','castanho-esverdeada','esverdeada','castanha','marrom'];
 const FORMAS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras','pedra','fragmentos','massa compacta','pasta'];
@@ -575,7 +598,8 @@ function renderForm(){
   <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
     ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
     ${inp('autoridade','Autoridade requisitante (digite para buscar)','c12','list="dlDel" autocomplete="off"')}
-    <div class="c6"><label>Delegacia</label><select data-k="delegaciaTipo">${opt([['','— escolher —'],...cfg.delegacias.map(d=>[d,d])],c.delegaciaTipo)}</select></div>
+    ${dl('dlDelTipo',[...new Set([...cfg.delegacias,...UNIDADES_PM])])}
+    ${inp('delegaciaTipo','Delegacia / Batalhão / Unidade (escolha ou digite)','c6','list="dlDelTipo" autocomplete="off" placeholder="Digite se não estiver na lista"')}
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
     ${inp('orgao','Órgão solicitante (montado pela delegacia + município; pode editar)','c12','list="dlOrg"')}<datalist id="dlOrg">${orgs.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
     <div class="c2"><label>Documento</label><select data-k="docTipo">${opt(['Requisição','Ofício'],c.docTipo||'Requisição')}</select></div>
@@ -583,10 +607,9 @@ function renderForm(){
     ${inp('docData','Data da requisição','c3','type="date"')}
     ${inp('recebData','Data do recebimento','c3','type="date"')}
     ${inp('recebHora','Hora','c2','type="time"')}
-    ${inp('bo','Boletim de Ocorrência nº','c4','placeholder="2026.000000"')}
-    <div class="c3"><label>Procedimento</label><select data-k="procTipo">${opt(['A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','TCO'],c.procTipo)}</select></div>
-    ${inp('procNumero','Nº do procedimento','c5')}
-    ${inp('infoLivre','Informação complementar (texto livre – substitui BO/procedimento)','c12')}
+    <div class="c12"><label>Informações complementares (BO, procedimento etc. — opcional; vazio = "Não consta no documento.")</label>${dl('dlInfo',TIPOS_INFO)}
+      ${infosDe(c).map((x,i)=>`<div class="info-row"><b class="info-n">${i+1}.</b><input data-ii="${i}" data-ik="tipo" list="dlInfo" autocomplete="off" value="${esc(x.tipo)}" placeholder="Tipo (ex.: Boletim de Ocorrência) ou texto livre"><input data-ii="${i}" data-ik="numero" value="${esc(x.numero)}" placeholder="Nº (opcional)"><button class="sm danger" data-act="delinfo" data-ii="${i}" title="Remover esta informação">✕</button></div>`).join('')||'<div class="hint" style="margin:4px 0">Nenhuma informação complementar.</div>'}
+      <button class="sm" data-act="addinfo">+ Adicionar informação complementar</button></div>
     ${inp('investigados','Investigado(s)','c8')}
     ${inp('vitimas','Vítima(s)','c4')}
     ${inp('natureza','Natureza da perícia','c8')}
@@ -610,7 +633,11 @@ function renderForm(){
     ${inp('encData','Data de encerramento','c3','type="date"')}
     ${inp('encHora','Hora','c3','type="time"')}
     <div class="c2" style="align-self:end"><button data-act="agora" style="width:100%">Agora</button></div>
-  </div></div>`;
+  </div></div>
+  <div class="card"><h2>Salvar ou compartilhar o laudo</h2>
+    <div class="fim-bts"><button class="pri" data-act="docSalvar">💾 Salvar Word</button><button class="pri" data-act="pdfSalvar">💾 Salvar PDF</button>
+    <button data-act="docComp">📤 Compartilhar Word</button><button data-act="pdfComp">📤 Compartilhar PDF</button><button data-act="imprimir">🖨️ Imprimir</button></div>
+    <p class="hint" style="margin:6px 0 0">"Salvar" grava o arquivo no aparelho (pasta Downloads). "Compartilhar" abre WhatsApp, e-mail, Drive etc.${navigator.canShare?'':' Este navegador não permite compartilhar arquivos: o arquivo será salvo.'}</p></div>`;
   renderItens();
 }
 
@@ -644,7 +671,7 @@ function itemHTML(m,i){
      <button class="sm" data-act="dupitem" data-mi="${i}">Duplicar</button>
      <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></div>
    <div class="item-b">
-     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para fotografar ou escolher a foto do item ${L}`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"></div>
+     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para fotografar ou escolher a foto do item ${L}`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div><div class="foto-bts"><button class="sm" data-camb="${i}">📷 Câmera</button><button class="sm" data-galb="${i}">🖼️ Galeria / arquivo</button></div>
      <div class="grid">
        <div class="sec">Descrição</div>${desc}${emb}
        ${mk('lacre','Lacre de entrada nº','c4','placeholder="00000000"')}
@@ -676,7 +703,8 @@ function onEdit(e){
   if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
   if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
   const v=el.type==='checkbox'?el.checked:el.value;
-  if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;
+  if(el.dataset.ik){const x=infosDe(caso)[+el.dataset.ii];if(x){x[el.dataset.ik]=v;el.classList.remove('falta');alterado()}return}
+  if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}}
@@ -702,6 +730,8 @@ F.addEventListener('click',async e=>{
   const chip=e.target.closest('[data-chip]');
   if(chip){const m=caso.materiais[+chip.dataset.mi];m.res=m.res||{};const v=m.res[chip.dataset.chip]||'';m.res[chip.dataset.chip]=v===''?'P':v==='P'?'N':'';renderItens();alterado();return}
   const drop=e.target.closest('[data-drop]');if(drop){$(`[data-file="${drop.dataset.drop}"]`).click();return}
+  const cb=e.target.closest('[data-camb]');if(cb){$(`[data-cam="${cb.dataset.camb}"]`).click();return}
+  const gb=e.target.closest('[data-galb]');if(gb){$(`[data-file="${gb.dataset.galb}"]`).click();return}
   const b=e.target.closest('[data-act]');if(!b)return;
   const i=b.dataset.mi!==undefined?+b.dataset.mi:-1,M=caso.materiais;
   switch(b.dataset.act){
@@ -714,6 +744,13 @@ F.addEventListener('click',async e=>{
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
     case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
     case 'req':abrirReq();return;
+    case 'docSalvar':gerarDocx('salvar').catch(er=>alert('Erro ao gerar o Word: '+er.message));return;
+    case 'docComp':gerarDocx('compartilhar').catch(er=>alert('Erro ao gerar o Word: '+er.message));return;
+    case 'pdfSalvar':gerarPdf('salvar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
+    case 'pdfComp':gerarPdf('compartilhar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
+    case 'imprimir':imprimir();return;
+    case 'addinfo':infosDe(caso).push({tipo:'',numero:''});renderForm();alterado();{const l=$$('[data-ik="tipo"]');if(l.length)l[l.length-1].focus()}return;
+    case 'delinfo':{const L=infosDe(caso),k=+b.dataset.ii;if((L[k].tipo||L[k].numero)&&!confirm(`Remover a informação complementar ${k+1}?`))return;L.splice(k,1);renderForm();alterado();return}
     default:return;
   }
   renderItens();alterado();
@@ -725,7 +762,7 @@ function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileRe
 async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
   for(const f of imgs){try{caso.materiais[i].fotos.push(await carregarImagem(f))}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
   itemAtivo=i;renderItens();alterado()}
-F.addEventListener('change',e=>{if(e.target.dataset.file!==undefined){addFotos(+e.target.dataset.file,e.target.files);e.target.value=''}});
+F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){addFotos(+(d.file??d.cam),e.target.files);e.target.value=''}});
 F.addEventListener('dragover',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.add('over')}});
 F.addEventListener('dragleave',e=>{const d=e.target.closest('[data-drop]');if(d)d.classList.remove('over')});
 F.addEventListener('drop',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.remove('over');addFotos(+d.dataset.drop,e.dataTransfer.files)}});
@@ -759,8 +796,9 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
 /* ================= Requisição (Atena) ================= */
+let reqPags=[]; // páginas da requisição: {nome, txt, thumb}
 function abrirReq(){
-  $('#reqOut').textContent='';$('#reqProg').textContent='';
+  $('#reqOut').textContent='';$('#reqProg').textContent='';reqPags=[];renderReqPags();
   $('#reqFileWarn').innerHTML=location.protocol==='file:'?'<p class="hint" style="color:var(--warn);margin-top:0"><b>Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".</b> Aberto direto pelo arquivo, o navegador bloqueia a leitura. Colar o texto funciona normalmente.</p>':'';
   $('#dlgReq').showModal()}
 $('#bReq').onclick=abrirReq;
@@ -793,23 +831,37 @@ async function textoDoPdf(bytes){
       const pg=await doc.getPage(p);const vp=pg.getViewport({scale:2.2});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
       await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;txt+=await ocr(cv)+'\n'}}
   return txt}
-async function lerArquivoRequisicao(file){
+let reqFila=Promise.resolve();
+function renderReqPags(){
+  $('#reqPags').innerHTML=reqPags.map((p,i)=>`<div class="req-pag">${p.thumb?`<img src="${p.thumb}" alt="">`:'<span style="font-size:22px">📄</span>'}<span class="nm"><b>Página ${i+1}</b> · ${esc(p.nome)}${p.lendo?' · <i>lendo…</i>':''}</span>${i>0?`<button class="sm" data-pup="${i}" title="Subir">↑</button>`:''}<button class="sm danger" data-pdel="${i}" title="Remover página">✕</button></div>`).join('');
+  $('#reqLimpar').style.display=reqPags.length?'':'none'}
+function juntarPaginas(){$('#reqTxt').value=reqPags.filter(p=>!p.lendo).map(p=>p.txt.trim()).filter(Boolean).join('\n\n');mostrarResumoReq()}
+function lerArquivosRequisicao(files){
+  files=[...(files||[])];if(!files.length)return;
   if(location.protocol==='file:'){alert('Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".');return}
-  const prog=$('#reqProg');prog.textContent='Lendo '+file.name+'…';
-  try{
-    let txt;
-    if(file.type.startsWith('image/')){txt=await ocr(file)}
-    else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');txt=await textoDoPdf(pdf)}
-    $('#reqTxt').value=txt.trim();prog.textContent=`Texto lido de "${file.name}". Confira o resumo abaixo e clique em "Preencher campos".`;mostrarResumoReq();
-  }catch(err){prog.innerHTML=`<span style="color:var(--warn)">Erro ao ler o arquivo: ${esc(err.message)}</span>`}
+  for(const file of files){
+    const pag={nome:file.name||'foto',txt:'',lendo:true,thumb:file.type.startsWith('image/')?URL.createObjectURL(file):''};reqPags.push(pag);renderReqPags();
+    reqFila=reqFila.then(async()=>{const prog=$('#reqProg');prog.textContent=`Lendo página ${reqPags.indexOf(pag)+1}: ${pag.nome}…`;
+      try{
+        if(file.type.startsWith('image/'))pag.txt=await ocr(file);
+        else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');pag.txt=await textoDoPdf(pdf)}
+        prog.textContent=`${reqPags.length} página(s) lida(s). Se a requisição tiver mais páginas, clique em "Adicionar página". Depois confira o resumo e clique em "Preencher campos".`;
+      }catch(err){prog.innerHTML=`<span style="color:var(--warn)">Erro ao ler "${esc(pag.nome)}": ${esc(err.message)}</span>`}
+      pag.lendo=false;renderReqPags();juntarPaginas()})}
 }
 $('#reqDrop').onclick=()=>$('#reqFile').click();
-$('#reqFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)lerArquivoRequisicao(f)};
+$('#reqAddPag').onclick=()=>$('#reqFile').click();
+$('#reqFoto').onclick=()=>$('#reqCam').click();
+$('#reqLimpar').onclick=()=>{reqPags=[];renderReqPags();$('#reqTxt').value='';mostrarResumoReq();$('#reqProg').textContent=''};
+$('#reqPags').onclick=e=>{const d=e.target.closest('[data-pdel]'),u=e.target.closest('[data-pup]');
+  if(d){reqPags.splice(+d.dataset.pdel,1)}else if(u){const i=+u.dataset.pup;[reqPags[i-1],reqPags[i]]=[reqPags[i],reqPags[i-1]]}else return;renderReqPags();juntarPaginas()};
+$('#reqFile').onchange=e=>{const f=[...e.target.files];e.target.value='';lerArquivosRequisicao(f)};
+$('#reqCam').onchange=e=>{const f=[...e.target.files];e.target.value='';lerArquivosRequisicao(f)};
 $('#reqDrop').ondragover=e=>{e.preventDefault();e.currentTarget.classList.add('over')};
 $('#reqDrop').ondragleave=e=>e.currentTarget.classList.remove('over');
-$('#reqDrop').ondrop=e=>{e.preventDefault();e.currentTarget.classList.remove('over');const f=e.dataTransfer.files[0];if(f)lerArquivoRequisicao(f)};
+$('#reqDrop').ondrop=e=>{e.preventDefault();e.currentTarget.classList.remove('over');lerArquivosRequisicao(e.dataTransfer.files)};
 $('#reqTxt').addEventListener('input',debounce(mostrarResumoReq,400));
-document.getElementById('dlgReq').addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();lerArquivoRequisicao(f)}});
+document.getElementById('dlgReq').addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(f.length){e.preventDefault();lerArquivosRequisicao(f)}});
 function dataISO(s){const m=String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?`${m[3]}-${pad2(m[2])}-${pad2(m[1])}`:''}
 function horaISO(s){const m=String(s||'').match(/(\d{1,2})\s*(?:h|:)\s*(\d{2})/i);return m?`${pad2(m[1])}:${m[2]}`:''}
 function parseGenerico(txt){
@@ -851,6 +903,48 @@ function orgaoDe(raw,uf){
   return`Delegacia de Polícia Judiciária Civil - ${nomeProprio(raw)}`}
 function limparOCR(txt){ // remove "sujeira" no fim das linhas (ex.: carimbo/assinatura vertical na margem)
   return txt.split('\n').map(l=>{for(let k=0;k<3;k++)l=l.replace(/\s+(?:[^\s\wÀ-ú]+|[A-Za-zÀ-ú]|[A-Za-zÀ-ú][^\s\wÀ-ú]|\d)\s*$/,'');return l.replace(/\s+—\s+/g,' ')}).join('\n')}
+/* Autoridade: bloco de assinatura no FIM da requisição (nome + cargo logo abaixo) */
+const RE_CARGO=/\b(Delegad[oa]|Comandante|Cmt\.?|Subcomandante|Coronel|Cel\.?|Tenente|Ten\.?|Capit[ãa]o|Cap\.?|Major|Maj\.?|Subtenente|Sargento|Sgt\.?|Cabo|Soldado|Sd\.?|Escriv[ãa]o|Investigador[a]?|Agente|Promotor[a]?|Ju[ií]z[a]?|Oficial|Chefe|Diretor[a]?|Superintendente|Coordenador[a]?|Respons[áa]vel|Plantonista|Matr[íi]cula|Mat\.|RG\s*PM)\b/i;
+const RE_NAO_NOME=/\b(POL[ÍI]CIA|DELEGACIA|ESTADO|SECRETARIA|GOVERNO|JUDICI[ÁA]RIA|MILITAR|CIVIL|BATALH[ÃA]O|COMPANHIA|ATENCIOSAMENTE|REQUISI[ÇC][ÃA]O|P[ÁA]GINA|ASSINAD[OA]|DOCUMENTO|VALIDA|C[ÓO]DIGO|ENDERE[ÇC]O|TELEFONE|RUA|AVENIDA|BAIRRO|CEP|PER[ÍI]CIA|PERITO|POLITEC|LAUDO|MATERIAL|OCORR[ÊE]NCIA|PROCEDIMENTO|SENHOR|SENHORA|EXAME|PROTOCOLO|FLAGRANTE|PLANT[ÃA]O|REGIONAL|MUNICIPAL|CENTRAL|COMANDO|GRUPO|FOR[ÇC]A|T[ÁA]TICA|DIRETORIA|NARC[ÓO]TICOS|ENTORPECENTE|SUBST[ÂA]NCIA|BRASIL|MATO GROSSO|CUIAB[ÁA])\b/i;
+function pareceNome(l){l=String(l||'').replace(/^(?:Dr[aª]?\.?|Bel[aª]?\.?|Sr[aª]?\.?)\s+/i,'').replace(/[_|*•"“”]+/g,' ').replace(/\s+/g,' ').trim();
+  if(!/^[A-Za-zÀ-ú' .]{5,70}$/.test(l)||RE_NAO_NOME.test(l)||RE_CARGO.test(l))return'';
+  const w=l.replace(/\./g,' ').split(' ').filter(Boolean);if(w.length<2||w.length>8)return'';
+  if(w.filter(x=>x.length>2&&!MINUSC.has(x.toLowerCase())).some(x=>x[0]!==x[0].toLocaleUpperCase('pt-BR')))return''; // todas as palavras com inicial maiúscula
+  return l}
+function autoridadeDoFim(t){
+  const L=t.split('\n').map(l=>l.trim()).filter(Boolean);const ini=Math.max(0,L.length-40),fim=L.slice(ini);
+  // 1) nome da lista de delegados que apareça no fim do documento
+  const fimSA=fim.map(semAcento);
+  for(let i=fim.length-1;i>=0;i--){const d=(cfg.delegados||[]).find(n=>{const k=semAcento(n);return k.length>6&&fimSA[i].includes(k)});if(d)return d}
+  // 2) linha de cargo com o nome na linha de cima (ou na mesma linha)
+  for(let i=fim.length-1;i>=0;i--){const l=fim[i];if(!RE_CARGO.test(l)||l.length>90)continue;
+    let m=l.match(/^(?:(?:CEL|TEN\s*CEL|MAJ|CAP|\d?º?\s*TEN|SUBTEN|\d?º?\s*SGT|CB|SD)\.?\s*(?:QOPM|QPPM|PM|BM)?\s+)([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})$/i);if(m&&pareceNome(m[1]))return nomeProprio(pareceNome(m[1]));
+    m=l.match(/^(.{5,60}?)\s*[-–,]\s*(?:Dr[aª]?\.?\s*)?(?:Delegad|Comandante|Cmt|Capit|Tenente|Major|Coronel|Sargento|Escriv|Investigador|Agente)/i);if(m&&pareceNome(m[1]))return nomeProprio(pareceNome(m[1]));
+    for(let k=i-1;k>=Math.max(0,i-3);k--){const n=pareceNome(fim[k]);if(n)return n===n.toUpperCase()?nomeProprio(n):n}}
+  return''}
+/* Unidade solicitante: delegacia, batalhão, companhia… no cabeçalho */
+const RE_UNIDADE=/\b(DELEGACIA|CENTRAL DE (?:FLAGRANTES?|PLANT[ÃA]O)|BATALH[ÃA]O|\d+\s*º?\s*BPM|COMPANHIA|\d+\s*ª?\s*CIA|PELOT[ÃA]O|FOR[ÇC]A T[ÁA]TICA|ROTAM|GEFRON|N[ÚU]CLEO|DIVIS[ÃA]O|GER[ÊE]NCIA)\b/i;
+const SIGLAS=new Set(['pm','bpm','cia','mt','pjc','cpa','rotam','gefron','prf','pf','ms','ii','iii','iv','vi','vii','viii','ix','x']);
+function unidadeBonita(raw){return nomeProprio(raw).split(' ').map(w=>SIGLAS.has(w.toLowerCase())?w.toUpperCase():w).join(' ').replace(/(\d)\s*º\s*/g,'$1º ').replace(/(\d)\s*ª\s*/g,'$1ª ')}
+/* Investigados: nomes ligados a "investigado", "autuado", "em posse de"… */
+const RE_INV_ROT0='(?:Investigad[oa]s?|Autuad[oa]s?|Indiciad[oa]s?|Conduzid[oa]s?|Flagranteado|Flagranteada|Suspeit[oa]s?|Acusad[oa]s?|Denunciad[oa]s?|Infrator[a]?|Adolescente|Envolvid[oa]s?|Abordad[oa]s?|Preso|Presa|Detid[oa])';
+const CONECT="(?:d[aeo]s?|e|D[AEO]S?|E)(?![A-Za-zÀ-ú'])";
+const RE_NOME_CAPS="[A-ZÀ-Ú][A-ZÀ-Ú']+(?:\\s+(?:"+CONECT+"|[A-ZÀ-Ú][A-ZÀ-Ú']+(?![a-zà-ú]))){1,7}";
+const RE_NOME_ANY="[A-ZÀ-Ú][A-Za-zÀ-ú']+(?:\\s+(?:"+CONECT+"|[A-ZÀ-Ú][A-Za-zÀ-ú']+)){1,7}";
+function nomesApos(um,prefixo,nomeRe){ // rótulo sem diferenciar maiúsculas; o nome logo depois, com iniciais maiúsculas
+  const out=[],pre=new RegExp(prefixo,'gi'),nm=new RegExp(nomeRe,'y');let m;
+  while((m=pre.exec(um))){nm.lastIndex=m.index+m[0].length;const n=nm.exec(um);if(n)out.push(n[0]);if(m[0]==='')pre.lastIndex++}
+  return out}
+function investigadosDoTexto(t,excluir){
+  const achados=[];const ex=excluir.filter(Boolean).map(semAcento);
+  const add=n=>{n=pareceNome(String(n).replace(/\s+(?:e|E)$/,'').trim());if(!n)return;const k=semAcento(n);if(ex.some(e=>e&&(e.includes(k)||k.includes(e))))return;if(!achados.some(a=>semAcento(a)===k))achados.push(n===n.toUpperCase()?nomeProprio(n):n)};
+  const um=t.replace(/\s*\n\s*/g,' ');
+  const trat='(?:(?:o|a|sr[aª]?\\.?|senhor[a]?|nacional|indiv[íi]duo|de\\s+nome)\\s+)*';
+  nomesApos(um,RE_INV_ROT0+'\\s*(?:\\(?a?s?\\)?)?\\s*[:\\-–]?\\s*'+trat,RE_NOME_CAPS).forEach(add);
+  nomesApos(um,'em\\s+(?:posse|poder)\\s+d[oae]s?\\s+(?:(?:sr[aª]?\\.?|senhor[a]?|nacional|investigad[oa]|autuad[oa]|suspeit[oa]|conduzid[oa]|indiv[íi]duo|adolescente|menor|de\\s+nome)\\s+)*',RE_NOME_ANY).forEach(add);
+  nomesApos(um,'(?:pertencente|apreendid[oa]s?\\s+com)\\s+(?:a[oa]?\\s+|com\\s+)?'+trat,RE_NOME_CAPS).forEach(add);
+  return achados}
+
 function parseRequisicao(txt){
   const r=parseGenerico(txt);
   const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
@@ -859,35 +953,58 @@ function parseRequisicao(txt){
   if((m=um.match(/REQUISI[ÇC][ÃA]O DE PER[ÍI]CIA\s*N[ºo°.]*\s*:?\s*(\d{4}\.\d+\.\d+)/i)))r.docNumero=m[1];
   const ufm=um.match(/([A-ZÀ-Úa-zà-ú ]+)\/([A-Z]{2}),\s*\d{1,2}\s+de\s+[a-zç]+\s+de\s+\d{4}/);const uf=ufm?ufm[2]:'MT';
   if((m=um.match(/(\d{1,2})\s+de\s+(janeiro|fevereiro|mar[çc]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/i))){const mi=MESES.findIndex(x=>x===m[2].toLowerCase().replace('marco','março'));if(mi>=0)r.docData=`${m[3]}-${pad2(mi+1)}-${pad2(m[1])}`}
-  if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))r.autoridade=nomeProprio(m[1]);
+  const autFim=autoridadeDoFim(t);
+  if(autFim)r.autoridade=autFim;
+  else if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))r.autoridade=nomeProprio(m[1]);
   else if((m=t.match(/\n\s*([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})\s*\n\s*Delegad[oa](?:\(a\))?\s+de\s+Pol[íi]cia/)))r.autoridade=nomeProprio(m[1]);
   else if(r.autoridade&&r.autoridade===r.autoridade.toUpperCase())r.autoridade=nomeProprio(r.autoridade);
-  if((m=t.match(/POL[ÍI]CIA JUDICI[ÁA]RIA CIVIL\s*\n\s*([^\n]+)/i))){r._orgaoRaw=m[1].trim();r.orgao=orgaoDe(m[1],uf)}
+  if((m=t.match(/POL[ÍI]CIA JUDICI[ÁA]RIA CIVIL\s*\n\s*([^\n]+)/i))&&RE_UNIDADE.test(m[1])){r._orgaoRaw=m[1].trim();r.orgao=orgaoDe(m[1],uf)}
+  else{ // outra unidade (PM, batalhão, companhia…) nas primeiras linhas
+    const cab=t.split('\n').map(l=>l.trim()).filter(Boolean).slice(0,25).find(l=>RE_UNIDADE.test(l)&&l.length<120&&!/requisi[çc][ãa]o|laudo|per[íi]cia/i.test(l));
+    if(cab){r._orgaoRaw=cab;r.orgao=(cfg.orgaoMap&&cfg.orgaoMap[cab])||(/DELEGACIA|CENTRAL DE/i.test(cab)?orgaoDe(cab,uf):unidadeBonita(cab))}}
+  if(r.orgao){ // separa em Delegacia/Unidade + Município quando possível
+    const mm=r.orgao.match(/^(.+)\/([A-Z]{2})$/);let ok=false;
+    if(mm){const ps=mm[1].split(' de ');for(let k=1;k<ps.length&&!ok;k++){const mun=ps.slice(k).join(' de ');if((cfg.municipios||[]).some(x=>semAcento(x)===semAcento(mun))){r.delegaciaTipo=ps.slice(0,k).join(' de ');r.municipio=mun;ok=true}}
+      if(!ok){const k=ps.length-1;if(k>0){r.delegaciaTipo=ps.slice(0,k).join(' de ');r.municipio=ps[k];ok=true}}}
+    if(!ok)r.delegaciaTipo=r.orgao}
   if((m=um.match(/Boletim de Ocorr[êe]ncia\s*:?\s*(?:BO\s*)?(?:N[ºo°.]*\s*)?(\d{4}\.\d{3,})/i)))r.bo=m[1];
   if((m=um.match(/Procedimento\s*:?\s*(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|I\.?P\.?|Inqu[ée]rito(?: Policial)?|TCO|T\.C\.O\.)\s*(?:N[ºo°.]*\s*)?([\d][\d.\/-]+\d)/i))){const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
   // Investigados: "Nome:" da seção Pessoa e "Autuado:"
   const nomes=[];const add=n=>{n=n.replace(/\[[^\]]*\]/g,'').replace(/\s+/g,' ').trim();if(n&&!nomes.some(x=>x.toLowerCase()===n.toLowerCase()))nomes.push(n)};
   [...t.matchAll(/(?:^|\n)\s*Nome\s*:\s*([^\n]+)/g)].forEach(x=>add(x[1]));
   [...t.matchAll(/(?:^|\n)\s*(?:Autuado|Investigado|Indiciado|Conduzido)\(?s?\)?\s*:\s*([^\n]+)/gi)].forEach(x=>x[1].split(/\]\s*[,;]\s*/).forEach(add));
-  if(nomes.length)r.investigados=juntar(nomes.map(nomeProprio));
-  if((m=t.match(/(?:^|\n)\s*V[íi]tima\(?s?\)?\s*:\s*([^\n]+)/i))&&!/n[ãa]o consta/i.test(m[1]))r.vitimas=nomeProprio(m[1]);else delete r.vitimas;
+  if((m=t.match(/(?:^|\n)\s*V[íi]tima\(?s?\)?\s*:\s*([^\n]+)/i))&&!/n[ãa]o consta/i.test(m[1]))r.vitimas=nomeProprio(m[1]);
+  else if((m=um.match(new RegExp('(?:tendo\\s+como\\s+)?[Vv][íi]tima\\(?s?\\)?\\s+(?:o\\s+|a\\s+)?(?:sr[aª]?\\.?\\s+|senhor[a]?\\s+)?('+RE_NOME_ANY+')')))&&pareceNome(m[1]))r.vitimas=nomeProprio(pareceNome(m[1]));
+  else delete r.vitimas;
+  // demais nomes ("investigado", "autuado", "em posse de"…) que não sejam da autoridade nem da vítima
+  investigadosDoTexto(t,[r.autoridade,r.vitimas,cfg.perito,...nomes]).forEach(n=>nomes.push(n));
+  const nomesOk=nomes.map(n=>pareceNome(n)||n).filter(n=>{const k=semAcento(n);return![r.autoridade,r.vitimas].filter(Boolean).some(e=>semAcento(e).includes(k)||k.includes(semAcento(e)))});
+  if(nomesOk.length)r.investigados=juntar(nomesOk.map(n=>n===n.toUpperCase()?nomeProprio(n):n));else delete r.investigados;
   // Itens/materiais/lacres da requisição são ignorados de propósito: o laudo usa só o que o perito constatar.
   delete r.lacres;
+  const inf=[];if(r.bo)inf.push({tipo:'Boletim de Ocorrência',numero:r.bo});if(r.procNumero)inf.push({tipo:r.procTipo||'A.P.F.D.',numero:r.procNumero});if(inf.length)r.infos=inf;
   if(r.autoridade)r.autoridade=canonico(r.autoridade,cfg.delegados); // grafia oficial da lista de delegados
   Object.keys(r).forEach(k=>{if(r[k]===''||r[k]==null)delete r[k]});
   return r}
 function mostrarResumoReq(){
   const txt=$('#reqTxt').value;if(!txt.trim()){$('#reqOut').textContent='';return}
   const r=parseRequisicao(txt);const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}`);
-  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
+  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
 $('#reqGo').onclick=()=>{
   const r=parseRequisicao($('#reqTxt').value);const ok=[];
-  Object.keys(NOMES).forEach(k=>{if(r[k]){caso[k]=r[k];ok.push(NOMES[k])}});
+  Object.keys(NOMES).forEach(k=>{if(r[k]&&!['bo','procTipo','procNumero'].includes(k)){caso[k]=r[k];ok.push(NOMES[k])}});
+  if(r.delegaciaTipo)caso.delegaciaTipo=r.delegaciaTipo;if(r.municipio)caso.municipio=canonico(r.municipio,cfg.municipios);
+  if(r.infos){const atuais=infosDe(caso).filter(x=>(x.tipo||'').trim()||(x.numero||'').trim());
+    r.infos.forEach(n=>{if(!atuais.some(a=>(a.numero||'').trim()===n.numero))atuais.push(n)});caso.infos=atuais;ok.push('Informações complementares')}
   if(r._orgaoRaw)caso._orgaoRaw=r._orgaoRaw;
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
   renderForm();alterado();$('#dlgReq').close();
-  setStatus(ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.');
-  Object.keys(NOMES).forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});
+  const faltam=[];
+  if(!r.orgao)faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade)faltam.push(['autoridade','Autoridade']);
+  setStatus((ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.')+(faltam.length?` Não encontrado(s): ${faltam.map(f=>f[1]).join(', ')} — preencha no campo destacado em amarelo.`:''));
+  [...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});
+  faltam.forEach(([k])=>{const el=$(`[data-k="${k}"]`);if(el)el.classList.add('falta')});
+  if(faltam.length){const el=$(`[data-k="${faltam[0][0]}"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
 };
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
 
@@ -974,7 +1091,7 @@ let drawId=1;
 function xdrawing(rid,cx,cy,name){const id=drawId++;return`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="6350"><a:solidFill><a:srgbClr val="999999"/></a:solidFill></a:ln></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`}
 function fit(w,h,maxW,maxH){const k=Math.min(maxW/w,maxH/h);return[Math.round(w*k),Math.round(h*k)]}
 
-async function gerarDocx(){
+async function gerarDocx(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
@@ -1017,15 +1134,14 @@ async function gerarDocx(){
   files.unshift({name:'[Content_Types].xml',data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${W}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${W}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${W}.settings+xml"/><Override PartName="/word/header1.xml" ContentType="${W}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${W}.footer+xml"/></Types>`)});
   media.forEach(m=>files.push(m));
   const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  baixar(blob,nomeArquivo('docx'));setStatus('Word gerado.');
+  await entregar(blob,nomeArquivo('docx'),acao);
 }
 const nomeArquivo=ext=>`Laudo ${(caso.numero||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`;
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
 
 /* ================= PDF (impressão do navegador) ================= */
-$('#bPdf').onclick=()=>{
+function imprimir(){
   atualizarPreviewAgora();const d=ultimoDoc;
-  if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
   const chunks=[[]];d.blocks.forEach(b=>{if(b.pageBreak)chunks.push([]);chunks[chunks.length-1].push(b)});
   const pr=$('#print-root');pr.style.setProperty('--hc',cfg.cor);
   pr.innerHTML=`<table class="pt"><thead><tr><td>${headerHTML()}</td></tr></thead><tfoot><tr><td><div class="foot-space"></div></td></tr></tfoot><tbody>${chunks.map((c,i)=>`<tr class="${i?'pbrow':''}"><td><div class="doc">${c.map(b=>b.t==='h'?blockHTML({...b,pageBreak:false}):blockHTML(b)).join('')}</div></td></tr>`).join('')}</tbody></table><div class="pfoot">${footerHTML()}</div>`;
@@ -1033,7 +1149,126 @@ $('#bPdf').onclick=()=>{
   $('#pageStyle').textContent=`@page{size:A4;margin:8mm 20mm 10mm 20mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8pt Arial;color:#333;vertical-align:top;padding-top:1mm}}`;
   const t=document.title;document.title=nomeArquivo('pdf').replace(/\.pdf$/,'');
   setTimeout(()=>{window.print();document.title=t},50);
-};
+}
+$('#bPdf').onclick=()=>gerarPdf('salvar').catch(e=>alert('Erro ao gerar o PDF: '+e.message));
+
+/* ---- Salvar no aparelho ou compartilhar (WhatsApp, e-mail, Drive…) ---- */
+async function entregar(blob,nome,acao){
+  if(acao==='compartilhar'){
+    const file=new File([blob],nome,{type:blob.type});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:nome});setStatus('Laudo compartilhado.');return}
+      catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return}
+        if(e.name==='NotAllowedError'){botaoCompartilhar(file);return}}}
+    setStatus('Este navegador não permite compartilhar arquivos: o laudo foi salvo no aparelho.')}
+  baixar(blob,nome);if(acao!=='compartilhar')setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`)}
+function botaoCompartilhar(file){ // quando a geração demora, o navegador exige um novo toque para compartilhar
+  let b=$('#shareNow');if(!b){b=document.createElement('button');b.id='shareNow';b.className='pri';b.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99;padding:12px 20px;box-shadow:0 2px 10px #0004';document.body.appendChild(b)}
+  b.textContent=`📤 Toque para compartilhar "${file.name}"`;b.onclick=async()=>{b.remove();try{await navigator.share({files:[file],title:file.name})}catch(e){}}}
+
+/* ================= PDF (gerado no próprio app) ================= */
+const PDF_W={"Helvetica":[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,761,556,556,222,556,333,1000,556,556,333,1000,667,333,1000,556,611,556,556,222,222,333,333,350,556,1000,333,1000,500,333,944,556,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],"Helvetica-Bold":[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,761,556,611,278,556,500,1000,556,556,333,1000,667,333,1000,611,611,611,611,278,278,500,500,350,556,1000,333,1000,556,333,944,611,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]};
+const CP1252=(()=>{const m=new Map();const dec=new TextDecoder('windows-1252');for(let c=32;c<256;c++){const ch=dec.decode(new Uint8Array([c]));if(!m.has(ch))m.set(ch,c)}return m})();
+const pdfCode=ch=>CP1252.get(ch)??(ch==='\u00a0'?32:63);
+function pdfLarg(txt,neg,sz){const t=PDF_W[neg?'Helvetica-Bold':'Helvetica'];let w=0;for(const ch of txt){const c=pdfCode(ch);w+=t[c-32]||556}return w*sz/1000}
+function pdfStr(txt){let o='(';for(const ch of txt){const c=pdfCode(ch);o+=c===40||c===41||c===92?'\\'+String.fromCharCode(c):c<128?String.fromCharCode(c):'\\'+c.toString(8).padStart(3,'0')}return o+')'}
+function hexRGB(h){const n=parseInt(String(h||'#3b6fd4').replace('#',''),16);return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255].map(v=>v.toFixed(3)).join(' ')}
+function jpegInfo(b){let i=2;while(i<b.length){if(b[i]!==0xFF){i++;continue}const m=b[i+1];const len=b[i+2]<<8|b[i+3];if(m>=0xC0&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC)return{h:b[i+5]<<8|b[i+6],w:b[i+7]<<8|b[i+8],comp:b[i+9]};i+=2+len}return null}
+async function paraJpeg(src){ // logo PNG (com transparência) → JPEG em fundo branco
+  if(src.startsWith('data:image/jpeg')){const by=dataURLBytes(src);const inf=jpegInfo(by);if(inf)return{bytes:by,...inf}}
+  const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('imagem inválida'));im.src=src});
+  const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0);
+  const by=dataURLBytes(cv.toDataURL('image/jpeg',0.92));return{bytes:by,...jpegInfo(by)}}
+
+async function montarPdf(d){
+  const PW=595.28,PH=841.89,ML=56.69,MR=56.69,CW=PW-ML-MR,MM=2.8346;
+  const cor=hexRGB(cfg.cor);const imgs=[];const imgId=new Map();
+  async function img(src){if(!imgId.has(src)){imgs.push(await paraJpeg(src));imgId.set(src,imgs.length-1)}return imgId.get(src)}
+  // cabeçalho
+  const hsz=10.5,hlh=hsz*1.25,orgL=String(cfg.orgLinhas||'').split('\n'),endL=String(cfg.endLinhas||'').split('\n').filter(x=>x.trim());
+  let logo=null;if(cfg.logo){const k=await img(cfg.logo);const im=imgs[k];const f=Math.min(25*MM/im.w,24*MM/im.h);logo={k,w:im.w*f,h:im.h*f}}
+  const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=8*MM;const corpoTopo=topo+hH+4+3+14;
+  const ftSz=8,ftLh=ftSz*1.3,ftH=2*ftLh+6,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
+  const pages=[];let ops=null,y=0;
+  const novaPagina=()=>{ops=[];pages.push(ops);y=corpoTopo};
+  const txt=(x,yy,t,neg,it,sz,rgb)=>{const f=neg?(it?'F4':'F2'):(it?'F3':'F1');ops.push(`BT ${rgb?rgb+' rg ':''}/${f} ${sz} Tf ${x.toFixed(2)} ${(PH-yy).toFixed(2)} Td ${pdfStr(t)} Tj ET${rgb?' 0 0 0 rg':''}`)};
+  const linha=(x1,y1,x2,y2,w,rgb)=>ops.push(`q ${rgb?rgb+' RG ':''}${w} w ${x1.toFixed(2)} ${(PH-y1).toFixed(2)} m ${x2.toFixed(2)} ${(PH-y2).toFixed(2)} l S Q`);
+  const cabe=h=>{if(y+h>corpoFim)novaPagina()};
+  // quebra runs em linhas de palavras
+  function linhasDe(runs,sz,larg,ind1){
+    const pal=[];runs.forEach(r=>{String(r.text||'').split(/(\s+)/).forEach(p=>{if(p==='')return;if(/^\s+$/.test(p)){if(pal.length)pal[pal.length-1].esp=true;return}
+      const ult=pal[pal.length-1];if(ult&&!ult.esp)ult.partes.push({t:p,r});else pal.push({partes:[{t:p,r}],esp:false})})});
+    pal.forEach(w=>{w.w=w.partes.reduce((a,p)=>a+pdfLarg(p.t,p.r.b,sz),0)});
+    const L=[];let cur=[],cw=0,lim=larg-ind1;const esp=pdfLarg(' ',false,sz);
+    pal.forEach(w=>{const add=(cur.length?esp:0)+w.w;if(cur.length&&cw+add>lim){L.push({ws:cur,w:cw,lim});cur=[];cw=0;lim=larg}cw+=(cur.length?esp:0)+w.w;cur.push(w)});
+    if(cur.length||!L.length)L.push({ws:cur,w:cw,lim,ult:true});L[L.length-1].ult=true;return L}
+  function escreverLinha(l,x0,yy,sz,align){
+    const esp=pdfLarg(' ',false,sz);let gap=esp,x=x0;
+    if(align==='center')x=x0+(l.lim-l.w)/2;else if(align==='right')x=x0+l.lim-l.w;else if(align==='justify'&&!l.ult&&l.ws.length>1)gap=esp+(l.lim-l.w)/(l.ws.length-1);
+    l.ws.forEach((w,wi)=>{w.partes.forEach(p=>{const pw=pdfLarg(p.t,p.r.b,sz);txt(x,yy,p.t,p.r.b,p.r.i,sz);if(p.r.u)linha(x,yy+1.6,x+pw,yy+1.6,0.6);x+=pw});
+      const prox=l.ws[wi+1];if(prox&&w.partes[w.partes.length-1].r.u&&prox.partes[0].r.u)linha(x,yy+1.6,x+gap,yy+1.6,0.6);x+=gap})}
+  function paragrafo(runs,o){
+    const sz=o.sz||12,lh=sz*(o.lh||1.5);let x0=ML,larg=CW,ind1=0;
+    if(o.ind==='first')ind1=12.5*MM;else if(o.ind==='mat'){x0+=7.5*MM;larg-=7.5*MM}else if(o.ind==='hang'){x0+=12.7*MM;larg-=12.7*MM;ind1=-6.3*MM}
+    const L=linhasDe(runs,sz,larg,ind1);if(o.before)y+=o.before;
+    if(o.keep)cabe(L.length*lh+(o.keepExtra||0));
+    L.forEach((l,i)=>{cabe(lh);escreverLinha(l,x0+(i===0?ind1:0),y+sz*0.8+(lh-sz)/2,sz,o.align||'justify');y+=lh});if(o.after)y+=o.after}
+  novaPagina();
+  for(let bi=0;bi<d.blocks.length;bi++){const b=d.blocks[bi];
+    if(b.pageBreak&&y>corpoTopo+1)novaPagina();
+    switch(b.t){
+      case 'p':paragrafo(b.runs,{ind:b.ind,align:b.align||'justify'});break;
+      case 'h':y+=12;paragrafo([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{align:'left',keep:true,keepExtra:36});break;
+      case 'gap':cabe(18);y+=18;break;
+      case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:40});break;
+      case 'table':{const sz=11,lh=sz*1.15,cols=b.cols.map(c=>c/20),tw=cols.reduce((a,c)=>a+c,0),x0=ML+(CW-tw)/2;
+        const celulas=row=>row.map((runs,j)=>linhasDe(runs,sz,cols[j]-8,0));
+        const altura=cs=>Math.max(...cs.map(c=>c.length))*lh+4;
+        const desenharLinha=(cs,top,bottom)=>{const h=altura(cs);cabe(h);let x=x0;if(top)linha(x0,y,x0+tw,y,1.2);
+          cs.forEach((ls,j)=>{let yy=y+2+(h-4-ls.length*lh)/2;ls.forEach(l=>{escreverLinha(l,x+4,yy+sz*0.8+(lh-sz)/2,sz,'center');yy+=lh});x+=cols[j]});y+=h;linha(x0,y,x0+tw,y,bottom)};
+        const hdr=celulas(b.header.map(h=>[T(h)]));cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
+        b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
+      case 'img':{const k=await img(b.src),im=imgs[k];const f=Math.min(100*MM/im.w,75*MM/im.h);const w=im.w*f,h=im.h*f;
+        const capL=linhasDe([T(b.caption)],10,CW,0);cabe(6+h+2+capL.length*12+4);y+=6;const x=ML+(CW-w)/2;
+        ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);
+        y+=h+2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=4;break}
+      case 'sig':{const sz=12,lh=sz*1.2;cabe(24+lh*4);y+=24;const l1='Assinado Digitalmente',w1=pdfLarg(l1,false,sz)+36;
+        txt(ML+(CW-pdfLarg(l1,false,sz))/2,y+sz*0.85,l1,false,true,sz);linha(ML+(CW-w1)/2,y+lh,ML+(CW+w1)/2,y+lh,0.75);y+=lh;
+        [[b.nome,true],[b.cargo,false],['Matrícula '+b.mat,false]].forEach(([t,n])=>{t=String(t||'');txt(ML+(CW-pdfLarg(t,n,sz))/2,y+sz*0.85,t,n,false,sz);y+=lh});break}
+    }}
+  // cabeçalho e rodapé em todas as páginas
+  const N=pages.length;
+  pages.forEach((o,pi)=>{ops=o;
+    const hy=topo;if(logo)ops.push(`q ${logo.w.toFixed(2)} 0 0 ${logo.h.toFixed(2)} ${ML.toFixed(2)} ${(PH-hy-(hH+logo.h)/2).toFixed(2)} cm /Im${logo.k} Do Q`);
+    const ew=Math.max(0,...endL.map(l=>pdfLarg(l,true,hsz)));const ex=ML+CW-ew;
+    orgL.forEach((l,i)=>txt(ML+26*MM+8,hy+(hH-orgL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));
+    if(endL.length){endL.forEach((l,i)=>txt(ML+CW-pdfLarg(l,true,hsz),hy+(hH-endL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));linha(ex-12,hy+(hH-endL.length*hlh)/2,ex-12,hy+(hH+endL.length*hlh)/2,4,cor)}
+    linha(ML,hy+hH+5.5,ML+CW,hy+hH+5.5,3,cor);
+    ops.push(`q ${cor} rg ${ML.toFixed(2)} ${(PH-ftY-ftH).toFixed(2)} ${CW.toFixed(2)} ${ftH.toFixed(2)} re f Q`);
+    const ft=[String(cfg.missaoTitulo||''),String(cfg.missaoTexto||'')];
+    ft.forEach((l,i)=>{let s2=ftSz;while(pdfLarg(l,false,s2)>CW-70&&s2>5)s2-=0.25;txt(ML+(CW-pdfLarg(l,false,s2))/2,ftY+3+i*ftLh+ftSz,l,false,false,s2,'1 1 1')});
+    const pg=`Página ${pi+1} de ${N}`;txt(ML+CW-pdfLarg(pg,false,ftSz)-4,ftY+3+ftSz,pg,false,false,ftSz,'1 1 1')});
+  // montagem binária
+  const enc=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a};
+  const partes=[],offs=[];let pos=0;const put=x=>{const a=typeof x==='string'?enc(x):x;partes.push(a);pos+=a.length};
+  const objs=[];const obj=()=>{objs.push(null);return objs.length};
+  const cat=obj(),pgs=obj(),fontes=['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'].map(()=>obj());
+  const imObj=imgs.map(()=>obj());const pObj=pages.map(()=>[obj(),obj()]);
+  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  const escreve=(n,corpo,stream)=>{offs[n]=pos;put(`${n} 0 obj\n`);put(corpo);if(stream){put('\nstream\n');put(stream);put('\nendstream')}put('\nendobj\n')};
+  escreve(cat,`<< /Type /Catalog /Pages ${pgs} 0 R >>`);
+  escreve(pgs,`<< /Type /Pages /Count ${pages.length} /Kids [${pObj.map(p=>p[0]+' 0 R').join(' ')}] >>`);
+  ['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'].forEach((f,i)=>escreve(fontes[i],`<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`));
+  imgs.forEach((im,i)=>escreve(imObj[i],`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /${im.comp===1?'DeviceGray':im.comp===4?'DeviceCMYK':'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode${im.comp===4?' /Decode [1 0 1 0 1 0 1 0]':''} /Length ${im.bytes.length} >>`,im.bytes));
+  const res=`<< /Font << /F1 ${fontes[0]} 0 R /F2 ${fontes[1]} 0 R /F3 ${fontes[2]} 0 R /F4 ${fontes[3]} 0 R >> /XObject << ${imObj.map((n,i)=>`/Im${i} ${n} 0 R`).join(' ')} >> >>`;
+  pages.forEach((o,i)=>{const st=enc(o.join('\n'));escreve(pObj[i][0],`<< /Type /Page /Parent ${pgs} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources ${res} /Contents ${pObj[i][1]} 0 R >>`);escreve(pObj[i][1],`<< /Length ${st.length} >>`,st)});
+  const xref=pos;put(`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`);for(let n=1;n<=objs.length;n++)put(String(offs[n]).padStart(10,'0')+' 00000 n \n');
+  put(`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(partes,{type:'application/pdf'})}
+async function gerarPdf(acao='salvar'){
+  atualizarPreviewAgora();const d=ultimoDoc;
+  if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);await entregar(blob,nomeArquivo('pdf'),acao)}
 
 /* ================= Navegação no celular ================= */
 const TOQUE=matchMedia('(pointer:coarse)').matches;
