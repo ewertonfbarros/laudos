@@ -115,12 +115,12 @@ dialog::backdrop{background:#0006}
 .doc figure img{max-width:10cm;max-height:7.5cm;border:1px solid #999}
 .doc figcaption{font-size:10pt;line-height:1.2;margin-top:2pt}
 .doc .pb{border-top:1px dashed #aab;margin:14pt 0 4pt;height:0}
-.hdr{display:grid;grid-template-columns:2.6cm 1fr auto;align-items:center;gap:8px;font-family:Calibri,Carlito,Arial,sans-serif;font-weight:700;color:var(--hc,#3b6fd4);font-size:10.5pt;line-height:1.25}
-.hdr .logo img{max-height:2.4cm;max-width:2.5cm;display:block}
+.hdr{display:grid;grid-template-columns:2.6cm 1fr auto;align-items:center;gap:8px;font-family:'Segoe UI','Segoe UI Web',system-ui,Arial,sans-serif;font-weight:700;color:var(--hc,#193DB1);font-size:10pt;line-height:1.25}
+.hdr .logo img{max-height:2.8cm;max-width:2.3cm;display:block}
 .hdr .logo .ph{width:2.3cm;height:2.3cm;border:1px dashed #bbb;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8pt;color:#999;font-weight:400;text-align:center}
-.hdr .end{text-align:right;border-left:4px solid var(--hc,#3b6fd4);padding-left:10px}
-.hdr-line{border-bottom:3px solid var(--hc,#3b6fd4);margin:4px 0 14pt}
-.ftr{background:var(--hc,#3b6fd4);color:#fff;font-family:Calibri,Carlito,Arial,sans-serif;font-size:8pt;text-align:center;padding:3px 8px;line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hdr .end{text-align:right;border-left:4px solid var(--hc,#193DB1);padding-left:10px}
+.hdr-line{border-bottom:4px solid var(--hc,#193DB1);margin:4px 0 14pt}
+.ftr{background:var(--hc,#193DB1);color:#fff;font-family:'Segoe UI','Segoe UI Web',system-ui,Arial,sans-serif;font-size:9pt;text-align:center;padding:4px 10px;line-height:1.3;margin-left:-7.3mm;margin-right:-7.3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr .pg{float:right}
 #preview .ftr{margin-top:8pt}
 #print-root{display:none}
@@ -157,7 +157,7 @@ dialog::backdrop{background:#0006}
   #print-root table.pt{width:100%;border-collapse:collapse}
   #print-root table.pt>thead>tr>td,#print-root table.pt>tbody>tr>td,#print-root table.pt>tfoot>tr>td{padding:0}
   #print-root .pbrow{break-before:page}
-  #print-root .foot-space{height:20mm}
+  #print-root .foot-space{height:22mm}
   #print-root .pfoot{position:fixed;left:0;right:0;bottom:0}
   #print-root .ftr .pg{display:none}
   .doc figure{break-inside:avoid}
@@ -1291,6 +1291,13 @@ $('#reqGo').onclick=()=>{
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
 
 /* ================= Configurações ================= */
+/* Cabeçalho e rodapé conforme o "Modelo de folha para Laudo" (Word) */
+const MODELO_POLITEC={
+  orgLinhas:'PERÍCIA OFICIAL E IDENTIFICAÇÃO TÉCNICA – POLITEC\nDiretoria de Laboratório Forense\nCoordenadoria do Laboratório de Materiais\nGerência de Perícias em Entorpecentes',
+  endLinhas:'Avenida Gonçalo Antunes\nde Barros, 3245\nNovo Mato Grosso\nCEP 78058-743\nCuiabá - MT',
+  missaoTitulo:'MISSÃO POLITEC:',
+  missaoTexto:'REALIZAR PERÍCIA OFICIAL E IDENTIFICAÇÃO TÉCNICA ATRAVÉS DO CONHECIMENTO CIENTÍFICO, CONTRIBUINDO PARA A CIDADANIA, SEGURANÇA, JUSTIÇA E DIREITOS HUMANOS NO ESTADO DE MATO GROSSO.',
+  cor:'#193DB1'};
 const limparCfg=c=>{Object.keys(c).forEach(k=>{if(typeof c[k]==='string')c[k]=c[k].trim()});return c}; // tira espaços sobrando no início/fim (ex.: "Nome " → vírgula com espaço antes no laudo)
 async function salvarCfg(){limparCfg(cfg);await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
 function abrirCfg(){
@@ -1299,6 +1306,7 @@ function abrirCfg(){
   <div class="grid">
    <div class="sec">Perito</div>${f('perito','Nome','c6')}${f('cargo','Cargo','c4')}${f('matricula','Matrícula','c2')}
    <div class="sec">Cabeçalho e rodapé</div>
+   <div class="c12"><button class="sm" id="cfgModelo" title="Preenche cabeçalho, endereço, rodapé, cor e brasão conforme o 'Modelo de folha para Laudo'">Aplicar modelo POLITEC (cabeçalho, rodapé e brasão)</button></div>
    ${f('orgLinhas','Linhas do órgão (uma por linha)','c6',4)}${f('endLinhas','Endereço (uma por linha)','c6',4)}
    ${f('missaoTitulo','Título do rodapé','c4')}${f('missaoTexto','Texto do rodapé','c8',2)}
    <div class="c3"><label>Cor institucional</label><input type="color" data-cfg="cor" value="${esc(c.cor)}" style="height:34px;padding:2px"></div>
@@ -1322,6 +1330,11 @@ function abrirCfg(){
    <div class="c12" style="margin-top:6px"><button class="sm danger" id="cfgReset">Restaurar textos padrão</button></div>
   </div>`;
   $('#cfgLogo').onchange=async e=>{const file=e.target.files[0];if(!file)return;const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const k=Math.min(1,400/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);cfg.logo=cv.toDataURL('image/png');cfg.logoW=cv.width;cfg.logoH=cv.height;coletarCfg();abrirCfg()};img.src=fr.result};fr.readAsDataURL(file)};
+  $('#cfgModelo').onclick=async()=>{coletarCfg();Object.assign(cfg,MODELO_POLITEC);
+    try{const b=await (await fetch('modelo/brasao-politec.png')).blob();const u=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
+      const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});cfg.logo=u;cfg.logoW=im.naturalWidth;cfg.logoH=im.naturalHeight}
+    catch(e){alert('Não foi possível carregar o brasão (verifique a internet). Os textos foram aplicados.')}
+    abrirCfg();setStatus('Modelo POLITEC aplicado — clique em "Salvar configurações".')};
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
   $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
@@ -1371,7 +1384,7 @@ function xp(runs,o={}){
   const ppr=`<w:pPr>${o.keepNext?'<w:keepNext/>':''}${o.keepLines?'<w:keepLines/>':''}${o.pageBreak?'<w:pageBreakBefore/>':''}${o.pBdr||''}${o.shd||''}${o.tabs||''}<w:spacing w:before="${o.before||0}" w:after="${o.after||0}" w:line="${o.line||360}" w:lineRule="auto"/>${ind}<w:jc w:val="${al}"/></w:pPr>`;
   return`<w:p>${ppr}${runs.map(r=>xr(r,o)).join('')}</w:p>`}
 let drawId=1;
-function xdrawing(rid,cx,cy,name){const id=drawId++;return`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:ln w="6350"><a:solidFill><a:srgbClr val="999999"/></a:solidFill></a:ln></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`}
+function xdrawing(rid,cx,cy,name,borda=true){const id=drawId++;return`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${borda?'<a:ln w="6350"><a:solidFill><a:srgbClr val="999999"/></a:solidFill></a:ln>':''}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`}
 function fit(w,h,maxW,maxH){const k=Math.min(maxW/w,maxH/h);return[Math.round(w*k),Math.round(h*k)]}
 
 async function gerarDocx(acao='salvar'){
@@ -1396,17 +1409,17 @@ async function gerarDocx(acao='salvar'){
       case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
         return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
     }return''}).join('');
-  const sect=`<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="2381" w:right="1134" w:bottom="1701" w:left="1134" w:header="425" w:footer="425" w:gutter="0"/></w:sectPr>`;
+  const sect=`<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId4"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="2552" w:right="1134" w:bottom="1814" w:left="1134" w:header="425" w:footer="425" w:gutter="0"/></w:sectPr>`;
   add('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}${sect}</w:body></w:document>`);
   // Cabeçalho
   const hrels=[];let logoCell=xp([],{line:240});
   if(cfg.logo){media.push({name:'word/media/logo.png',data:dataURLBytes(cfg.logo)});hrels.push('<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>');
-    const[cw,ch]=fit(cfg.logoW||100,cfg.logoH||100,2.5*360000,2.4*360000);logoCell=xp([{raw:xdrawing('rIdLogo',cw,ch,'Logo')}],{align:'left',line:240})}
-  const hp=(txt,al)=>txt.split('\n').map(l=>xp([Bd(l)],{align:al,line:240,font:'Calibri',color,sz:21})).join('');
+    const[cw,ch]=fit(cfg.logoW||100,cfg.logoH||100,2.3*360000,2.8*360000);logoCell=xp([{raw:xdrawing('rIdLogo',cw,ch,'Logo',false)}],{align:'left',line:240})}
+  const hp=(txt,al)=>txt.split('\n').map(l=>xp([Bd(l)],{align:al,line:240,font:'Segoe UI',color,sz:20})).join('');
   add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5528"/><w:gridCol w:w="2550"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5528" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2550" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${xp([],{line:120,pBdr:`<w:pBdr><w:bottom w:val="single" w:sz="24" w:space="1" w:color="${color}"/></w:pBdr>`})}</w:hdr>`);
   // Rodapé
-  const fo={font:'Calibri',color:'FFFFFF',sz:16,line:240};const rod=linhasRodape();
-  add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9638" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(rod[0]||''),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="4706"/><w:tab w:val="right" w:pos="9412"/></w:tabs>'})}${rod.slice(1).map(l=>xp([T(l)],{...fo,align:'center'})).join('')}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
+  const fo={font:'Segoe UI',color:'FFFFFF',sz:18,line:240};const rod=linhasRodape();
+  add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/><w:tblInd w:w="-414" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="57" w:type="dxa"/><w:left w:w="142" w:type="dxa"/><w:bottom w:w="57" w:type="dxa"/><w:right w:w="142" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="10466"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="10466" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(rod[0]||''),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="5091"/><w:tab w:val="right" w:pos="10182"/></w:tabs>'})}${rod.slice(1).map(l=>xp([T(l)],{...fo,align:'center'})).join('')}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
   add('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="pt-BR" w:eastAsia="pt-BR" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`);
   add('word/settings.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="709"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
   const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -1477,10 +1490,12 @@ async function montarPdf(d){
   const cor=hexRGB(cfg.cor);const imgs=[];const imgId=new Map();
   async function img(src){if(!imgId.has(src)){imgs.push(await paraJpeg(src));imgId.set(src,imgs.length-1)}return imgId.get(src)}
   // cabeçalho
-  const hsz=10.5,hlh=hsz*1.25,orgL=String(cfg.orgLinhas||'').split('\n'),endL=String(cfg.endLinhas||'').split('\n').filter(x=>x.trim());
-  let logo=null;if(cfg.logo){const k=await img(cfg.logo);const im=imgs[k];const f=Math.min(25*MM/im.w,24*MM/im.h);logo={k,w:im.w*f,h:im.h*f}}
+  const hsz=10,hlh=hsz*1.25,endL=String(cfg.endLinhas||'').split('\n').filter(x=>x.trim());
+  const ew=Math.max(0,...endL.map(l=>pdfLarg(l,true,hsz))),ex=ML+CW-ew,orgX=ML+26*MM+8,orgMax=(endL.length?ex-12:ML+CW)-orgX-8;
+  const orgL=[];String(cfg.orgLinhas||'').split('\n').forEach(l=>{let cur='';l.split(/\s+/).filter(Boolean).forEach(w=>{const t=cur?cur+' '+w:w;if(cur&&pdfLarg(t,true,hsz)>orgMax){orgL.push(cur);cur=w}else cur=t});orgL.push(cur)});
+  let logo=null;if(cfg.logo){const k=await img(cfg.logo);const im=imgs[k];const f=Math.min(23*MM/im.w,28*MM/im.h);logo={k,w:im.w*f,h:im.h*f}}
   const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=8*MM;const corpoTopo=topo+hH+4+3+14;
-  const ft=linhasRodape(),ftSz=8,ftLh=ftSz*1.3,ftH=Math.max(2,ft.length)*ftLh+6,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
+  const ft=linhasRodape(),ftSz=9,ftLh=ftSz*1.3,ftH=Math.max(2,ft.length)*ftLh+8,ftW=184.6*MM,ftX=(PW-ftW)/2,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
   const pages=[];let ops=null,y=0;
   const novaPagina=()=>{ops=[];pages.push(ops);y=corpoTopo};
   const txt=(x,yy,t,neg,it,sz,rgb)=>{const f=neg?(it?'F4':'F2'):(it?'F3':'F1');ops.push(`BT ${rgb?rgb+' rg ':''}/${f} ${sz} Tf ${x.toFixed(2)} ${(PH-yy).toFixed(2)} Td ${pdfStr(t)} Tj ET${rgb?' 0 0 0 rg':''}`)};
@@ -1532,13 +1547,12 @@ async function montarPdf(d){
   const N=pages.length;
   pages.forEach((o,pi)=>{ops=o;
     const hy=topo;if(logo)ops.push(`q ${logo.w.toFixed(2)} 0 0 ${logo.h.toFixed(2)} ${ML.toFixed(2)} ${(PH-hy-(hH+logo.h)/2).toFixed(2)} cm /Im${logo.k} Do Q`);
-    const ew=Math.max(0,...endL.map(l=>pdfLarg(l,true,hsz)));const ex=ML+CW-ew;
-    orgL.forEach((l,i)=>txt(ML+26*MM+8,hy+(hH-orgL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));
+    orgL.forEach((l,i)=>txt(orgX,hy+(hH-orgL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));
     if(endL.length){endL.forEach((l,i)=>txt(ML+CW-pdfLarg(l,true,hsz),hy+(hH-endL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));linha(ex-12,hy+(hH-endL.length*hlh)/2,ex-12,hy+(hH+endL.length*hlh)/2,4,cor)}
     linha(ML,hy+hH+5.5,ML+CW,hy+hH+5.5,3,cor);
-    ops.push(`q ${cor} rg ${ML.toFixed(2)} ${(PH-ftY-ftH).toFixed(2)} ${CW.toFixed(2)} ${ftH.toFixed(2)} re f Q`);
-    ft.forEach((l,i)=>{let s2=ftSz;while(pdfLarg(l,false,s2)>CW-70&&s2>5)s2-=0.25;txt(ML+(CW-pdfLarg(l,false,s2))/2,ftY+3+i*ftLh+ftSz,l,false,false,s2,'1 1 1')});
-    const pg=`Página ${pi+1} de ${N}`;txt(ML+CW-pdfLarg(pg,false,ftSz)-4,ftY+3+ftSz,pg,false,false,ftSz,'1 1 1')});
+    ops.push(`q ${cor} rg ${ftX.toFixed(2)} ${(PH-ftY-ftH).toFixed(2)} ${ftW.toFixed(2)} ${ftH.toFixed(2)} re f Q`);
+    ft.forEach((l,i)=>{let s2=ftSz;const lim=i?ftW-16:ftW-130;while(pdfLarg(l,false,s2)>lim&&s2>5)s2-=0.25;txt((PW-pdfLarg(l,false,s2))/2,ftY+4+i*ftLh+ftSz,l,false,false,s2,'1 1 1')});
+    const pg=`Página ${pi+1} de ${N}`;txt(ftX+ftW-pdfLarg(pg,false,ftSz)-8,ftY+4+ftSz,pg,false,false,ftSz,'1 1 1')});
   // montagem binária
   const enc=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a};
   const partes=[],offs=[];let pos=0;const put=x=>{const a=typeof x==='string'?enc(x):x;partes.push(a);pos+=a.length};
