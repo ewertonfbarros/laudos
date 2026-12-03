@@ -422,7 +422,7 @@ function montarLaudo(c){
 
   H(1,'HISTÓRICO');
   const lab=(l,v)=>P([Bd(l+': '),T(v)]);
-  lab('Autoridade Requisitante',ponto([c.autoridade,c.autoridadeCargo].map(x=>(x||'').trim().replace(/\.$/,'')).filter(Boolean).join(', '))||'________');
+  lab('Autoridade Requisitante',ponto([c.autoridade,c.autoridadeCargo].map(x=>(x||'').trim().replace(/\.$/,'')).filter(Boolean).join(' - '))||'________');
   lab('Órgão Solicitante',ponto(c.orgao)||'________');
   lab('Documento Solicitante',c.docNumero?`${c.docTipo||'Requisição'} de Nº ${c.docNumero}.`:'________');
   lab('Data do Documento Solicitante',fmtData(c.docData)||'________');
@@ -435,7 +435,7 @@ function montarLaudo(c){
   lab('Nome(s) da(s) Vítima(s)',ponto(c.vitimas)||'Não consta no documento.');
   if(!ehComp(c))lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
   B.push({t:'gap'});
-  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, o signatário do presente Laudo, ${cfg.cargo} ${cfg.perito}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
+  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, o signatário do presente Laudo, ${[cfg.cargo,cfg.perito].map(x=>String(x||'').trim()).filter(Boolean).join(' ')}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
 
   // 2. Descrição
   H(2,'DESCRIÇÃO DO MATERIAL RECEBIDO');
@@ -1291,7 +1291,8 @@ $('#reqGo').onclick=()=>{
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
 
 /* ================= Configurações ================= */
-async function salvarCfg(){await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
+const limparCfg=c=>{Object.keys(c).forEach(k=>{if(typeof c[k]==='string')c[k]=c[k].trim()});return c}; // tira espaços sobrando no início/fim (ex.: "Nome " → vírgula com espaço antes no laudo)
+async function salvarCfg(){limparCfg(cfg);await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
 function abrirCfg(){
   const c=cfg;const f=(k,lab,cls,ta)=>`<div class="${cls}"><label>${lab}</label>${ta?`<textarea data-cfg="${k}" rows="${ta}">${esc(c[k])}</textarea>`:`<input data-cfg="${k}" value="${esc(c[k])}">`}</div>`;
   $('#cfgBody').innerHTML=`
@@ -1571,7 +1572,7 @@ document.body.dataset.view='form';
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc)cfg=Object.assign(clone(DEFAULT_CFG),sc);
+  const sc=await DB.get('cfg');if(sc)cfg=limparCfg(Object.assign(clone(DEFAULT_CFG),sc));
   document.documentElement.style.setProperty('--c',cfg.cor);
   indice=(await DB.get('indice'))||[];
   const at=await DB.get('atual');
