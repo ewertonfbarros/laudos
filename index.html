@@ -414,6 +414,7 @@ function montarLaudo(c){
   const mats=c.materiais, L=mats.map((_,i)=>letra(i));
   if(!cfg.perito)W.push('Configure o nome e a matrícula do perito em Configurações (ou restaure seu Backup).');
   if(!c.numero)W.push('Informe o nº do laudo.');
+  if((c.autoridade||'').trim()&&!pareceNome(String(c.autoridade).trim().replace(/\.$/,'')))W.push('Autoridade requisitante: informe somente o nome da pessoa (o cargo vai no campo Cargo).');
   if(!mats.length)W.push('Adicione ao menos um item.');
 
   P([Bd('LAUDO PERICIAL Nº '),T(c.numero||'________')],{align:'left'});
@@ -1082,11 +1083,19 @@ function limparLinhaNome(l){ // tira sujeira do OCR: símbolos, dígitos, letras
   const w=l.split(' ').filter(x=>x.replace(/\./g,'').length>=3||MINUSC.has(x.toLowerCase())||/^[A-ZÀ-Ú]\.$/.test(x));
   while(w.length&&MINUSC.has(w[0].toLowerCase()))w.shift();while(w.length&&MINUSC.has(w[w.length-1].toLowerCase()))w.pop();
   return w.join(' ')}
+/* Palavras comuns de requisição que NÃO são nome de pessoa (sem acento, minúsculas). Sobrenomes comuns (Santos, Rosa, Campos, Prado…) não entram aqui. */
+const NAO_NOME=new Set(('venho vimos meio deste desta este esta presente solicito solicita solicitamos requisito requisita requeiro encaminho encaminha encaminhamos encaminhado encaminhada segue seguem anexo anexa anexos conforme para pelo pela pelos pelas com sem por nao sim consta constam '+
+ 'nome nomes autoridade requisitante solicitante requerente assinatura assinado assinada data hora numero local unidade setor cartorio servico atenciosamente cordialmente respeitosamente excelentissimo excelentissima ilustrissimo ilustrissima ilmo exmo prezado prezada senhor senhora doutor doutora '+
+ 'termo termos auto autos apreensao exibicao boletim inquerito processo natureza pericial pericias exames laboratorio analise droga drogas cocaina maconha entorpecentes substancia substancias amostra amostras porcao porcoes quesito quesitos informacao informacoes complementar complementares '+
+ 'observacao observacoes item itens objeto objetos envelope lacre lacrado lacrada total quantidade peso massa gramas tipo origem destino orgao oficio delegacia policia policial plantao central flagrante flagrantes judiciaria civil militar estado mato grosso secretaria seguranca publica municipio cidade '+
+ 'endereco telefone email cpf matricula cargo funcao responsavel equipe viatura guarnicao ocorrencia fato fatos vitima vitimas investigado investigada autuado autuada conduzido conduzida suspeito suspeita preso presa nada mais outros outras sendo foi foram ser sera tem teve abaixo acima mesmo mesma segundo primeiro '+
+ 'valida validacao codigo verificador documento pagina sistema atena sigilo sigiloso urgente prioridade digital digitalmente eletronico eletronica bairro rua avenida cep sala tel fone whatsapp gerencia diretoria coordenadoria nucleo divisao batalhao companhia comando regional requisicao solicitacao pedido exame').split(' '));
 function pareceNome(l){l=String(l||'').replace(/^(?:Dr[aª]?\.?|Bel[aª]?\.?|Sr[aª]?\.?)\s+/i,'').replace(/[_|*•"“”]+/g,' ').replace(/\s+/g,' ').trim();
   if(!/^[A-Za-zÀ-ú' .]{5,70}$/.test(l)||RE_NAO_NOME.test(l)||RE_CARGO.test(l)||ehCargo(l))return'';
   const w=l.replace(/\./g,' ').split(' ').filter(Boolean);if(w.length<2||w.length>8)return'';
   if(w.some(x=>x.length<3&&!MINUSC.has(x.toLowerCase())&&!/^[A-ZÀ-Ú]$/.test(x)))return''; // palavra curta estranha = OCR ruim
   if(w.filter(x=>!MINUSC.has(x.toLowerCase())).length<2)return'';
+  if(w.some(x=>{const k=semAcento(x);return NAO_NOME.has(k)||(k.length>6&&k.endsWith('mente'))}))return''; // palavra comum, não é nome de pessoa
   if(w.filter(x=>x.length>2&&!MINUSC.has(x.toLowerCase())).some(x=>x[0]!==x[0].toLocaleUpperCase('pt-BR')))return''; // todas as palavras com inicial maiúscula
   return l}
 // cargo da autoridade, tolerante a erros do OCR (sem acento, 0 no lugar de o, 1 no lugar de l…)
@@ -1102,8 +1111,21 @@ function cargoBonito(l){let c=String(l||'').replace(/[^A-Za-zÀ-ú0-9ºª' .()\/
 function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return Math.max(m,n);let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}return p[n]}
 function delegadoParecido(l){ // nome da lista de delegados escrito com erros pelo OCR
   const k=normOCR(l);if(k.length<6)return'';let best='',bd=1;
-  for(const n of (cfg.delegados||[])){const kn=normOCR(n);if(kn.length<6)continue;const d=lev(k,kn)/Math.max(k.length,kn.length);if(d<bd){bd=d;best=n}}
+  for(const n of delegadosValidos()){const kn=normOCR(n);if(kn.length<6)continue;const d=lev(k,kn)/Math.max(k.length,kn.length);if(d<bd){bd=d;best=n}}
   return bd<=0.28?best:''}
+const delegadosValidos=()=>(cfg.delegados||[]).filter(n=>pareceNome(n)); // ignora textos que tenham entrado na lista por engano
+/* Autoridade requisitante: só aceita NOME PRÓPRIO de pessoa. Tira títulos e cargo; se sobrar texto aleatório, procura dentro dele
+   a maior sequência de palavras que seja um nome; se não houver, devolve '' (o campo fica vazio para o perito preencher). */
+function nomeDaAutoridade(raw){
+  raw=String(raw||'').replace(/\s+/g,' ').trim();if(!raw)return'';
+  const lista=delegadosValidos(),k0=semAcento(raw);
+  const exato=lista.find(n=>semAcento(n)===k0||(semAcento(n).length>6&&k0.includes(semAcento(n))));if(exato)return exato;
+  let t=raw.replace(new RegExp('^'+RE_CARGO_ANTES,'i'),'').split(/\s+[-–]\s+|[,;(]/)[0];
+  t=limparLinhaNome(t);
+  const w=t.split(' ').filter(Boolean);let melhor='';
+  for(let i=0;i<w.length;i++)for(let j=w.length;j>i+1;j--){if(j-i<=melhor.split(' ').length)break;const n=pareceNome(w.slice(i,j).join(' '));if(n){melhor=n;break}}
+  if(!melhor)return'';
+  return delegadoParecido(melhor)||(melhor===melhor.toUpperCase()?nomeProprio(melhor):melhor)}
 function autoridadeDoFim(t){ // → {nome, cargo}: primeiro o bloco de assinatura do fim; depois qualquer nome ligado a um cargo, em qualquer parte
   const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE);
   const fim=L.slice(Math.max(0,L.length-45));
@@ -1121,7 +1143,7 @@ function autoridadeEm(fim,ehFim){
   const ok=n=>n?(n===n.toUpperCase()?nomeProprio(n):n):'';
   // 1) nome da lista de delegados que apareça no fim do documento
   const fimSA=fim.map(semAcento);
-  for(let i=fim.length-1;i>=0;i--){const d=(cfg.delegados||[]).find(n=>{const k=semAcento(n);return k.length>6&&fimSA[i].includes(k)});
+  for(let i=fim.length-1;i>=0;i--){const d=delegadosValidos().find(n=>{const k=semAcento(n);return k.length>6&&fimSA[i].includes(k)});
     if(d){const c=fim.slice(i,i+3).find(ehCargo);return{nome:d,cargo:c?cargoBonito(c):''}}}
   // 2) linha de cargo com o nome logo acima (ou na mesma linha / logo abaixo)
   for(let i=fim.length-1;i>=0;i--){const l=fim[i];if(!ehCargo(l))continue;const cargo=cargoBonito(l);
@@ -1191,11 +1213,14 @@ function parseRequisicao(txt){
   if((m=um.match(/REQUISI[ÇC][ÃA]O DE PER[ÍI]CIA\s*N[ºo°.]*\s*:?\s*(\d{4}\.\d+\.\d+)/i)))r.docNumero=m[1];
   const ufm=um.match(/([A-ZÀ-Úa-zà-ú ]+)\/([A-Z]{2}),\s*\d{1,2}\s+de\s+[a-zç]+\s+de\s+\d{4}/);const uf=ufm?ufm[2]:'MT';
   if(!r.docData){const dd=dataDoDoc(t);if(dd)r.docData=dd}
-  const autFim=autoridadeDoFim(t);
-  if(autFim.nome){r.autoridade=autFim.nome;if(autFim.cargo)r.autoridadeCargo=autFim.cargo}
-  else if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))r.autoridade=nomeProprio(m[1]);
-  else if((m=t.match(/\n\s*([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})\s*\n\s*Delegad[oa](?:\(a\))?\s+de\s+Pol[íi]cia/)))r.autoridade=nomeProprio(m[1]);
-  else if(r.autoridade&&r.autoridade===r.autoridade.toUpperCase())r.autoridade=nomeProprio(r.autoridade);
+  // Autoridade: várias fontes, em ordem de confiança; só entra no campo o que for nome próprio de pessoa
+  const autFim=autoridadeDoFim(t),cands=[];
+  if(autFim.nome)cands.push([autFim.nome,autFim.cargo]);
+  if((m=um.match(/assinado digitalmente por\s+([A-ZÀ-Ú][A-ZÀ-Ú' ]+?)(?=\s+A valida|\s*$|\s+Documento)/)))cands.push([m[1],'']);
+  if((m=t.match(/\n\s*([A-ZÀ-Ú][A-ZÀ-Ú' ]{5,})\s*\n\s*Delegad[oa](?:\(a\))?\s+de\s+Pol[íi]cia/)))cands.push([m[1],'']);
+  if(r.autoridade)cands.push([r.autoridade,'']); // texto depois de "Autoridade:" (muitas vezes vem lixo aqui)
+  delete r.autoridade;
+  for(const[n,c]of cands){const v=nomeDaAutoridade(n);if(v){r.autoridade=v;if(c)r.autoridadeCargo=c;break}}
   if((m=t.match(/POL[ÍI]CIA JUDICI[ÁA]RIA CIVIL\s*\n\s*([^\n]+)/i))&&RE_UNIDADE.test(m[1])){r._orgaoRaw=m[1].replace(/^[^A-Za-zÀ-ú0-9]+/,'').trim();r.orgao=orgaoDe(m[1],uf)}
   else{ // outra unidade (PM, batalhão, companhia…) nas primeiras linhas
     const cab=t.split('\n').map(l=>l.trim()).filter(Boolean).slice(0,25).find(l=>RE_UNIDADE.test(l)&&l.length<120&&!/requisi[çc][ãa]o|laudo|per[íi]cia/i.test(l));
