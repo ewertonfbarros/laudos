@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-192.png">
-<meta name="theme-color" content="#3b6fd4">
+<meta name="theme-color" content="#193DB1">
 <style>
 :root{--c:#3b6fd4;--bg:#f3f5f9;--card:#fff;--line:#d9dee8;--txt:#1d2433;--mut:#667085;--ok:#1f8a4c;--warn:#b54708;--pos:#c0262d;--neg:#2563eb}
 *{box-sizing:border-box}
@@ -125,10 +125,30 @@ dialog::backdrop{background:#0006}
 #preview .ftr{margin-top:8pt}
 #print-root{display:none}
 #mnav{display:none}
+/* ===== Estilo institucional (azul POLITEC + detalhe dourado do brasão) ===== */
+:root{--ouro:#d4a72c;--bg:#eef2fa}
+.topbar{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 78%,#000),var(--c));border-bottom:3px solid var(--ouro);height:60px;color:#fff}
+.layout{height:calc(100% - 60px)}
+#marca{display:flex;align-items:center;gap:9px;color:#fff;font-size:16px;line-height:1.15}
+#marca img{height:36px;width:auto;filter:drop-shadow(0 1px 1px #0005)}
+#marca span{display:flex;flex-direction:column}#marca small{font-weight:500;font-size:11px;opacity:.85}
+.topbar .status{color:#dfe6ff}
+.topbar button{background:#ffffff1a;border-color:#ffffff45;color:#fff}.topbar button:hover{background:#ffffff2e;border-color:#fff}
+.topbar button.pri{background:var(--ouro);border-color:var(--ouro);color:#1b1b1b;font-weight:600}
+aside{background:#f8faff}
+#lista .it.on{background:color-mix(in srgb,var(--c) 11%,#fff);border-left:4px solid var(--c)}
+.card{border:0;border-radius:12px;box-shadow:0 1px 3px #0b1f6b1f,0 4px 14px #0b1f6b0f}
+.card>h2{color:var(--c);border-bottom:2px solid #eef1fb;padding-bottom:8px}
+.item{box-shadow:0 1px 3px #0b1f6b14}.item-h{background:#f2f5fd}
+#previewWrap{background:#dfe5f3}
+.dlg-h{border-bottom:3px solid var(--ouro)}.dlg-h h3{color:var(--c)}
+#mnav button.on{color:var(--c);border-top-color:var(--ouro)}
 /* ===== Celular / telas estreitas ===== */
 @media (max-width:860px){
   .topbar{height:auto;flex-wrap:wrap;gap:6px;padding:8px}
-  .topbar h1,.topbar .sp,.status{display:none}
+  .topbar{height:auto}
+  .topbar .sp,.status{display:none}
+  #marca{flex:1 1 100%;font-size:14px;padding:0 2px 2px}#marca img{height:28px}#marca small{font-size:10px}
   .topbar button{font-size:12.5px;padding:7px 9px;flex:1 1 auto}
   .layout{display:block;height:calc(100dvh - var(--tb,96px) - 56px)}
   .layout>aside,.layout>#form,.layout>#previewWrap{display:none;height:100%;overflow:auto;border:0}
@@ -168,7 +188,7 @@ dialog::backdrop{background:#0006}
 </head>
 <body>
 <div class="topbar">
-  <h1>Laudos de Entorpecentes</h1>
+  <h1 id="marca"><img id="marcaLogo" src="modelo/brasao-politec.png" alt=""><span><b>Laudos de Entorpecentes</b><small id="marcaSub">POLITEC · Gerência de Perícias em Entorpecentes</small></span></h1>
   <button id="bReq" title="Ler o PDF ou a foto da requisição e preencher o Histórico">Importar requisição</button>
   <button id="bDocx" class="pri">Gerar Word (.docx)</button>
   <button id="bPdf">Gerar PDF</button>
@@ -1426,6 +1446,9 @@ const MODELO_POLITEC={
   missaoTexto:'REALIZAR PERÍCIA OFICIAL E IDENTIFICAÇÃO TÉCNICA ATRAVÉS DO CONHECIMENTO CIENTÍFICO, CONTRIBUINDO PARA A CIDADANIA, SEGURANÇA, JUSTIÇA E DIREITOS HUMANOS NO ESTADO DE MATO GROSSO.',
   cor:'#193DB1'};
 const limparCfg=c=>{Object.keys(c).forEach(k=>{if(typeof c[k]==='string')c[k]=c[k].trim()});return c}; // tira espaços sobrando no início/fim (ex.: "Nome " → vírgula com espaço antes no laudo)
+function renderMarca(){const l=$('#marcaLogo');if(l)l.src=cfg.logo||'modelo/brasao-politec.png';
+  const linhas=String(cfg.orgLinhas||'').split('\n').map(x=>x.trim()).filter(Boolean);const sig=/POLITEC/i.test(linhas[0]||'')?'POLITEC · ':'';
+  const sub=$('#marcaSub');if(sub)sub.textContent=linhas.length>1?sig+linhas[linhas.length-1]:'';document.querySelector('meta[name=theme-color]').content=cfg.cor||'#193DB1'}
 async function salvarCfg(){limparCfg(cfg);await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
 function abrirCfg(){
   const c=cfg;const f=(k,lab,cls,ta)=>`<div class="${cls}"><label>${lab}</label>${ta?`<textarea data-cfg="${k}" rows="${ta}">${esc(c[k])}</textarea>`:`<input data-cfg="${k}" value="${esc(c[k])}">`}</div>`;
@@ -1491,7 +1514,7 @@ function coletarCfg(){
 }
 $('#bCfg').onclick=abrirCfg;
 $('#cfgExp').onclick=()=>{coletarCfg();baixar(new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos:[]})],{type:'application/json'}),'configuracoes-laudos.json')};
-$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
+$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();renderMarca();medirTopo();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
 
 /* ================= ZIP (sem compressão) ================= */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -1796,7 +1819,7 @@ document.body.dataset.view='form';
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
   const sc=await DB.get('cfg');if(sc)cfg=limparCfg(Object.assign(clone(DEFAULT_CFG),sc));
-  document.documentElement.style.setProperty('--c',cfg.cor);
+  document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   const at=await DB.get('atual');
   if(at&&await DB.get('caso:'+at))await abrirCaso(at);
