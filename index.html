@@ -311,7 +311,7 @@ const DEFAULT_CFG={
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída da lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
-    {id:'mac',rotulo:'Maconha',pos:'Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinóide THC (tetrahidrocanabinol)',neg:'Cannabis sativa L. (MACONHA)',controlada:true,disc:'o Tetrahidrocanabinol (THC) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
+    {id:'mac',rotulo:'Maconha',pos:'Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinoide THC (tetrahidrocanabinol)',neg:'Cannabis sativa L. (MACONHA)',controlada:true,disc:'o Tetrahidrocanabinol (THC) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
     {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O Ácido Bórico é um sal de caráter levemente ácido, comumente acrescentado à cocaína em sua forma final como coadjuvante, com o objetivo de aumentar os lucros em sua comercialização ilícita. Esta substância possui venda controlada pela Polícia Federal (LISTA IV) – insumos químicos que possam ser destinados à elaboração de cocaína em suas diversas formas. Lei Nº. 10.357, de 27/12/2001; Decreto Nº. 4262 de 10/06/2002; Decreto nº 9.094, de 17/07/2017 e Portaria Nº. 240/MJ, de 12/03/2019.'}
   ],
   modelos:[
@@ -429,6 +429,12 @@ function textoExame(m){
 const T=text=>({text}),Bd=text=>({text,b:true}),It=text=>({text,i:true});
 function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
 
+/* Correções de grafia aplicadas a todo o texto do laudo (inclusive modelos e textos salvos no aparelho) */
+const GRAFIA=[[/canabinóide/g,'canabinoide'],[/Canabinóide/g,'Canabinoide'],[/CANABINÓIDE/g,'CANABINOIDE']];
+const corrigeTxt=t=>GRAFIA.reduce((x,[re,v])=>x.replace(re,v),t);
+function corrigirGrafia(o){
+  if(Array.isArray(o)){o.forEach((v,i)=>{if(typeof v==='string')o[i]=corrigeTxt(v);else if(v&&typeof v==='object')corrigirGrafia(v)});return}
+  for(const k in o){if(k==='src')continue;const v=o[k];if(typeof v==='string')o[k]=corrigeTxt(v);else if(v&&typeof v==='object')corrigirGrafia(v)}}
 function montarLaudo(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
@@ -589,6 +595,7 @@ function montarLaudo(c){
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado. (SENASP, 2013).')],
    [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
   ].forEach(r=>P([T('•  '),...r],{ind:'first'}));
+  corrigirGrafia(B);
   return{blocks:B,warnings:W};
 }
 
