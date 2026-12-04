@@ -1269,6 +1269,52 @@ function parsePM(t){
   const MES3=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
   if((m=um.match(/RECEBIDO[^0-9]{0,30}(\d{1,2})\s*(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\w*\.?\s*(\d{4})/i)))r.recebData=`${m[3]}-${pad2(MES3.indexOf(m[2].toUpperCase())+1)}-${pad2(m[1])}`;
   return r}
+/* ---- Leitor específico das requisições da Polícia Judiciária Civil (sistema, 1 a 3 páginas) ----
+   Campos rotulados: "Nome:", "Autuado: … [PRESO]", "Procedimento:", "Boletim de Ocorrência:", "Vítima:";
+   unidade no cabeçalho (DELEGACIA… / CENTRAL DE FLAGRANTES…) e "Cidade/MT, 1 de dezembro de 2026." */
+const ehRequisicaoPJC=t=>/POL[ÍI]CIA\s+JUDICI[ÁA]RIA\s+CIVIL/i.test(t)&&/REQUISI[ÇC][ÃA]O\s+DE\s+PER[ÍI]CIA/i.test(t);
+const RE_ROTULO=/^[A-Za-zÀ-ú()\/ ]{3,32}:/; // linha que começa um novo campo rotulado
+function soMaiusculas(x){ // mantém as palavras em MAIÚSCULAS do início e para no primeiro "lixo" do OCR
+  const w=String(x||'').replace(/[“”"|»«]/g,' ').split(/\s+/).filter(Boolean),o=[];
+  for(const p of w){if(/^[A-ZÀ-Ú][A-ZÀ-Ú'.-]*$/.test(p)||(o.length&&/^(e|E|DE|DA|DO|DOS|DAS|A|EM)$/.test(p)))o.push(p);else break}
+  return o.join(' ')}
+function valorRotulo(L,re,continua){ // valor de "Rótulo: valor", com linhas de continuação opcionais
+  for(let i=0;i<L.length;i++){const m=L[i].match(re);if(!m)continue;let v=m[1].trim();
+    if(continua)for(let k=i+1;k<L.length&&k<=i+3&&!RE_ROTULO.test(L[k])&&!/\[(PRES|SOLT)/i.test(v);k++){const c=soMaiusculas(L[k].replace(/^[^A-ZÀ-Ú]*/,''));if(!c)break;v+=' '+L[k].replace(/^[^A-ZÀ-Ú]*/,'')}
+    return v}return''}
+function parsePJC(t){
+  const r={},L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE),um=L.join(' ');let m;
+  // autuado(s): campo "Autuado:" (pode ter vários nomes e continuar na linha de baixo); reserva: "Nome:"
+  let aut=valorRotulo(L,/^.{0,4}?Autuad[oa]\(?s?\)?\s*:\s*(.+)$/i,true);
+  if(aut)aut=aut.split(/\[/)[0];else aut=soMaiusculas(valorRotulo(L,/^.{0,4}?Nome\s*:\s*(.+)$/i,false));
+  const nomes=[];String(aut||'').split(/\s*,\s*|\s+[eE]\s+(?=[A-ZÀ-Ú])/).forEach(n=>{n=soMaiusculas(n).replace(/\s+(?:e|E)$/,'');const v=pareceNome(n);if(v&&!nomes.some(x=>semAcento(x)===semAcento(v)))nomes.push(nomeProprio(v))});
+  if(nomes.length)r.investigados=juntar(nomes);
+  // procedimento e BO (corrige confusões comuns do OCR: I.P. → LP./1P, ponto perdido no nº do BO)
+  const proc=valorRotulo(L,/^.{0,4}?Procedimento\s*:\s*(.+)$/i,false);
+  if((m=proc.match(/^(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|[IL1l]\.?\s?P\.?|Inqu[ée]rito(?:\s+Policial)?|TCO|T\.C\.O\.?)\s*(?:N[ºo°.]*)?\s*([\d][\d.\/-]*\d)/i))){
+    const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
+  let bo=valorRotulo(L,/^.{0,4}?Boletim\s+de\s+Ocorr[êe]ncia\s*:\s*(.+)$/i,false);
+  if(bo){bo=bo.replace(/^BO\s*/i,'').replace(/^[1l]P\b/,'IP');const b=bo.match(/^((?:[A-Z]{1,4}\s+)?[\d][\d.\/-]*\d)/);bo=b?b[1]:'';
+    if(/^\d{10,}$/.test(bo))bo=bo.slice(0,4)+'.'+bo.slice(4);if(bo)r.bo=bo}
+  const inf=[];if(r.bo)inf.push({tipo:'Boletim de Ocorrência',numero:r.bo});if(r.procNumero)inf.push({tipo:r.procTipo,numero:r.procNumero});if(inf.length)r.infos=inf;
+  // vítima (quando informada)
+  const vit=soMaiusculas(valorRotulo(L,/^.{0,4}?V[íi]tima\(?s?\)?\s*:\s*(.+)$/i,false));
+  if(vit&&!/N[ÃA]O\s+(CONSTA|INFORMAD|DECLARAD)/.test(vit))r.vitimas=nomeProprio(vit);
+  // unidade: a primeira ocorrência legível de DELEGACIA… / CENTRAL DE FLAGRANTES… / CENTRAL DE PLANTÃO…
+  let uni='';for(const l of L){const u=l.match(/\b((?:DELEGACIA|CENTRAL\s+DE\s+(?:FLAGRANTES?|PLANT[ÃA]O))\b.*)$/);if(u){const c=soMaiusculas(u[1]);if(c.split(' ').length>=3){uni=c;break}}}
+  // cidade da data ("Cuiabá/MT, 1 de dezembro de 2026")
+  let cidData='';if((m=um.match(/([A-ZÀ-Ú][A-Za-zÀ-ú ]{2,40})\s*\/\s*MT\s*,\s*\d{1,2}\s*de\s*[a-zç]+/i))){const w=m[1].trim().split(/\s+/);for(let k=0;k<w.length&&!cidData;k++){const c=w.slice(k).join(' ');if((cfg.municipios||[]).some(x=>semAcento(x)===semAcento(c)))cidData=canonico(c,cfg.municipios)}}
+  if(uni){
+    // tira lixo do fim procurando um município válido depois do último "DE/DO/DA"
+    const w=uni.split(' ');let ok=false;
+    for(let fim=w.length;fim>2&&!ok;fim--)for(let k=fim-1;k>0&&!ok;k--){if(!/^(DE|DO|DA)$/.test(w[k-1]))continue;const c=w.slice(k,fim).join(' ');
+      if((cfg.municipios||[]).some(x=>semAcento(x)===semAcento(c))){uni=w.slice(0,fim).join(' ');ok=true}}
+    const org=orgaoDe(uni,cfg.uf||'MT');r._orgaoRaw=uni;
+    if(/\/[A-Z]{2}$/.test(org))r.orgao=org;
+    else if(/ESPECIALIZADA|REPRESS|DEFESA|PROTE[ÇC][ÃA]O|HOMIC|ROUBO|FURTO|MULHER|CRIAN|IDOSO/i.test(uni)){const tipo=tituloPM(uni).replace(/\bEm\b/g,'em').replace(/\bA\b/g,'a').replace(/\bE\b/g,'e');r.orgao=cidData?`${tipo} de ${cidData}/${cfg.uf||'MT'}`:tipo}
+    else r.orgao=org;
+    const mm=r.orgao.match(/^(.+) de ([^\/]+)\/[A-Z]{2}$/);if(mm&&(cfg.municipios||[]).some(x=>semAcento(x)===semAcento(mm[2]))){r.delegaciaTipo=mm[1];r.municipio=mm[2]}else{r.delegaciaTipo=r.orgao;if(cidData)r.municipio=cidData}}
+  return r}
 function parseRequisicao(txt){
   const r=parseGenerico(txt);
   const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
@@ -1324,6 +1370,10 @@ function parseRequisicao(txt){
   // Itens/materiais/lacres da requisição são ignorados de propósito: o laudo usa só o que o perito constatar.
   delete r.lacres;
   const inf=[];if(r.bo)inf.push({tipo:'Boletim de Ocorrência',numero:r.bo});if(r.procNumero)inf.push({tipo:r.procTipo||'A.P.F.D.',numero:r.procNumero});if(inf.length)r.infos=inf;
+  if(!ehRequisicaoPM(t)&&ehRequisicaoPJC(t)){ // requisição da PJC: leitor específico para os campos rotulados
+    const pj=parsePJC(t);['investigados','orgao','delegaciaTipo','municipio','_orgaoRaw','bo','procTipo','procNumero','infos'].forEach(k=>{if(pj[k])r[k]=pj[k]});
+    if(pj.vitimas)r.vitimas=pj.vitimas;else delete r.vitimas;
+    if(!pj.orgao){delete r.orgao;delete r.delegaciaTipo;delete r.municipio}}
   if(ehRequisicaoPM(t)){ // requisição da PM: o leitor específico tem prioridade
     const pm=parsePM(t);['docNumero','investigados','autoridade','autoridadeCargo','delegaciaTipo','municipio','orgao','_orgaoRaw','docData','recebData','infos'].forEach(k=>{if(pm[k])r[k]=pm[k]});
     if(!pm.autoridade){delete r.autoridade;delete r.autoridadeCargo}
