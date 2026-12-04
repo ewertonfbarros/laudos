@@ -478,8 +478,12 @@ function montarLaudo(c){
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
     if(!lacreUnico&&lacres[i])runs.push(T(` Este material se encontrava armazenado no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacres[i]),T('.'));
+    // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
+    const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
+    if(nf){const a=fig+1,z=fig+nf,ref=nf===1?`Figura ${a}`:nf===2?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
+      const u=runs[runs.length-1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'');runs.push(T(` (${ref}).`))}
     P(runs,{ind:'mat'});
-    if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig} – Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
+    if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
   });
   if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(` no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacreUnico),T('.')])}
