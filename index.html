@@ -685,7 +685,7 @@ function renderForm(){
     ${(()=>{const n=partesNumero(c.numero),p=partesProtocolo(c.protocolo);
       return `<div class="c12"><label>Nº do laudo</label><div class="num-row"><span class="num-fixo">${PREFIXO_LAUDO}.</span><select data-num="ano">${opt(anosOpcoes(n.ano),n.ano)}</select><span class="num-fixo">.</span><input data-num="seq" value="${esc(n.seq)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">${SUFIXO_LAUDO}</span></div></div>
       <div class="c6"><label>Protocolo nº</label><div class="num-row"><input data-prot="num" value="${esc(p.num)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-prot="ano">${opt(anosOpcoes(p.ano),p.ano)}</select></div></div>`})()}
-    ${ehComp()?'':inp('protPreliminar','Protocolo preliminar nº','c6','placeholder="0000/2026"')}
+    ${ehComp()?'':(()=>{const pp=partesPP(c.protPreliminar);return `<div class="c6"><label>Protocolo preliminar nº</label><div class="num-row"><input data-pp="num" value="${esc(pp.num)}" placeholder="0000" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pp="ano">${opt(anosOpcoes(pp.ano),pp.ano)}</select></div></div>`})()}
   </div></div>
   <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
     ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
@@ -740,6 +740,8 @@ function anosOpcoes(sel){const a=+anoAtual(),l=[0,1,2,3].map(k=>String(a-k));if(
 function partesNumero(v){v=String(v||'').trim();const m=v.match(/^313\.3\.26\.9067\.(\d{4})\.?(.*?)(?:-A01)?$/i);
   if(m)return{ano:m[1],seq:m[2]};return{ano:caso.numAno||anoAtual(),seq:v.replace(/-A01$/i,'')}}
 const SUFIXO_LAUDO='-A01';
+function partesPP(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4})$/);
+  if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.ppAno||anoAtual()}}
 function partesProtocolo(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4})$/);
   if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.protAno||anoAtual()}}
 function encDevHTML(){
@@ -830,6 +832,8 @@ function onEdit(e){
     caso.numero=n.seq?`${PREFIXO_LAUDO}.${n.ano}.${n.seq}${n.seq.includes('-')?'':SUFIXO_LAUDO}`:'';if(n.seq)el.classList.remove('falta');alterado();return}
   if(el.dataset.prot){const p=partesProtocolo(caso.protocolo);p[el.dataset.prot]=String(v).trim();caso.protAno=p.ano;
     caso.protocolo=p.num?`${p.num}/${p.ano}`:'';if(p.num)el.classList.remove('falta');alterado();return}
+  if(el.dataset.pp){const p=partesPP(caso.protPreliminar);p[el.dataset.pp]=String(v).trim();caso.ppAno=p.ano;
+    caso.protPreliminar=p.num?`${p.num}/${p.ano}`:'';alterado();return}
   if(el.dataset.ik){const x=infosDe(caso)[+el.dataset.ii];if(x){x[el.dataset.ik]=v;el.classList.remove('falta');alterado()}return}
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
@@ -914,7 +918,7 @@ function renderLista(){
 $('#busca').addEventListener('input',renderLista);
 $('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-id]');if(!it)return;if(it.dataset.id!==caso.id)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form')});
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
-$('#bNovo').onclick=()=>{caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
+$('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
 $('#bDup').onclick=()=>{const n=clone(caso);n.id=uid();n.criadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado()};
 $('#bDel').onclick=async()=>{if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste computador? Esta ação não pode ser desfeita.`))return;
   await DB.del('caso:'+caso.id);indice=indice.filter(x=>x.id!==caso.id);await DB.set('indice',indice);
@@ -934,6 +938,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
 
 /* ================= Requisição (Atena) ================= */
 let reqPags=[]; // páginas da requisição: {nome, txt, thumb}
+function limparReq(){reqPags=[];renderReqPags();$('#reqTxt').value='';$('#reqOut').textContent='';$('#reqProg').textContent=''}
 function abrirReq(){
   $('#reqOut').textContent='';$('#reqProg').textContent='';reqPags=[];renderReqPags();
   $('#reqFileWarn').innerHTML=location.protocol==='file:'?'<p class="hint" style="color:var(--warn);margin-top:0"><b>Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".</b> Aberto direto pelo arquivo, o navegador bloqueia a leitura. Colar o texto funciona normalmente.</p>':'';
@@ -1478,6 +1483,7 @@ async function entregar(blob,nome,acao){
   baixar(blob,nome);setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`);return true}
 /* Depois de gerar o Word/PDF: o laudo concluído fica salvo na lista e a tela começa um laudo novo, em branco */
 async function concluirLaudo(nome){
+  limparReq(); // a requisição lida não passa para o próximo laudo
   try{await gravarCaso()}catch(e){}
   caso=novoCaso();caso._vazio=true;itemAtivo=0;try{await DB.set('atual','')}catch(e){}renderForm();renderLista();atualizarPreviewAgora();
   if(document.body.dataset.view&&document.body.dataset.view!=='form'&&matchMedia('(max-width:860px)').matches)mudarVista('form');
