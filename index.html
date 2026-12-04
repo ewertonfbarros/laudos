@@ -283,7 +283,7 @@ const DEFAULT_CFG={
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
   balancas:['Marte AL 500','Toledo 9094'],
   espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo NICOLET iS10 da marca Thermo Scientific'],
-  siglasLacre:['PJC','PM'],
+  siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
     {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
     {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'},
@@ -714,7 +714,7 @@ function renderForm(){
     <div class="grid" style="margin-bottom:10px">
       <div class="c4"><label>Balança</label><select data-k="balanca">${opt([...new Set([...cfg.balancas,c.balanca].filter(Boolean))],c.balanca||cfg.balanca)}</select></div>
       <div class="c5"><label>Espectrômetro (FTIR)</label><select data-k="espectrometro">${opt([...new Set([...cfg.espectrometros,c.espectrometro].filter(Boolean))],c.espectrometro||cfg.espectrometro)}</select></div>
-      <div class="c3"><label>Lacre de origem (sigla)</label><input data-k="lacreSigla" value="${esc(c.lacreSigla)}" list="dlSigla">${dl('dlSigla',cfg.siglasLacre)}</div>
+      <div class="c3"><label>Lacre de origem (sigla)</label><select data-k="lacreSigla">${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],c.lacreSigla||cfg.lacreSigla)}</select></div>
     </div>
     <div id="itens"></div>
     <div class="addbar"><button class="pri" data-act="add">+ Item em branco</button>
