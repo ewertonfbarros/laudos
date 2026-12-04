@@ -972,18 +972,22 @@ function recortarFaixa(cv,y0,y1){y0=Math.max(0,Math.round(y0));y1=Math.min(cv.he
 const qualidadeOCR=d=>{const pal=(d.text||'').match(/[A-Za-zÀ-ú]{4,}/g)||[];return(d.confidence||0)*Math.min(1,pal.length/25)};
 async function ocrFoto(file){
   const prog=$('#reqProg');let cv=await abrirFoto(file);
-  // 1) orientação: testa a foto em pé; se a leitura sair ruim, testa deitada para os dois lados (e de cabeça para baixo)
-  const peq=reduzir(cv,1400);let melhor={ang:0,q:qualidadeOCR(await ocrDados(peq))};
-  if(melhor.q<55){for(const ang of [90,270,180]){prog.textContent=`Foto parece girada: testando ${ang}°…`;const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}}
-  cv=girar(cv,melhor.ang);
-  // 2) leitura da página inteira, com a posição de cada linha
-  prog.textContent='Lendo a página…';const d=await ocrDados(cv,true);let txt=limparOCR(d.text||'');
-  // 3) 2ª leitura do bloco de assinatura (data, nome e cargo), ampliada e sem a tinta da assinatura/carimbo
+  // 1) lê a página como está (o caso comum); só testa rotações se a leitura sair ruim
+  prog.textContent='Lendo a página…';let d=await ocrDados(cv,true);
+  const emPe=/ESTADO\s+DE\s+MATO\s+GROSSO|POL[ÍI]CIA|REQUISI[ÇC][ÃA]O|Delegad|COMANDO|Per[íi]cia/i.test(d.text||''); // palavras do documento legíveis = foto em pé
+  if(qualidadeOCR(d)<55&&!emPe){const peq=reduzir(cv,1400);let melhor={ang:0,q:qualidadeOCR(await ocrDados(peq))};
+    for(const ang of [90,270,180]){prog.textContent=`Foto parece girada: testando ${ang}°…`;const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}
+    if(melhor.ang){cv=girar(cv,melhor.ang);prog.textContent='Lendo a página…';d=await ocrDados(cv,true)}}
+  let txt=limparOCR(d.text||'');
+  // 2) 2ª leitura do bloco de assinatura (ampliada, sem a tinta da assinatura/carimbo) — só quando necessária
   try{const linhas=[];(d.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>linhas.push(l))));
-    const cargo=linhas.filter(l=>ehCargo(l.text||'')).pop();let faixa;
-    if(cargo){const h=Math.max(20,cargo.bbox.y1-cargo.bbox.y0);faixa=recortarFaixa(semTinta(cv),cargo.bbox.y0-h*5,cargo.bbox.y1+h*1.5)}
-    else faixa=recortarFaixa(semTinta(cv),cv.height*0.45,cv.height);
-    prog.textContent='Relendo o bloco da assinatura…';const rod=limparOCR((await ocrDados(faixa)).text||'');if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}catch(e){console.warn(e)}
+    const cargo=linhas.filter(l=>ehCargo(l.text||'')).pop();
+    const temData=/\d{1,2}\s*de\s*[a-zç]{4,9}\s*de\s*\d{4}/i.test(txt);
+    const autOk=(()=>{try{const a=ehRequisicaoPM(txt)?parsePM(txt).autoridade:autoridadeDoFim(txt).nome;return!!(a&&pareceNome(a))}catch(e){return false}})();
+    if(!autOk&&(cargo||temData)){ // página com assinatura e autoridade ainda não identificada
+      let faixa;if(cargo){const h=Math.max(20,cargo.bbox.y1-cargo.bbox.y0);faixa=recortarFaixa(semTinta(cv),cargo.bbox.y0-h*5,cargo.bbox.y1+h*1.5)}
+      else faixa=recortarFaixa(semTinta(cv),cv.height*0.45,cv.height);
+      prog.textContent='Relendo o bloco da assinatura…';const rod=limparOCR((await ocrDados(faixa)).text||'');if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}}catch(e){console.warn(e)}
   return txt}
 const RODAPE='[assinatura ampliada]';
 async function ocrDados(imagem,blocos){
