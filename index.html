@@ -1295,7 +1295,7 @@ function parsePJC(t){
     const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
   let bo=valorRotulo(L,/^.{0,4}?Boletim\s+de\s+Ocorr[êe]ncia\s*:\s*(.+)$/i,false);
   if(bo){bo=bo.replace(/^BO\s*/i,'').replace(/^[1l]P\b/,'IP');const b=bo.match(/^((?:[A-Z]{1,4}\s+)?[\d][\d.\/-]*\d)/);bo=b?b[1]:'';
-    if(/^\d{10,}$/.test(bo))bo=bo.slice(0,4)+'.'+bo.slice(4);if(bo)r.bo=bo}
+    if(/^\d{10,}$/.test(bo))bo=bo.slice(0,4)+'.'+bo.slice(4);if(bo&&!/^IP\b/i.test(bo))r.bo=bo} // "BO" que começa com IP é nº de inquérito: ignorado
   const inf=[];if(r.bo)inf.push({tipo:'Boletim de Ocorrência',numero:r.bo});if(r.procNumero)inf.push({tipo:r.procTipo,numero:r.procNumero});if(inf.length)r.infos=inf;
   // vítima (quando informada)
   const vit=soMaiusculas(valorRotulo(L,/^.{0,4}?V[íi]tima\(?s?\)?\s*:\s*(.+)$/i,false));
@@ -1372,7 +1372,9 @@ function parseRequisicao(txt){
   const inf=[];if(r.bo)inf.push({tipo:'Boletim de Ocorrência',numero:r.bo});if(r.procNumero)inf.push({tipo:r.procTipo||'A.P.F.D.',numero:r.procNumero});if(inf.length)r.infos=inf;
   if(!ehRequisicaoPM(t)&&ehRequisicaoPJC(t)){ // requisição da PJC: leitor específico para os campos rotulados
     const pj=parsePJC(t);['investigados','orgao','delegaciaTipo','municipio','_orgaoRaw','bo','procTipo','procNumero','infos'].forEach(k=>{if(pj[k])r[k]=pj[k]});
-    if(pj.vitimas)r.vitimas=pj.vitimas;else delete r.vitimas;
+    if(pj.vitimas)r.vitimas=pj.vitimas;else delete r.vitimas; // qualquer termo informado (ex.: A Sociedade)
+    if(!pj.bo)delete r.bo;
+    if(pj.infos)r.infos=pj.infos;else delete r.infos;if(!pj.procNumero){delete r.procNumero;delete r.procTipo}
     if(!pj.orgao){delete r.orgao;delete r.delegaciaTipo;delete r.municipio}}
   if(ehRequisicaoPM(t)){ // requisição da PM: o leitor específico tem prioridade
     const pm=parsePM(t);['docNumero','investigados','autoridade','autoridadeCargo','delegaciaTipo','municipio','orgao','_orgaoRaw','docData','recebData','infos'].forEach(k=>{if(pm[k])r[k]=pm[k]});
