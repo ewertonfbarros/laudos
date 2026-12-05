@@ -439,6 +439,8 @@ function textoExame(m){
 
 /* ================= Montagem do laudo (modelo de blocos) ================= */
 const T=text=>({text}),Bd=text=>({text,b:true}),It=text=>({text,i:true});
+// Legenda de figura: "Figura N:" sempre em negrito
+const capRuns=c=>{const m=String(c||'').match(/^(Figuras? [^:]*:)([\s\S]*)$/);return m?[Bd(m[1]),T(m[2])]:[T(c||'')]};
 function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
 
 /* Correções de grafia aplicadas a todo o texto do laudo (inclusive modelos e textos salvos no aparelho) */
@@ -640,7 +642,7 @@ function blockHTML(b){
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
     case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(c=>`<td>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     case 'img':{let st='';if(b.w&&b.h){const wc=Math.min(10,7.5*b.w/b.h);st=` style="width:${wc.toFixed(2)}cm;height:${(wc*b.h/b.w).toFixed(2)}cm"`} // tamanho fixo: a prévia mede a página antes de a foto carregar
-      return `<figure><img src="${b.src}" alt=""${st}><figcaption>${esc(b.caption)}</figcaption></figure>`}
+      return `<figure><img src="${b.src}" alt=""${st}><figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`}
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null;
@@ -1636,7 +1638,7 @@ async function gerarDocx(acao='salvar'){
         return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${xp([],{line:240})}`}
       case 'img':{const ext=b.src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(b.src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
         const[cw,ch]=fit(b.w,b.h,10*360000,7.5*360000);
-        return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp([T(b.caption)],{align:'center',line:240,sz:20,after:120})}
+        return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:120})}
       case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
         return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
     }return''}).join('');
@@ -1775,7 +1777,7 @@ async function montarPdf(d){
         const hdr=celulas(b.header.map(h=>[T(h)]));cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
         b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
       case 'img':{const k=await img(b.src),im=imgs[k];const f=Math.min(100*MM/im.w,75*MM/im.h);const w=im.w*f,h=im.h*f;
-        const capL=linhasDe([T(b.caption)],10,CW,0);cabe(6+h+2+capL.length*12+4);y+=6;const x=ML+(CW-w)/2;
+        const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+h+2+capL.length*12+4);y+=6;const x=ML+(CW-w)/2;
         ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);
         y+=h+2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=4;break}
       case 'sig':{const sz=12,lh=sz*1.2;cabe(24+lh*4);y+=24;const l1='Assinado Digitalmente',w1=pdfLarg(l1,false,sz)+36;
