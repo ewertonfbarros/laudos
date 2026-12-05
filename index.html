@@ -125,6 +125,14 @@ dialog::backdrop{background:#0006}
 #preview .ftr{margin-top:8pt}
 #print-root{display:none}
 #mnav{display:none}
+.lacre-row{display:flex;gap:6px;align-items:center}.lacre-row input{flex:1;min-width:0}.lacre-row button{flex:none;padding:5px 10px}
+.lacre-av{color:var(--warn);margin-top:2px}.lacre-row input:disabled{background:#eef1f7;color:var(--mut)}
+#scanOv{position:fixed;inset:0;z-index:200;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+#scanOv .vbox{position:relative;width:min(560px,100%);border-radius:12px;overflow:hidden;background:#000}
+#scanOv video{width:100%;max-height:60vh;object-fit:cover;display:block}
+#scanOv .mira{position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid var(--ouro,#d4a72c);border-radius:8px;pointer-events:none}
+#scanOv p{color:#fff;margin:0;text-align:center;font-size:15px}
+#scanOv button{font-size:16px;padding:10px 22px}
 /* ===== Estilo institucional (azul POLITEC + detalhe dourado do brasão) ===== */
 :root{--ouro:#d4a72c;--bg:#eef2fa}
 .topbar{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 78%,#000),var(--c));border-bottom:3px solid var(--ouro);height:60px;color:#fff}
@@ -334,7 +342,7 @@ const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
 const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','res'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
-  emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
+  emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
   override:false,textoManual:'',massa:'',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
@@ -485,6 +493,7 @@ function montarLaudo(c){
     P(runs,{ind:'mat'});
     if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
+    if(lacres[i]&&!lacreOk(lacres[i])&&(i===0||lacres[i]!==lacres[i-1]))W.push(`Material ${L[i]}: confira o lacre ${lacres[i]} (os lacres têm 8 dígitos e começam com 0).`);
   });
   if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(` no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacreUnico),T('.')])}
 
@@ -571,7 +580,8 @@ function montarLaudo(c){
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
     P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
-    if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).')}
+    if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
+    lacresDev.filter(l=>!lacreOk(l)).forEach(l=>W.push(`Confira o lacre de devolução ${l} (os lacres têm 8 dígitos e começam com 0).`))}
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
   P(`Nada mais havendo a lavrar é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'} que, relatado pelo signatário, vai devidamente assinado digitalmente pelo mesmo.`,{ind:'first'});
@@ -727,7 +737,7 @@ function renderForm(){
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
     ${inp('orgao','Órgão solicitante (montado pela delegacia + município; pode editar)','c12','list="dlOrg"')}<datalist id="dlOrg">${orgs.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
     <div class="c2"><label>Documento</label><select data-k="docTipo">${opt(['Requisição','Ofício'],c.docTipo||'Requisição')}</select></div>
-    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
+    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" inputmode="decimal" autocomplete="off" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
       <label class="chk" style="margin-top:3px"><input type="checkbox" data-k="docSemNum" ${c.docSemNum?'checked':''}> sem número</label></div>
     ${inp('docData','Data da requisição','c3','type="date"')}
     ${inp('recebData','Data do recebimento','c3','type="date"')}
@@ -783,7 +793,8 @@ function encDevHTML(){
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${M.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
-    ${inp('lacreDevolucao','Lacre(s) de devolução','c4','placeholder="00000000 (vários: separe por vírgula)"')}`:''}`}
+    <div class="c4"><label>Lacre(s) de devolução</label><div class="lacre-row"><input data-k="lacreDevolucao" value="${esc(c.lacreDevolucao)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"><button class="sm" data-scan="dev" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
+      <div class="hint lacre-av" id="lavDev">${(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}</div></div>`:''}`}
 function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()}
 function itemHTML(m,i){
   const L=letra(i);const ex=cfg.exames.map(e=>[e.id,e.rotulo]).concat([['livre','Texto livre']]);
@@ -821,7 +832,7 @@ function itemHTML(m,i){
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['livre','Descrição livre']],m.tipo)}</select>
-     ${comp?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" value="${esc(m.qtd)}" style="width:64px">`}
+     ${comp?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
      <button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
@@ -832,7 +843,9 @@ function itemHTML(m,i){
      <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para fotografar ou escolher a foto do item ${L}`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div><div class="foto-bts"><button class="sm" data-camb="${i}">📷 Câmera</button><button class="sm" data-galb="${i}">🖼️ Galeria / arquivo</button></div>
      <div class="grid">
        <div class="sec">Descrição</div>${desc}${emb}
-       ${mk('lacre','Lacre de entrada nº','c4','placeholder="00000000"')}
+       <div class="c12"><label>Lacre de entrada nº</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="00000000" inputmode="numeric" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
+         ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
+         <div class="hint lacre-av" id="lav${i}">${avisoLacre(m.lacre)}</div></div>
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
          <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
          ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
@@ -845,7 +858,7 @@ function itemHTML(m,i){
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   const a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b));return esc(p.join(' · '))}
-function renderItens(){$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc()}
+function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc()}
 
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
@@ -869,6 +882,8 @@ function onEdit(e){
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
+    if(el.dataset.k==='lacreDevolucao'){const av=$('#lavDev');if(av)av.textContent=String(v).split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}
+    if(el.dataset.k==='docNumero'&&String(v).includes(',')){const pos=el.selectionStart;el.value=String(v).replace(/,/g,'.');caso.docNumero=el.value;try{el.setSelectionRange(pos,pos)}catch(_){}}
     if(el.dataset.k==='docSemNum'){const n=$('[data-k="docNumero"]');if(n){if(v){caso.docNumero='';n.value=''}n.disabled=!!v}}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
       aprenderAutoridade(caso.autoridade,caso.autoridadeCargo,false);
@@ -886,10 +901,20 @@ function onEdit(e){
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
     else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
+    if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=avisoLacre(x.lacre)})}
     alterado();
   }
 }
 F.addEventListener('input',onEdit);F.addEventListener('change',onEdit);
+F.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-scan]');if(!b||b.disabled)return;e.preventDefault();e.stopPropagation();
+  const cod=await lerCodigoBarras();if(!cod)return;
+  if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
+  else{const f=$('[data-k="lacreDevolucao"]');if(!f)return;const atual=f.value.split(/[,;]/).map(s=>s.trim()).filter(Boolean);
+    if(atual.includes(cod)){aviso('Esse lacre já está na lista de devolução.');return}
+    f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
+  aviso('Lacre '+cod+' lido'+(lacreOk(cod)?'.':' — confira o número.'),!lacreOk(cod));
+},true);
 F.addEventListener('focusin',e=>{const it=e.target.closest('[data-item]');if(it)ativar(+it.dataset.item)});
 F.addEventListener('mousedown',e=>{const it=e.target.closest('[data-item]');if(it)ativar(+it.dataset.item)});
 function ativar(i){if(i===itemAtivo)return;itemAtivo=i;$$('.item').forEach(x=>x.classList.toggle('active',+x.dataset.item===i))}
@@ -980,6 +1005,35 @@ $('#bReq').onclick=abrirReq;
 const libURL=p=>new URL('lib/'+p,location.href).href;
 let _pdfjs=null,_tess=null;
 async function pdfjs(){if(!_pdfjs){_pdfjs=await import(libURL('pdfjs/pdf.min.mjs'));_pdfjs.GlobalWorkerOptions.workerSrc=libURL('pdfjs/pdf.worker.min.mjs')}return _pdfjs}
+/* ---- Leitor de código de barras dos lacres (câmera) ---- */
+// Lacres atuais: 8 dígitos começando com 0. Leitura com 7 dígitos = zero inicial perdido.
+const lacreOk=v=>/^0\d{7}$/.test(String(v||'').replace(/\s/g,''));
+const avisoLacre=v=>{v=String(v||'').trim();return v&&!lacreOk(v)?'⚠ Confira: os lacres têm 8 dígitos e começam com 0.':''};
+const ZXING_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+function lerCodigoBarras(){return new Promise(async resolve=>{
+  const ov=document.createElement('div');ov.id='scanOv';
+  ov.innerHTML='<div class="vbox"><video playsinline muted></video><div class="mira"></div></div><p>Aponte a câmera para o código de barras do lacre</p><button type="button">Cancelar</button>';
+  document.body.appendChild(ov);
+  const video=ov.querySelector('video');let fim=false,stream=null,timer=0,reader=null;
+  const fechar=v=>{if(fim)return;fim=true;clearTimeout(timer);try{reader&&reader.reset()}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());ov.remove();resolve(v)};
+  const achou=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v))v='0'+v;if(!v)return;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}fechar(v)};
+  ov.querySelector('button').onclick=()=>fechar(null);
+  try{
+    let fmts=[];if('BarcodeDetector' in window){try{fmts=await BarcodeDetector.getSupportedFormats()}catch(e){}}
+    const want=['code_128','code_39','code_93','codabar','itf','ean_13','ean_8','upc_a','upc_e','qr_code','data_matrix'].filter(f=>fmts.includes(f));
+    if(want.length){ // Android/Chrome: leitor nativo do aparelho
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+      if(fim){stream.getTracks().forEach(t=>t.stop());return}
+      video.srcObject=stream;await video.play();const det=new BarcodeDetector({formats:want});
+      const loop=async()=>{if(fim)return;try{const r=await det.detect(video);if(r[0])return achou(r[0].rawValue)}catch(e){}timer=setTimeout(loop,120)};loop();
+    }else{ // iPhone e outros: biblioteca ZXing
+      if(!window.ZXing)await carregarScript(ZXING_URL);if(fim)return;
+      reader=new ZXing.BrowserMultiFormatReader();
+      await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}},audio:false},video,r=>{if(r)achou(r.getText())});
+    }
+  }catch(e){fechar(null);aviso(e&&e.name==='NotAllowedError'?'Permita o uso da câmera nas configurações do navegador.':'Não foi possível abrir o leitor. Abra o app com internet uma vez e tente de novo, ou digite o número.',true)}
+})}
+function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(i===0)m.lacreIgual=false;if(m.lacreIgual)m.lacre=M[i-1].lacre||''})}
 function carregarScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('não foi possível carregar '+src));document.head.appendChild(s)})}
 /* ---- Fotos da requisição: orientação automática, leitura e 2ª leitura do bloco de assinatura sem tinta ---- */
 async function abrirFoto(file){ // respeita a rotação gravada pela câmera (EXIF)
