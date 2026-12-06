@@ -991,6 +991,8 @@ function onEdit(e){
     const i=+el.dataset.mi,m=caso.materiais[i],k=el.dataset.mk;
     if((k==='massa'||k==='massaDev')&&e.type==='change'){ // ao sair do campo: confere a regra devolução < inicial
       m[k]=v;
+      if(k==='massaDev'&&String(v).trim()!==''&&parseNum(v)===0){ // devolução 0 = sem devolução
+        m.massaDev='';m.semDevolucao=true;renderItens();alterado();aviso('Massa de devolução 0: item marcado como "sem devolução".');return}
       if(k==='massaDev'&&devInvalida(m)){m.massaDev='';el.value='';aviso('A massa de devolução não pode ser '+msgDev(m)+'. Digite novamente.',true);setTimeout(()=>el.focus(),50)}
       else if(k==='massa'&&devInvalida(m))aviso('A massa de devolução ficou '+msgDev(m)+'. Corrija uma das duas.',true);
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
