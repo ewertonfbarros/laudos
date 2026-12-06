@@ -319,7 +319,6 @@ const DEFAULT_CFG={
   exames:[
     {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
     {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'},
-    {id:'ftir',rotulo:'Somente FTIR',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'},
     {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
     {id:'acb',rotulo:'Ácido Bórico: FTIR + Tiocianato + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'},
     {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol'},
@@ -335,7 +334,7 @@ const DEFAULT_CFG={
     {id:'bic',rotulo:'Bicarbonato de Sódio',pos:'Bicarbonato de Sódio',neg:'Bicarbonato de Sódio',controlada:false,disc:''},
     {id:'nacl',rotulo:'Cloreto de Sódio',pos:'Cloreto de Sódio',neg:'Cloreto de Sódio',controlada:false,disc:''}
   ],
-  catalogoV:2,
+  catalogoV:3,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -354,12 +353,13 @@ const DEFAULT_CFG={
 if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
 // Novas substâncias e exames do padrão entram também nas configurações já salvas no aparelho (uma vez só,
 // para não trazer de volta o que o perito tiver excluído).
-function atualizarCatalogo(c){
-  if((c.catalogoV||1)>=2)return c;
-  c.exames=c.exames||[];c.subs=c.subs||[];
+function atualizarCatalogo(c,vSalvo){
+  if((vSalvo||1)>=3)return c;
+  c.exames=(c.exames||[]).filter(e=>e.id!=='ftir'); // retira o exame Somente FTIR
+  c.subs=c.subs||[];
   DEFAULT_CFG.exames.forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
   DEFAULT_CFG.subs.forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))});
-  c.catalogoV=2;return c}
+  c.catalogoV=3;return c}
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
@@ -457,11 +457,12 @@ const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():e
 const resquicio=m=>!ehComp()&&m.tipoMassa==='Resquício';
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
 const encComp=m=>!!m.encComp&&semPositivo(m);
-// Exame principal + exames adicionais (ex.: colorimétrico da cocaína e o da maconha no mesmo material).
+// Exame escolhido + exames das substâncias marcadas como positivas (ex.: cocaína e maconha → os dois colorimétricos).
 // Partes repetidas (como o FTIR) entram uma vez só.
 function textoExame(m){
-  const base=m.exame==='livre'?(m.exameLivre||'').trim().replace(/\.$/,''):((cfg.exames.find(x=>x.id===m.exame)||{}).texto||'');
-  const ext=(m.exAdic||[]).filter(id=>id!==m.exame).map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  const base=m.exame==='livre'?(m.exameLivre||'').trim().replace(/\.$/,''):((cfg.exames.find(x=>x.id===m.exame)||{}).texto||(m.exame==='ftir'?'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}':''));
+  const ids=[...new Set(cfg.subs.filter(s=>m.res&&m.res[s.id]==='P').map(s=>SUB_EXAME[s.id]||s.id))].filter(id=>id!==m.exame);
+  const ext=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
   const partes=[];[base,...ext].forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
   const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
@@ -917,7 +918,6 @@ function itemHTML(m,i){
        ${massaSec}
        <div class="sec">Exame e resultado</div>
        ${sel('exame','Exames','c6',ex)}
-       ${cfg.exames.filter(e=>e.id!==m.exame).length?`<div class="c6"><label>Exames adicionais</label><div class="chips">${cfg.exames.filter(e=>e.id!==m.exame).map(e=>{const on=(m.exAdic||[]).includes(e.id);return`<button class="chip ${on?'P':''}" data-exadd="${e.id}" data-mi="${i}" title="Clique para incluir/retirar este exame">${on?'✓ ':'+ '}${esc(e.rotulo)}</button>`}).join('')}</div></div>`:''}
        ${m.exame==='livre'?`<div class="c12"><label>Exames (após "foi submetida")</label><input data-mi="${i}" data-mk="exameLivre" value="${esc(m.exameLivre)}" placeholder="ao exame de …"></div>`:''}
        <div class="c6"><label>Resultado (clique para alternar)</label><div class="chips">${chips}</div></div>
        ${semPositivo(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
@@ -996,11 +996,7 @@ F.addEventListener('click',async e=>{
   const chip=e.target.closest('[data-chip]');
   if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
     // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
-    const xid=SUB_EXAME[sid]||sid;
-    if(m.res[sid]==='P'&&m.exame!==xid&&cfg.exames.some(x=>x.id===xid)&&!(m.exAdic||[]).includes(xid)){m.exAdic=[...(m.exAdic||[]),xid];aviso('Exame de '+(cfg.subs.find(s=>s.id===sid)||{rotulo:sid}).rotulo+' incluído nos exames adicionais.')}
     renderItens();alterado();return}
-  const exadd=e.target.closest('[data-exadd]');
-  if(exadd){const m=caso.materiais[+exadd.dataset.mi],id=exadd.dataset.exadd;const s=new Set(m.exAdic||[]);s.has(id)?s.delete(id):s.add(id);m.exAdic=[...s];renderItens();alterado();return}
   const drop=e.target.closest('[data-drop]');if(drop){$(`[data-file="${drop.dataset.drop}"]`).click();return}
   const cb=e.target.closest('[data-camb]');if(cb){$(`[data-cam="${cb.dataset.camb}"]`).click();return}
   const gb=e.target.closest('[data-galb]');if(gb){$(`[data-file="${gb.dataset.galb}"]`).click();return}
@@ -1068,7 +1064,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
     if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Laudos com o mesmo identificador serão substituídos. As configurações também serão restauradas.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
     for(const c of d.casos){await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
-    await DB.set('indice',indice);if(d.cfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg));await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
+    await DB.set('indice',indice);if(d.cfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
 /* ================= Requisição (Atena) ================= */
@@ -1962,7 +1958,7 @@ document.body.dataset.view='form';
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc)));if(!sc.catalogoV)salvarCfg()}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<3)salvarCfg()}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   const at=await DB.get('atual');
