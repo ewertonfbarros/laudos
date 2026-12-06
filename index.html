@@ -941,7 +941,7 @@ function itemHTML(m,i){
      <button class="sm" data-act="dupitem" data-mi="${i}">Duplicar</button>
      <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></div>
    <div class="item-b">
-     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para fotografar ou escolher a foto do item ${L}`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div><div class="foto-bts"><button class="sm" data-camb="${i}">📷 Câmera</button><button class="sm" data-galb="${i}">🖼️ Galeria / arquivo</button></div>
+     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
      <div class="grid">
        <div class="sec">Descrição</div>${desc}${emb}
        <div class="c12"><label>Lacre de entrada nº</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="00000000" inputmode="numeric" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
@@ -1049,7 +1049,7 @@ F.addEventListener('click',async e=>{
   if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
     // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
     renderItens();alterado();return}
-  const drop=e.target.closest('[data-drop]');if(drop){$(`[data-file="${drop.dataset.drop}"]`).click();return}
+  const drop=e.target.closest('[data-drop]');if(drop){if(TOQUE)escolherFoto(drop.dataset.drop);else $(`[data-file="${drop.dataset.drop}"]`).click();return}
   const cb=e.target.closest('[data-camb]');if(cb){$(`[data-cam="${cb.dataset.camb}"]`).click();return}
   const gb=e.target.closest('[data-galb]');if(gb){$(`[data-file="${gb.dataset.galb}"]`).click();return}
   const b=e.target.closest('[data-act]');if(!b)return;
@@ -1161,6 +1161,18 @@ function lerCodigoBarras(){return new Promise(async resolve=>{
   }catch(e){fechar(null);aviso(e&&e.name==='NotAllowedError'?'Permita o uso da câmera nas configurações do navegador.':'Não foi possível abrir o leitor. Abra o app com internet uma vez e tente de novo, ou digite o número.',true)}
 })}
 function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(i===0)m.lacreIgual=false;if(m.lacreIgual)m.lacre=M[i-1].lacre||''})}
+// Celular: um único botão de foto abre a escolha entre câmera e galeria
+function escolherFoto(i){
+  const ov=document.createElement('div');ov.id='fotoOv';
+  ov.style.cssText='position:fixed;inset:0;z-index:210;background:#0008;display:flex;align-items:flex-end;justify-content:center';
+  ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px">
+    <b style="text-align:center;color:var(--c)">Foto do item ${letra(+i)}</b>
+    <button type="button" data-o="cam" style="font-size:17px;padding:14px">📷 Tirar foto com a câmera</button>
+    <button type="button" data-o="gal" style="font-size:17px;padding:14px">🖼️ Escolher da galeria</button>
+    <button type="button" data-o="x" class="sec2" style="font-size:16px;padding:12px;background:#eef1f7;color:#333">Cancelar</button></div>`;
+  ov.addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b&&e.target!==ov)return;ov.remove();
+    if(b&&b.dataset.o==='cam')$(`[data-cam="${i}"]`).click();else if(b&&b.dataset.o==='gal')$(`[data-file="${i}"]`).click()});
+  document.body.appendChild(ov)}
 function carregarScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('não foi possível carregar '+src));document.head.appendChild(s)})}
 /* ---- Fotos da requisição: orientação automática, leitura e 2ª leitura do bloco de assinatura sem tinta ---- */
 async function abrirFoto(file){ // respeita a rotação gravada pela câmera (EXIF)
