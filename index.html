@@ -790,6 +790,16 @@ const FECHS=[['no_plastico','Nó do próprio material'],['linha','Nó de linha t
 const FORMANDO=[['','(não informar)'],['trouxa','"trouxa"'],['tablete','"tablete"']];
 const CIGTIPOS=['cigarro artesanal','cigarro','cigarro parcialmente comburido'];
 const opt=(arr,v)=>arr.map(a=>{const[val,lab]=Array.isArray(a)?a:[a,a];return`<option value="${esc(val)}"${val===v?' selected':''}>${esc(lab)}</option>`}).join('');
+// Caixa de seleção para cores/tonalidades: as mais usadas primeiro, o resto em ordem alfabética,
+// e "Outra (digitar)…" abre um campo para escrever uma cor que não está na lista.
+const TONS_MAIS=['esbranquiçada','amarelada','amarronzada','castanho-esverdeada'];
+const alfa=a=>[...a].sort((x,y)=>x.localeCompare(y,'pt-BR'));
+function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
+  const v=m[k]||'',todos=[...mais,...lista],outro=!!m['_outro_'+k]||(v!==''&&!todos.includes(v));
+  const o=x=>`<option value="${esc(x)}"${!outro&&x===v?' selected':''}>${esc(x)}</option>`;
+  const resto=alfa(lista.filter(x=>!mais.includes(x)));
+  const ops=`<option value=""${!outro&&!v?' selected':''}>— escolha —</option>`+(mais.length?`<optgroup label="Mais usadas">${mais.map(o).join('')}</optgroup><optgroup label="Outras">${resto.map(o).join('')}</optgroup>`:resto.map(o).join(''))+`<option value="__outra"${outro?' selected':''}>Outra (digitar)…</option>`;
+  return `<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" data-lista data-rr>${ops}</select>${outro?`<input data-mi="${i}" data-mk="${k}" value="${esc(v)}" placeholder="digite a cor" style="margin-top:4px" autocomplete="off">`:''}</div>`}
 const dl=(id,arr)=>`<datalist id="${id}">${arr.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>`;
 const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-k="${k}" value="${esc(caso[k])}" ${attrs}></div>`;
 
@@ -887,16 +897,16 @@ function itemHTML(m,i){
   const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
   const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
   let desc='';
-  if(m.tipo==='solido')desc=mk('tonalidade','Tonalidade','c6','list="dlTon"')+mk('forma','Forma','c6','list="dlForma"');
-  else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+mk('tonalidade','Tonalidade','c4','list="dlTon"')+mk('constituicao','Constituído por','c5');
+  if(m.tipo==='solido')desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+mk('forma','Forma','c6','list="dlForma"');
+  else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
   let emb=comp?'':sel('emb','Embalagem','c5',EMBS);
   if(!comp){
   if(m.emb==='trouxa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['papel','papel']]);
-  if(['trouxa','fita','ziplock','semtampa','cigarro'].includes(m.emb))emb+=mk('embCor',m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4','list="dlCor"');
+  if(['trouxa','fita','ziplock','semtampa','cigarro'].includes(m.emb))emb+=selListaHTML(m,i,'embCor',m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4',CORES);
   if(m.emb==='trouxa'){emb+=sel('fech','Fechamento','c4',FECHS);
-    if(m.fech==='linha'||m.fech==='fita')emb+=mk('fechCor',m.fech==='linha'?'Cor da linha':'Cor da fita','c4','list="dlCor"')}
+    if(m.fech==='linha'||m.fech==='fita')emb+=selListaHTML(m,i,'fechCor',m.fech==='linha'?'Cor da linha':'Cor da fita','c4',CORES)}
   if(m.emb==='trouxa'||m.emb==='fita'){const fv=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');emb+=`<div class="c4"><label>Formando embalagem do tipo</label><select data-mi="${i}" data-mk="formando">${opt(FORMANDO,fv)}</select></div>`}
   if(m.emb==='cigarro')emb+=sel('cigTipo','Tipo','c4',CIGTIPOS,false);
   if(m.emb==='tubo')emb+=mk('tuboId','Identificado como (opcional)','c7');
@@ -993,6 +1003,9 @@ function onEdit(e){
     alterado();return}
   if(el.dataset.mk){
     const i=+el.dataset.mi,m=caso.materiais[i],k=el.dataset.mk;
+    if(el.dataset.lista!==undefined){
+      if(v==='__outra'){m['_outro_'+k]=true;renderItens();alterado();setTimeout(()=>{const f=$(`input[data-mi="${i}"][data-mk="${k}"]`);if(f)f.focus()},50);return}
+      m['_outro_'+k]=false}
     if((k==='massa'||k==='massaDev')&&e.type==='change'){ // ao sair do campo: confere a regra devolução < inicial
       m[k]=v;
       if(k==='massaDev'&&String(v).trim()!==''&&parseNum(v)===0){ // devolução 0 = sem devolução
