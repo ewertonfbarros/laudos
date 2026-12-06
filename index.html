@@ -319,13 +319,23 @@ const DEFAULT_CFG={
   exames:[
     {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
     {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'},
-    {id:'ftir',rotulo:'Somente FTIR',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'}
+    {id:'ftir',rotulo:'Somente FTIR',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'},
+    {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
+    {id:'acb',rotulo:'Ácido Bórico: FTIR + Tiocianato + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'},
+    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol'},
+    {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'}
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída da lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
     {id:'mac',rotulo:'Maconha',pos:'Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinoide THC (tetrahidrocanabinol)',neg:'Cannabis sativa L. (MACONHA)',controlada:true,disc:'o Tetrahidrocanabinol (THC) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
-    {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O Ácido Bórico é um sal de caráter levemente ácido, comumente acrescentado à cocaína em sua forma final como coadjuvante, com o objetivo de aumentar os lucros em sua comercialização ilícita. Esta substância possui venda controlada pela Polícia Federal (LISTA IV) – insumos químicos que possam ser destinados à elaboração de cocaína em suas diversas formas. Lei Nº. 10.357, de 27/12/2001; Decreto Nº. 4262 de 10/06/2002; Decreto nº 9.094, de 17/07/2017 e Portaria Nº. 240/MJ, de 12/03/2019.'}
+    {id:'mdma',rotulo:'MDMA',pos:'MDMA (3,4-metilenodioximetanfetamina)',neg:'MDMA (3,4-metilenodioximetanfetamina)',controlada:true,disc:'o MDMA (3,4-metilenodioximetanfetamina) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
+    {id:'mda',rotulo:'MDA',pos:'MDA (3,4-metilenodioxianfetamina)',neg:'MDA (3,4-metilenodioxianfetamina)',controlada:true,disc:'o MDA (3,4-metilenodioxianfetamina) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
+    {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O Ácido Bórico é um sal de caráter levemente ácido, comumente acrescentado à cocaína em sua forma final como coadjuvante, com o objetivo de aumentar os lucros em sua comercialização ilícita. Esta substância possui venda controlada pela Polícia Federal (LISTA IV) – insumos químicos que possam ser destinados à elaboração de cocaína em suas diversas formas. Lei Nº. 10.357, de 27/12/2001; Decreto Nº. 4262 de 10/06/2002; Decreto nº 9.094, de 17/07/2017 e Portaria Nº. 240/MJ, de 12/03/2019.'},
+    {id:'amido',rotulo:'Amido',pos:'Amido',neg:'Amido',controlada:false,disc:''},
+    {id:'bic',rotulo:'Bicarbonato de Sódio',pos:'Bicarbonato de Sódio',neg:'Bicarbonato de Sódio',controlada:false,disc:''},
+    {id:'nacl',rotulo:'Cloreto de Sódio',pos:'Cloreto de Sódio',neg:'Cloreto de Sódio',controlada:false,disc:''}
   ],
+  catalogoV:2,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -338,10 +348,20 @@ const DEFAULT_CFG={
     {id:'m10',nome:'Maconha · vegetal compactado · fita adesiva, "tablete"',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'compactado',emb:'fita',embCor:'marrom',formando:'tablete',exame:'mac',res:{mac:'P'}}},
     {id:'m11',nome:'Maconha · cigarro parcialmente comburido',c:{tipo:'vegetal',tonalidade:'castanho-esverdeada',estado:'descompactado',emb:'cigarro',embCor:'branca',cigTipo:'cigarro parcialmente comburido',exame:'mac',res:{mac:'P'}}},
     {id:'m12',nome:'Cocaína · pó esbranquiçado · trouxa de papel, dobradura',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'trouxa',envMat:'papel',embCor:'branca',fech:'dobradura',formando:'',exame:'coc',res:{coc:'P'}}},
-    {id:'m9',nome:'Ácido bórico · pó esbranquiçado · embalagem transparente sem tampa',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'semtampa',embCor:'transparente',exame:'coc',res:{coc:'N',acb:'P'}}}
+    {id:'m9',nome:'Ácido bórico · pó esbranquiçado · embalagem transparente sem tampa',c:{tipo:'solido',tonalidade:'esbranquiçada',forma:'pó',emb:'semtampa',embCor:'transparente',exame:'acb',res:{coc:'N',acb:'P'}}}
   ]
 };
 if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
+// Novas substâncias e exames do padrão entram também nas configurações já salvas no aparelho (uma vez só,
+// para não trazer de volta o que o perito tiver excluído).
+function atualizarCatalogo(c){
+  if((c.catalogoV||1)>=2)return c;
+  c.exames=c.exames||[];c.subs=c.subs||[];
+  DEFAULT_CFG.exames.forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
+  DEFAULT_CFG.subs.forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))});
+  c.catalogoV=2;return c}
+// Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
+const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
 const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
 
@@ -433,6 +453,8 @@ function textoComplementar(m){
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} (${juntar(rots)}) de ${descConteudo(m)}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
 const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehComp()?textoComplementar(m):textoGerado(m);
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
+// Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
+const resquicio=m=>!ehComp()&&m.tipoMassa==='Resquício';
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
 const encComp=m=>!!m.encComp&&semPositivo(m);
 // Exame principal + exames adicionais (ex.: colorimétrico da cocaína e o da maconha no mesmo material).
@@ -527,7 +549,7 @@ function montarLaudo(c){
   const rows=mats.map((m,i)=>{
     const mi=parseNum(m.massa),md=parseNum(m.massaDev);
     const u=m.unid==='kg'?'kg':'g';
-    if(m.tipoMassa==='Resquício'&&isNaN(mi))return[[Bd(L[i])],[T('—')],[T('Resquício')],[T(m.semDevolucao||isNaN(md)?'Sem devolução':massaCompleta(md,u))]];
+    if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
     if(isNaN(mi))W.push(`Material ${L[i]}: massa inicial não informada.`);
     if(!m.semDevolucao&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
     if(!m.semDevolucao&&!isNaN(md)&&!isNaN(mi)&&md>=mi)W.push(`Material ${L[i]}: massa de devolução maior ou igual à inicial.`);
@@ -571,7 +593,11 @@ function montarLaudo(c){
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
   const ctrl=subsPos.filter(s=>s.controlada&&s.disc.trim());
   if(ctrl.length)P('Conforme a portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+juntar(ctrl.map(s=>s.disc.trim().replace(/\.$/,'')))+'.',{ind:'first'});
-  subsPos.filter(s=>!s.controlada&&s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
+  const naoCtrl=subsPos.filter(s=>!s.controlada);
+  if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>s.rotulo));
+    P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
+      :`A substância ${nomes} não se encontra relacionada nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
+  naoCtrl.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
 
   // 7. Quesitos
   H(7,'DOS QUESITOS OFICIAIS');
@@ -582,7 +608,8 @@ function montarLaudo(c){
   // 8. Considerações finais
   H(8,'DAS CONSIDERAÇÕES FINAIS');
   P(comp?(mats.length>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):mats.length>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
-  const dev=[],sem=[];mats.forEach((m,i)=>(comp||m.semDevolucao?sem:dev).push(L[i]));
+  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>(resquicio(m)?resq:comp||m.semDevolucao?sem:dev).push(L[i]));
+  if(resq.length)P([T(resq.length>1?'Os Materiais ':'O Material '),...listaRuns(resq),T(resq.length>1?', por se tratarem de resquícios, foram integralmente consumidos nos exames.':', por se tratar de resquício, foi integralmente consumido nos exames.')],{ind:'first'});
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
   const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
   const guarda=`, de forma apropriada, na ${cfg.diretoriaGuarda} para a eventualidade de uma nova perícia.`;
@@ -815,8 +842,9 @@ function partesProtocolo(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\
 function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
-  const todos=M.length>0&&M.every(m=>m.semDevolucao),algum=M.some(m=>!m.semDevolucao);
-  const chips=M.map((m,i)=>`<button class="chip ${m.semDevolucao?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${m.semDevolucao?'✓ ':''}${letra(i)}</button>`).join('');
+  const sd=m=>m.semDevolucao||resquicio(m);
+  const todos=M.length>0&&M.every(sd),algum=M.some(m=>!sd(m));
+  const chips=M.map((m,i)=>resquicio(m)?`<span class="chip" title="Resquício: consumido nos exames">${letra(i)} · resquício</span>`:`<button class="chip ${m.semDevolucao?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${m.semDevolucao?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${M.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
@@ -856,11 +884,13 @@ function itemHTML(m,i){
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
    :`<div class="sec">Massa (${m.unid==='kg'?'kg':'g'})</div>
        ${sel('unid','Unidade','c3',[['g','Gramas (g)'],['kg','Quilogramas (kg)']])}
-       ${mk('massa','Massa inicial','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
-       ${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'],false)}
+       ${m.tipoMassa==='Resquício'?`${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
+       <div class="c9 hint" style="align-self:end">Resquício: todo o material é consumido nos exames. Não há massa inicial nem massa de devolução.</div>`
+       :`${mk('massa','Massa inicial','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
+       ${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
        ${m.semDevolucao?'':mk('massaDev','Massa de devolução','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
        ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}
-       <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>
+       <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
   const chips=cfg.subs.map(s=>{const v=(m.res||{})[s.id]||'';return`<button class="chip ${v}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}</button>`}).join('');
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button></div>`).join('');
@@ -897,6 +927,7 @@ function itemHTML(m,i){
      </div></div></div>`;
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
+  if(resquicio(m))return'';
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
 function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc()}
 
@@ -965,7 +996,8 @@ F.addEventListener('click',async e=>{
   const chip=e.target.closest('[data-chip]');
   if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
     // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
-    if(m.res[sid]==='P'&&m.exame!==sid&&cfg.exames.some(x=>x.id===sid)&&!(m.exAdic||[]).includes(sid)){m.exAdic=[...(m.exAdic||[]),sid];aviso('Exame de '+(cfg.subs.find(s=>s.id===sid)||{rotulo:sid}).rotulo+' incluído nos exames adicionais.')}
+    const xid=SUB_EXAME[sid]||sid;
+    if(m.res[sid]==='P'&&m.exame!==xid&&cfg.exames.some(x=>x.id===xid)&&!(m.exAdic||[]).includes(xid)){m.exAdic=[...(m.exAdic||[]),xid];aviso('Exame de '+(cfg.subs.find(s=>s.id===sid)||{rotulo:sid}).rotulo+' incluído nos exames adicionais.')}
     renderItens();alterado();return}
   const exadd=e.target.closest('[data-exadd]');
   if(exadd){const m=caso.materiais[+exadd.dataset.mi],id=exadd.dataset.exadd;const s=new Set(m.exAdic||[]);s.has(id)?s.delete(id):s.add(id);m.exAdic=[...s];renderItens();alterado();return}
@@ -1036,7 +1068,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
     if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Laudos com o mesmo identificador serão substituídos. As configurações também serão restauradas.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
     for(const c of d.casos){await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
-    await DB.set('indice',indice);if(d.cfg){cfg=Object.assign(clone(DEFAULT_CFG),d.cfg);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
+    await DB.set('indice',indice);if(d.cfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg));await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
 /* ================= Requisição (Atena) ================= */
@@ -1930,7 +1962,7 @@ document.body.dataset.view='form';
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc)cfg=limparCfg(Object.assign(clone(DEFAULT_CFG),sc));
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc)));if(!sc.catalogoV)salvarCfg()}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   const at=await DB.get('atual');
