@@ -343,11 +343,11 @@ const DEFAULT_CFG={
 };
 if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','res'];
+const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
-  override:false,textoManual:'',subIdent:'',encComp:false,massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
+  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
   investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',lacreEncComp:'',protComp:'',encData:'',encHora:'',
@@ -435,9 +435,15 @@ const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():e
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
 const encComp=m=>!!m.encComp&&semPositivo(m);
+// Exame principal + exames adicionais (ex.: colorimétrico da cocaína e o da maconha no mesmo material).
+// Partes repetidas (como o FTIR) entram uma vez só.
 function textoExame(m){
-  if(m.exame==='livre')return (m.exameLivre||'').trim().replace(/\.$/,'')||'[exames]';
-  const e=cfg.exames.find(x=>x.id===m.exame);return e?e.texto.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro):'[exames]';
+  const base=m.exame==='livre'?(m.exameLivre||'').trim().replace(/\.$/,''):((cfg.exames.find(x=>x.id===m.exame)||{}).texto||'');
+  const ext=(m.exAdic||[]).filter(id=>id!==m.exame).map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  const partes=[];[base,...ext].forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
+  if(!partes.length)return'[exames]';
+  const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
+  return txt.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro);
 }
 
 /* ================= Montagem do laudo (modelo de blocos) ================= */
@@ -881,6 +887,7 @@ function itemHTML(m,i){
        ${massaSec}
        <div class="sec">Exame e resultado</div>
        ${sel('exame','Exames','c6',ex)}
+       ${cfg.exames.filter(e=>e.id!==m.exame).length?`<div class="c6"><label>Exames adicionais</label><div class="chips">${cfg.exames.filter(e=>e.id!==m.exame).map(e=>{const on=(m.exAdic||[]).includes(e.id);return`<button class="chip ${on?'P':''}" data-exadd="${e.id}" data-mi="${i}" title="Clique para incluir/retirar este exame">${on?'✓ ':'+ '}${esc(e.rotulo)}</button>`}).join('')}</div></div>`:''}
        ${m.exame==='livre'?`<div class="c12"><label>Exames (após "foi submetida")</label><input data-mi="${i}" data-mk="exameLivre" value="${esc(m.exameLivre)}" placeholder="ao exame de …"></div>`:''}
        <div class="c6"><label>Resultado (clique para alternar)</label><div class="chips">${chips}</div></div>
        ${semPositivo(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
@@ -956,7 +963,12 @@ function ativar(i){if(i===itemAtivo)return;itemAtivo=i;$$('.item').forEach(x=>x.
 
 F.addEventListener('click',async e=>{
   const chip=e.target.closest('[data-chip]');
-  if(chip){const m=caso.materiais[+chip.dataset.mi];m.res=m.res||{};const v=m.res[chip.dataset.chip]||'';m.res[chip.dataset.chip]=v===''?'P':v==='P'?'N':'';renderItens();alterado();return}
+  if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
+    // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
+    if(m.res[sid]==='P'&&m.exame!==sid&&cfg.exames.some(x=>x.id===sid)&&!(m.exAdic||[]).includes(sid)){m.exAdic=[...(m.exAdic||[]),sid];aviso('Exame de '+(cfg.subs.find(s=>s.id===sid)||{rotulo:sid}).rotulo+' incluído nos exames adicionais.')}
+    renderItens();alterado();return}
+  const exadd=e.target.closest('[data-exadd]');
+  if(exadd){const m=caso.materiais[+exadd.dataset.mi],id=exadd.dataset.exadd;const s=new Set(m.exAdic||[]);s.has(id)?s.delete(id):s.add(id);m.exAdic=[...s];renderItens();alterado();return}
   const drop=e.target.closest('[data-drop]');if(drop){$(`[data-file="${drop.dataset.drop}"]`).click();return}
   const cb=e.target.closest('[data-camb]');if(cb){$(`[data-cam="${cb.dataset.camb}"]`).click();return}
   const gb=e.target.closest('[data-galb]');if(gb){$(`[data-file="${gb.dataset.galb}"]`).click();return}
