@@ -793,6 +793,7 @@ const opt=(arr,v)=>arr.map(a=>{const[val,lab]=Array.isArray(a)?a:[a,a];return`<o
 // Caixa de seleção para cores/tonalidades: as mais usadas primeiro, o resto em ordem alfabética,
 // e "Outra (digitar)…" abre um campo para escrever uma cor que não está na lista.
 const TONS_MAIS=['esbranquiçada','amarelada','amarronzada','castanho-esverdeada'];
+const FORMAS_MAIS=['pó','pó e grânulos','pedras'];
 const alfa=a=>[...a].sort((x,y)=>x.localeCompare(y,'pt-BR'));
 function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
   const v=m[k]||'',todos=[...mais,...lista],outro=!!m['_outro_'+k]||(v!==''&&!todos.includes(v));
@@ -897,7 +898,7 @@ function itemHTML(m,i){
   const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
   const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
   let desc='';
-  if(m.tipo==='solido')desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+mk('forma','Forma','c6','list="dlForma"');
+  if(m.tipo==='solido')desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+selListaHTML(m,i,'forma','Forma','c6',FORMAS,FORMAS_MAIS);
   else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
