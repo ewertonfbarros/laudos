@@ -44,7 +44,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #selBar{padding:8px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--c) 8%,#fff);display:flex;flex-direction:column;gap:6px}
 #selBar[hidden]{display:none}
 #selBar .sb-top{display:flex;align-items:center;gap:6px}#selBar .sb-top b{flex:1;font-size:13px;white-space:nowrap}
-#selBar .sb-bts{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px 6px;align-items:center}#selBar .sb-bts span{font-size:12px;color:var(--mut)}#selBar .sb-bts button{white-space:nowrap}
+#selBar .sb-bts{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px 6px;align-items:center}#selBar .sb-bts span{font-size:12px;color:var(--mut)}#selBar .sb-bts button{white-space:nowrap}#selBar .sb-del{grid-column:span 2}#selBar .sb-del,[data-act="delLaudo"]{color:#c0262d}
 #form{overflow:auto;padding:14px;min-height:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .card>h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
@@ -172,6 +172,7 @@ aside{background:#f8faff}
   .layout{display:block;height:calc(100dvh - var(--tb,96px) - 56px)}
   .layout>aside,.layout>#form,.layout>#previewWrap{display:none;height:100%;overflow:auto;border:0}
   body[data-view="lista"] .layout>aside{display:flex}
+  body[data-view="lista"] #bReq,body[data-view="lista"] #bDocx,body[data-view="lista"] #bPdf{display:none}
   body[data-view="form"] .layout>#form{display:block}
   body[data-view="preview"] .layout>#previewWrap{display:block}
   #form{padding:10px}
@@ -219,7 +220,6 @@ aside{background:#f8faff}
   <aside>
     <div class="tools">
       <button id="bNovo" class="pri">+ Novo laudo</button>
-      <div style="display:flex;gap:6px"><button id="bDup" style="flex:1">Duplicar</button><button id="bDel" class="danger" style="flex:1">Excluir</button></div>
       <input id="busca" placeholder="Buscar nº, investigado…">
     </div>
     <div id="selBar" hidden></div>
@@ -821,7 +821,7 @@ function renderForm(){
   const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
   $('#form').innerHTML=`
   ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
-  <div class="card"><h2>Identificação</h2><div class="grid">
+  <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid">
     <div class="c12"><label>Tipo de laudo</label><select data-k="modo" data-rf>${opt([['padrao','Padrão (porções, massa inicial e devolução)'],['complementar','Exames complementares (alíquotas em tubos cônicos, sem devolução)']],c.modo||'padrao')}</select></div>
     ${(()=>{const n=partesNumero(c.numero),p=partesProtocolo(c.protocolo);
       return `<div class="c12"><label>Nº do laudo</label><div class="num-row"><span class="num-fixo">${PREFIXO_LAUDO}.</span><select data-num="ano">${opt(anosOpcoes(n.ano),n.ano)}</select><span class="num-fixo">.</span><input data-num="seq" value="${esc(n.seq)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">${SUFIXO_LAUDO}</span></div></div>
@@ -1080,6 +1080,8 @@ F.addEventListener('click',async e=>{
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
     case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
     case 'req':abrirReq();return;
+    case 'dupLaudo':duplicarLaudo();return;
+    case 'delLaudo':excluirLaudoAberto();return;
     case 'docSalvar':gerarDocx('salvar').catch(er=>alert('Erro ao gerar o Word: '+er.message));return;
     case 'docComp':gerarDocx('compartilhar').catch(er=>alert('Erro ao gerar o Word: '+er.message));return;
     case 'pdfSalvar':gerarPdf('salvar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
@@ -1120,7 +1122,7 @@ function renderLista(){
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
   const n=selecao.size,vis=laudosVisiveis(),todos=vis.length&&vis.every(x=>selecao.has(x.id));b.hidden=false;
   b.innerHTML=`<div class="sb-top"><b>${n} selecionado${n===1?'':'s'}</b><button class="sm" data-sel="todos">${todos?'Nenhum':'Todos'}</button><button class="sm ghost" data-sel="sair" title="Sair da seleção">✕</button></div>
-  <div class="sb-bts"><span>💾 Salvar</span><button class="pri sm" data-sel="docSalvar" ${n?'':'disabled'}>Word</button><button class="pri sm" data-sel="pdfSalvar" ${n?'':'disabled'}>PDF</button><span>📤 Compartilhar</span><button class="sm" data-sel="docComp" ${n?'':'disabled'}>Word</button><button class="sm" data-sel="pdfComp" ${n?'':'disabled'}>PDF</button></div>`}
+  <div class="sb-bts"><span>💾 Salvar</span><button class="pri sm" data-sel="docSalvar" ${n?'':'disabled'}>Word</button><button class="pri sm" data-sel="pdfSalvar" ${n?'':'disabled'}>PDF</button><span>📤 Compartilhar</span><button class="sm" data-sel="docComp" ${n?'':'disabled'}>Word</button><button class="sm" data-sel="pdfComp" ${n?'':'disabled'}>PDF</button><span>🗑️ Excluir</span><button class="sm danger sb-del" data-sel="excluir" ${n?'':'disabled'}>Excluir ${n||''} selecionado${n===1?'':'s'}</button></div>`}
 function entrarSelecao(id){if(!selecao)selecao=new Set();selecao.add(id);try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}renderLista()}
 function alternarSelecao(id){if(selecao.has(id))selecao.delete(id);else selecao.add(id);renderLista()}
 function sairSelecao(){selecao=null;renderLista()}
@@ -1141,6 +1143,10 @@ $('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-
   if(it.dataset.id!==caso.id)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form')});
 $('#selBar').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b||!selecao)return;const a=b.dataset.sel;
   if(a==='sair')return sairSelecao();
+  if(a==='excluir'){const ids=ordemLaudos().filter(x=>selecao.has(x.id));if(!ids.length)return;
+    const lista=ids.slice(0,15).map(x=>'• '+(x.numero||'(sem número)')).join('\n')+(ids.length>15?`\n… e mais ${ids.length-15}`:'');
+    if(!confirm(`Excluir definitivamente ${ids.length===1?'este laudo':`estes ${ids.length} laudos`} deste aparelho?\n\n${lista}\n\nEsta ação não pode ser desfeita. Se quiser guardar uma cópia, faça antes um Backup.`))return;
+    excluirLaudos(ids.map(x=>x.id)).then(sairSelecao).catch(er=>alert('Erro ao excluir: '+er.message));return}
   if(a==='todos'){const vis=laudosVisiveis();if(vis.length&&vis.every(x=>selecao.has(x.id)))vis.forEach(x=>selecao.delete(x.id));else vis.forEach(x=>selecao.add(x.id));return renderLista()}
   const tipo=a.startsWith('pdf')?'pdf':'docx',acao=a.endsWith('Comp')?'compartilhar':'salvar';
   gerarVarios(tipo,acao).catch(er=>{setStatus('');alert(`Erro ao gerar ${tipo==='pdf'?'os PDFs':'os arquivos Word'}: `+er.message)})});
@@ -1191,10 +1197,18 @@ async function entregarVarios(files,acao){
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
-$('#bDup').onclick=()=>{const n=clone(caso);n.id=uid();n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado()};
-$('#bDel').onclick=async()=>{if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste computador? Esta ação não pode ser desfeita.`))return;
-  await DB.del('caso:'+caso.id);indice=indice.filter(x=>x.id!==caso.id);await DB.set('indice',indice);
-  if(indice.length)await abrirCaso(ordemLaudos()[0].id);else{caso=novoCaso();renderForm();alterado()}renderLista()};
+function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.id=uid();n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+async function excluirLaudoAberto(){
+  if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
+  if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste aparelho? Esta ação não pode ser desfeita.`))return;
+  await excluirLaudos([caso.id])}
+/* Exclui um ou vários laudos; se o laudo aberto for excluído, abre o mais recente que sobrou (ou um em branco) */
+async function excluirLaudos(ids){const del=new Set(ids);
+  for(const id of del)await DB.del('caso:'+id);
+  indice=indice.filter(x=>!del.has(x.id));await DB.set('indice',indice);
+  if(caso&&del.has(caso.id)){if(indice.length)await abrirCaso(ordemLaudos()[0].id);else{caso=novoCaso();caso._vazio=true;try{await DB.set('atual','')}catch(e){}renderForm();atualizarPreviewAgora()}}
+  if(selecao)ids.forEach(id=>selecao.delete(id));
+  renderLista();setStatus(del.size===1?'Laudo excluído.':`${del.size} laudos excluídos.`)}
 
 /* ================= Backup ================= */
 function baixar(blob,nome){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -2110,7 +2124,7 @@ const GD={
 
 /* ================= Navegação no celular ================= */
 const TOQUE=matchMedia('(pointer:coarse)').matches;
-function mudarVista(v){document.body.dataset.view=v;$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));if(v==='preview')setTimeout(()=>{atualizarPreviewAgora()},30)}
+function mudarVista(v){document.body.dataset.view=v;requestAnimationFrame(medirTopo);$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));if(v==='preview')setTimeout(()=>{atualizarPreviewAgora()},30)}
 $('#mnav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)mudarVista(b.dataset.view)});
 function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topbar').offsetHeight+'px')}
 window.addEventListener('resize',debounce(medirTopo,100));
