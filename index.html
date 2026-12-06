@@ -35,6 +35,16 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #lista .it.on{background:color-mix(in srgb,var(--c) 12%,#fff);border-left:3px solid var(--c)}
 #lista .it b{display:block;font-size:12px;word-break:break-all}
 #lista .it span{font-size:11px;color:var(--mut)}
+#lista .it{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative}
+#lista.selecting .it{padding-left:36px}
+#lista .it .ck{display:none;position:absolute;left:10px;top:50%;transform:translateY(-50%);width:18px;height:18px;border:2px solid #9aa3b5;border-radius:50%;font-style:normal;font-size:12px;line-height:14px;text-align:center;color:#fff;background:#fff}
+#lista.selecting .it .ck{display:block}
+#lista .it.sel{background:color-mix(in srgb,var(--c) 16%,#fff)}
+#lista .it.sel .ck{background:var(--c);border-color:var(--c)}
+#selBar{padding:8px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--c) 8%,#fff);display:flex;flex-direction:column;gap:6px}
+#selBar[hidden]{display:none}
+#selBar .sb-top{display:flex;align-items:center;gap:6px}#selBar .sb-top b{flex:1;font-size:13px;white-space:nowrap}
+#selBar .sb-bts{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px 6px;align-items:center}#selBar .sb-bts span{font-size:12px;color:var(--mut)}#selBar .sb-bts button{white-space:nowrap}
 #form{overflow:auto;padding:14px;min-height:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .card>h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
@@ -212,6 +222,7 @@ aside{background:#f8faff}
       <div style="display:flex;gap:6px"><button id="bDup" style="flex:1">Duplicar</button><button id="bDel" class="danger" style="flex:1">Excluir</button></div>
       <input id="busca" placeholder="Buscar nº, investigado…">
     </div>
+    <div id="selBar" hidden></div>
     <div id="lista"></div>
     <div class="tools" style="border-top:1px solid var(--line);border-bottom:0">
       <div style="display:flex;gap:6px"><button id="bExp" style="flex:1" title="Exportar todos os laudos e configurações">Backup</button><button id="bImp" style="flex:1" title="Restaurar um backup">Restaurar</button></div>
@@ -392,9 +403,10 @@ let cfg=clone(DEFAULT_CFG), indice=[], caso=null, itemAtivo=0;
 
 const setStatus=t=>{$('#status').textContent=t};
 async function gravarCaso(){
-  if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado caso.atualizadoEm=Date.now();
+  if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado
+  caso.atualizadoEm=Date.now();
   try{await DB.set('caso:'+caso.id,caso);
-    const e={id:caso.id,numero:caso.numero,investigados:caso.investigados,atualizadoEm:caso.atualizadoEm};
+    const e={id:caso.id,numero:caso.numero,investigados:caso.investigados,criadoEm:caso.criadoEm,atualizadoEm:caso.atualizadoEm};
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
@@ -1093,19 +1105,96 @@ F.addEventListener('drop',e=>{const d=e.target.closest('[data-drop]');if(d){e.pr
 document.addEventListener('paste',e=>{if($('dialog[open]'))return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length&&caso.materiais[itemAtivo]){e.preventDefault();addFotos(itemAtivo,fs)}});
 
 /* ================= Lista de laudos ================= */
+// Ordem da lista: sempre do laudo mais recente (criado por último) para o mais antigo
+const dataLaudo=x=>x.criadoEm||x.atualizadoEm||0;
+function ordemLaudos(){return [...indice].sort((a,b)=>dataLaudo(b)-dataLaudo(a))}
+let selecao=null; // Set com os ids marcados quando o modo de seleção (toque longo) está ativo
+function laudosVisiveis(){const q=($('#busca').value||'').toLowerCase();
+  return ordemLaudos().filter(x=>!q||(x.numero||'').toLowerCase().includes(q)||(x.investigados||'').toLowerCase().includes(q))}
 function renderLista(){
-  const q=($('#busca').value||'').toLowerCase();
-  const arr=[...indice].sort((a,b)=>b.atualizadoEm-a.atualizadoEm).filter(x=>!q||(x.numero||'').toLowerCase().includes(q)||(x.investigados||'').toLowerCase().includes(q));
-  $('#lista').innerHTML=arr.map(x=>`<div class="it ${caso&&x.id===caso.id?'on':''}" data-id="${x.id}"><b>${esc(x.numero||'(sem número)')}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(x.atualizadoEm).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  const arr=laudosVisiveis();
+  $('#lista').classList.toggle('selecting',!!selecao);
+  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(x.numero||'(sem número)')}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  renderSelBar();
 }
+function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
+  const n=selecao.size,vis=laudosVisiveis(),todos=vis.length&&vis.every(x=>selecao.has(x.id));b.hidden=false;
+  b.innerHTML=`<div class="sb-top"><b>${n} selecionado${n===1?'':'s'}</b><button class="sm" data-sel="todos">${todos?'Nenhum':'Todos'}</button><button class="sm ghost" data-sel="sair" title="Sair da seleção">✕</button></div>
+  <div class="sb-bts"><span>💾 Salvar</span><button class="pri sm" data-sel="docSalvar" ${n?'':'disabled'}>Word</button><button class="pri sm" data-sel="pdfSalvar" ${n?'':'disabled'}>PDF</button><span>📤 Compartilhar</span><button class="sm" data-sel="docComp" ${n?'':'disabled'}>Word</button><button class="sm" data-sel="pdfComp" ${n?'':'disabled'}>PDF</button></div>`}
+function entrarSelecao(id){if(!selecao)selecao=new Set();selecao.add(id);try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}renderLista()}
+function alternarSelecao(id){if(selecao.has(id))selecao.delete(id);else selecao.add(id);renderLista()}
+function sairSelecao(){selecao=null;renderLista()}
 $('#busca').addEventListener('input',renderLista);
-$('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-id]');if(!it)return;if(it.dataset.id!==caso.id)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form')});
+// Toque abre o laudo; toque longo (ou clique direito) entra no modo de seleção de vários laudos
+let toqueLongo=null;
+$('#lista').addEventListener('pointerdown',e=>{const it=e.target.closest('[data-id]');toqueLongo=null;if(!it||e.button>0)return;
+  const t={id:it.dataset.id,x:e.clientX,y:e.clientY,feito:false};
+  t.h=setTimeout(()=>{t.feito=true;if(selecao&&selecao.has(t.id))return;entrarSelecao(t.id)},500);toqueLongo=t});
+$('#lista').addEventListener('pointermove',e=>{const t=toqueLongo;if(t&&!t.feito&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>10){clearTimeout(t.h);toqueLongo=null}});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>$('#lista').addEventListener(ev,()=>{if(toqueLongo)clearTimeout(toqueLongo.h)}));
+$('#lista').addEventListener('contextmenu',e=>{const it=e.target.closest('[data-id]');if(!it)return;e.preventDefault();const t=toqueLongo;
+  if(t){clearTimeout(t.h);if(t.feito)return;t.feito=true} // no Android o toque longo também dispara o menu de contexto
+  if(selecao&&!t)alternarSelecao(it.dataset.id);else if(!selecao||!selecao.has(it.dataset.id))entrarSelecao(it.dataset.id)});
+$('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-id]');if(!it)return;
+  if(toqueLongo&&toqueLongo.feito){toqueLongo=null;return} // fim do toque longo: não abre nem desmarca
+  if(selecao){alternarSelecao(it.dataset.id);return}
+  if(it.dataset.id!==caso.id)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form')});
+$('#selBar').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b||!selecao)return;const a=b.dataset.sel;
+  if(a==='sair')return sairSelecao();
+  if(a==='todos'){const vis=laudosVisiveis();if(vis.length&&vis.every(x=>selecao.has(x.id)))vis.forEach(x=>selecao.delete(x.id));else vis.forEach(x=>selecao.add(x.id));return renderLista()}
+  const tipo=a.startsWith('pdf')?'pdf':'docx',acao=a.endsWith('Comp')?'compartilhar':'salvar';
+  gerarVarios(tipo,acao).catch(er=>{setStatus('');alert(`Erro ao gerar ${tipo==='pdf'?'os PDFs':'os arquivos Word'}: `+er.message)})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selecao&&!$('dialog[open]'))sairSelecao()});
+
+/* Gera Word ou PDF de vários laudos de uma vez, sem abrir um por um */
+async function gerarVarios(tipo,acao){
+  const ids=ordemLaudos().map(x=>x.id).filter(id=>selecao&&selecao.has(id));
+  if(!ids.length){alert('Selecione ao menos um laudo.');return}
+  if(caso&&!caso._vazio&&indice.some(x=>x.id===caso.id))await gravarCaso(); // grava antes a edição em andamento (laudo em branco não entra na lista)
+  const atual=caso,docs=[],bloq=[],pend=[],usados=new Set();
+  setStatus(`Preparando ${ids.length} laudo(s)…`);
+  try{
+    for(const id of ids){
+      const c=atual&&id===atual.id?atual:await DB.get('caso:'+id);if(!c)continue;
+      caso=c; // as funções que montam o texto usam o laudo "atual"; volta ao laudo aberto logo em seguida
+      try{
+        let nome=nomeArquivo(tipo);const base=nome.replace(/\.[^.]+$/,'');let k=2;while(usados.has(nome.toLowerCase()))nome=`${base} (${k++}).${tipo}`;
+        const rot=c.numero||'(sem número)';
+        if((c.materiais||[]).some(devInvalida)){bloq.push(rot);continue}
+        const d=montarLaudo(c);if(d.warnings.length)pend.push(`${rot}: ${d.warnings.length} pendência(s)`);
+        usados.add(nome.toLowerCase());docs.push({d,nome});
+      }finally{caso=atual}
+    }
+  }finally{caso=atual}
+  const TIPO=tipo==='pdf'?'PDF':'Word';
+  if(!docs.length){setStatus('');alert(bloq.length?`Nenhum laudo pôde ser gerado: a massa de devolução está maior que a inicial em:\n\n• ${bloq.join('\n• ')}`:'Nenhum laudo encontrado.');return}
+  let msg='';
+  if(bloq.length)msg+=`NÃO serão gerados (massa de devolução maior que a inicial — corrija antes):\n• ${bloq.join('\n• ')}\n\n`;
+  if(pend.length)msg+=`Laudos com pendências:\n• ${pend.join('\n• ')}\n\n`;
+  if(msg&&!confirm(msg+`Gerar ${docs.length} arquivo(s) ${TIPO} mesmo assim?`)){setStatus('');return}
+  const files=[];
+  for(const [k,x] of docs.entries()){setStatus(`Gerando ${TIPO} ${k+1} de ${docs.length}…`);
+    const blob=tipo==='pdf'?await montarPdf(x.d):docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
+  if(await entregarVarios(files,acao)){files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
+}
+async function entregarVarios(files,acao){
+  const n=files.length,nomes=files.map(f=>f.name);
+  const aoPdf=()=>gerarVarios('pdf','compartilhar').catch(e=>alert('Erro ao gerar os PDFs: '+e.message));
+  if(acao==='compartilhar'){
+    if(navigator.canShare&&navigator.canShare({files})){
+      try{await navigator.share({files,title:n===1?nomes[0]:`${n} laudos`});setStatus(n===1?'Laudo compartilhado.':`${n} laudos compartilhados.`);return true}
+      catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
+        if(e.name==='NotAllowedError'){botaoCompartilhar(files);return true}}}
+    await baixarVarios(files);avisoSemCompartilhar(nomes,aoPdf);return true}
+  await baixarVarios(files);
+  setStatus(n===1?`"${nomes[0]}" salvo no aparelho (pasta Downloads).`:`${n} arquivos salvos no aparelho (pasta Downloads). Se o navegador perguntar, permita baixar vários arquivos.`);return true}
+async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
-$('#bDup').onclick=()=>{const n=clone(caso);n.id=uid();n.criadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado()};
+$('#bDup').onclick=()=>{const n=clone(caso);n.id=uid();n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado()};
 $('#bDel').onclick=async()=>{if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste computador? Esta ação não pode ser desfeita.`))return;
   await DB.del('caso:'+caso.id);indice=indice.filter(x=>x.id!==caso.id);await DB.set('indice',indice);
-  if(indice.length)await abrirCaso([...indice].sort((a,b)=>b.atualizadoEm-a.atualizadoEm)[0].id);else{caso=novoCaso();renderForm();alterado()}renderLista()};
+  if(indice.length)await abrirCaso(ordemLaudos()[0].id);else{caso=novoCaso();renderForm();alterado()}renderLista()};
 
 /* ================= Backup ================= */
 function baixar(blob,nome){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -1115,7 +1204,7 @@ $('#bImp').onclick=()=>$('#fImp').click();
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
     if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Laudos com o mesmo identificador serão substituídos. As configurações também serão restauradas.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
-    for(const c of d.casos){await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
+    for(const c of d.casos){await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
     await DB.set('indice',indice);if(d.cfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
@@ -1754,6 +1843,10 @@ async function gerarDocx(acao='salvar'){
   if(bloqueioMassa())return;
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
+  const blob=docxBlob(d);
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}
+}
+function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
   const docRels=[],media=[];let rn=10;
   const color=cfg.cor.replace('#','').toUpperCase();
@@ -1793,8 +1886,7 @@ async function gerarDocx(acao='salvar'){
   const W='application/vnd.openxmlformats-officedocument.wordprocessingml';
   files.unshift({name:'[Content_Types].xml',data:enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${W}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${W}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${W}.settings+xml"/><Override PartName="/word/header1.xml" ContentType="${W}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${W}.footer+xml"/></Types>`)});
   media.forEach(m=>files.push(m));
-  const blob=zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}
+  return zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }
 const nomeArquivo=ext=>`${(String(caso.numero||'').trim()||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`; // nome do arquivo = só o nº do laudo
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
@@ -1830,18 +1922,21 @@ async function concluirLaudo(nome){
   if(document.body.dataset.view&&document.body.dataset.view!=='form'&&matchMedia('(max-width:860px)').matches)mudarVista('form');
   $('#form').scrollTop=0;
   setTimeout(()=>setStatus(`"${nome}" gerado. O laudo concluído está salvo na lista; a tela está pronta para um novo laudo.`),50)}
-function avisoSemCompartilhar(nome){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
-  setStatus(`"${nome}" salvo no aparelho (pasta Downloads).`);
+function avisoSemCompartilhar(nome,aoPdf){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
+  const nomes=Array.isArray(nome)?nome:[nome],varios=nomes.length>1;
+  setStatus(varios?`${nomes.length} arquivos salvos no aparelho (pasta Downloads).`:`"${nomes[0]}" salvo no aparelho (pasta Downloads).`);
   let d=$('#dlgShare');if(!d){d=document.createElement('dialog');d.id='dlgShare';document.body.appendChild(d)}
-  const word=/\.docx$/i.test(nome);
+  const word=nomes.some(x=>/\.docx$/i.test(x));
   d.innerHTML=`<div class="dlg-h"><h3>Compartilhar</h3><button class="ghost" data-close>✕</button></div><div class="dlg-b"><p style="margin-top:0">${word?'O navegador não permite que aplicativos web compartilhem arquivos <b>Word</b> diretamente (só PDF, imagens e textos).':'Este navegador não permite compartilhar arquivos diretamente.'}</p>
-    <p>O arquivo <b>${esc(nome)}</b> foi <b>salvo no aparelho</b>. Para enviá-lo, abra o app <b>Arquivos</b> (pasta <b>Downloads</b>), toque e segure o arquivo e escolha <b>Compartilhar</b>.${word?' Ou, no WhatsApp, use 📎 → Documento e escolha o arquivo.':''}</p>
-    ${word&&navigator.canShare?'<p>Se preferir, compartilhe o laudo em <b>PDF</b>, que abre direto as opções de compartilhamento.</p>':''}</div>
+    <p>${varios?`Os arquivos <b>${nomes.map(esc).join(', ')}</b> foram <b>salvos no aparelho</b>. Para enviá-los, abra o app <b>Arquivos</b> (pasta <b>Downloads</b>), toque e segure os arquivos e escolha <b>Compartilhar</b>.`:`O arquivo <b>${esc(nomes[0])}</b> foi <b>salvo no aparelho</b>. Para enviá-lo, abra o app <b>Arquivos</b> (pasta <b>Downloads</b>), toque e segure o arquivo e escolha <b>Compartilhar</b>.`}${word?` Ou, no WhatsApp, use 📎 → Documento e escolha ${varios?'os arquivos':'o arquivo'}.`:''}</p>
+    ${word&&navigator.canShare?`<p>Se preferir, compartilhe ${varios?'os laudos':'o laudo'} em <b>PDF</b>, que abre direto as opções de compartilhamento.</p>`:''}</div>
     <div class="dlg-f"><button data-close>OK</button>${word&&navigator.canShare?'<button class="pri" id="shPdf">📤 Compartilhar PDF</button>':''}</div>`;
-  d.showModal();const bp=d.querySelector('#shPdf');if(bp)bp.onclick=()=>{d.close();gerarPdf('compartilhar').catch(e=>alert('Erro ao gerar o PDF: '+e.message))}}
+  d.showModal();const bp=d.querySelector('#shPdf');if(bp)bp.onclick=()=>{d.close();(aoPdf||(()=>gerarPdf('compartilhar').catch(e=>alert('Erro ao gerar o PDF: '+e.message))))()}}
 function botaoCompartilhar(file){ // quando a geração demora, o navegador exige um novo toque para compartilhar
+  const files=Array.isArray(file)?file:[file];
   let b=$('#shareNow');if(!b){b=document.createElement('button');b.id='shareNow';b.className='pri';b.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99;padding:12px 20px;box-shadow:0 2px 10px #0004';document.body.appendChild(b)}
-  b.textContent=`📤 Toque para compartilhar "${file.name}"`;b.onclick=async()=>{b.remove();try{await navigator.share({files:[file],title:file.name})}catch(e){}}}
+  const tit=files.length>1?`${files.length} laudos`:files[0].name;
+  b.textContent=`📤 Toque para compartilhar ${files.length>1?tit:'"'+tit+'"'}`;b.onclick=async()=>{b.remove();try{await navigator.share({files,title:tit})}catch(e){}}}
 
 /* ================= PDF (gerado no próprio app) ================= */
 const PDF_W={"Helvetica":[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,761,556,556,222,556,333,1000,556,556,333,1000,667,333,1000,556,611,556,556,222,222,333,333,350,556,1000,333,1000,500,333,944,556,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],"Helvetica-Bold":[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,761,556,611,278,556,500,1000,556,556,333,1000,667,333,1000,611,611,611,611,278,278,500,500,350,556,1000,333,1000,556,333,944,611,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]};
@@ -2027,6 +2122,8 @@ document.body.dataset.view='form';
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<3)salvarCfg()}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
+  // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
+  if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
   const at=await DB.get('atual');
   if(at&&await DB.get('caso:'+at))await abrirCaso(at);
   else{caso=novoCaso();renderForm();renderLista();atualizarPreviewAgora()}
