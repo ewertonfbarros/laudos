@@ -43,6 +43,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #lista .it.sel .ck{background:var(--c);border-color:var(--c)}
 #selBar{padding:8px 10px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--c) 8%,#fff);display:flex;flex-direction:column;gap:6px}
 #selBar[hidden]{display:none}
+.bal-auto{padding:7px 9px;border:1px dashed var(--line);border-radius:6px;font-size:13px;background:#f8faff}.bal-auto small{color:var(--mut)}
 #selBar .sb-top{display:flex;align-items:center;gap:6px}#selBar .sb-top b{flex:1;font-size:13px;white-space:nowrap}
 #selBar .sb-bts{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px 6px;align-items:center}#selBar .sb-bts span{font-size:12px;color:var(--mut)}#selBar .sb-bts button{white-space:nowrap}#selBar .sb-del{grid-column:span 2}#selBar .sb-del,[data-act="delLaudo"]{color:#c0262d}
 #form{overflow:auto;padding:14px;min-height:0}
@@ -325,7 +326,7 @@ const DEFAULT_CFG={
   delegados:[],
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
-  balancas:['Marte AL 500','Toledo 9094'],
+  balancas:['Marte AL 500','Toledo 9094','AMIRA'],
   espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo NICOLET iS10 da marca Thermo Scientific'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
@@ -413,7 +414,7 @@ async function gravarCaso(){
   }catch(err){setStatus('Erro ao salvar: '+err.message)}
 }
 const salvarCaso=debounce(gravarCaso,500);
-function alterado(){if(caso)delete caso._vazio;setStatus('Salvando…');salvarCaso();atualizarPreview()}
+function alterado(){if(caso)delete caso._vazio;setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
 
 /* ================= Geração dos textos ================= */
 function textoEmbalagem(m,n){
@@ -478,6 +479,12 @@ const resquicio=m=>!ehComp()&&m.tipoMassa==='Resquício';
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
 const devInvalida=m=>{if(ehComp()||resquicio(m)||m.semDevolucao)return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return m.unid==='kg'?md>mi:md>=mi};
+/* Balança: Marte para massas em gramas (automático); Toledo ou AMIRA para quilogramas (o perito escolhe) */
+const ehBalKg=b=>/toledo|amira/i.test(b||'');
+function balancaG(){return [cfg.balanca,...(cfg.balancas||[])].find(b=>/marte/i.test(b||''))||[cfg.balanca,...(cfg.balancas||[])].find(b=>b&&!ehBalKg(b))||'Marte AL 500'}
+function balancasKg(){const l=[...new Set([...(cfg.balancas||[]),cfg.balanca].filter(ehBalKg))];return l.length?l:['Toledo 9094','AMIRA']}
+function unidadesDe(c){const ms=(c.materiais||[]);return{g:ms.some(m=>m.unid!=='kg'),kg:ms.some(m=>m.unid==='kg')}}
+const balancaKgDe=c=>c.balancaKg||(ehBalKg(c.balanca)?c.balanca:''); // laudos antigos: aproveita a balança escolhida antes
 const msgDev=m=>m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
 function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(i):'').filter(Boolean);
   if(L.length){alert(`A massa de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
@@ -563,7 +570,10 @@ function montarLaudo(c){
 
   // 3. Massas
   H(3,'AFERIÇÃO DE MASSA DOS MATERIAIS QUESTIONADOS');
-  B.push({t:'caption',runs:[T(`Tabela 1 – Indica os valores de massas dos materiais aferidos na balança "${c.balanca||cfg.balanca}", desta Gerência.`)]});
+  {const u=unidadesDe(c),bg=balancaG(),bk=balancaKgDe(c)||'________';
+   if(u.kg&&!balancaKgDe(c))W.push('Escolha a balança usada nas massas em quilogramas (Toledo ou AMIRA), no início dos itens periciados.');
+   const txt=u.kg&&u.g?`nas balanças "${bg}" (massas em gramas) e "${bk}" (massas em quilogramas)`:`na balança "${u.kg?bk:bg}"`;
+   B.push({t:'caption',runs:[T(`Tabela 1 – Indica os valores de massas dos materiais aferidos ${txt}, desta Gerência.`)]})}
   const comp=ehComp(c);
   if(comp){
     const rows=[];
@@ -853,7 +863,7 @@ function renderForm(){
   <div class="card"><h2>2–5. Itens periciados <span class="hint" style="font-weight:400">foto · descrição · massa · exame · resultado</span><span class="sp"></span>
 </h2>
     <div class="grid" style="margin-bottom:10px">
-      <div class="c4"><label>Balança</label><select data-k="balanca">${opt([...new Set([...cfg.balancas,c.balanca].filter(Boolean))],c.balanca||cfg.balanca)}</select></div>
+      <div class="c4" id="balBox">${balBoxHTML()}</div>
       <div class="c5"><label>Espectrômetro (FTIR)</label><select data-k="espectrometro">${opt([...new Set([...cfg.espectrometros,c.espectrometro].filter(Boolean))],c.espectrometro||cfg.espectrometro)}</select></div>
       <div class="c3"><label>Lacre de origem (sigla)</label><select data-k="lacreSigla">${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],c.lacreSigla||cfg.lacreSigla)}</select></div>
     </div>
@@ -976,7 +986,12 @@ function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).
   if(resquicio(m))return'';
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
-function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc()}
+function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal()}
+function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
+  if(!u.kg)return `<label>Balança</label><div class="bal-auto" title="Massas em gramas: balança escolhida automaticamente">⚖️ ${esc(balancaG())} <small>(automática: massas em gramas)</small></div>`;
+  return `<label>Balança das massas em kg${u.g?` <small style="font-weight:400">(gramas: ${esc(balancaG())})</small>`:''}</label><select data-k="balancaKg" class="${bk?'':'falta'}"><option value="">Escolha: Toledo ou AMIRA</option>${balancasKg().map(b=>`<option ${b===bk?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
+let _balSig='';
+function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),sig=`${caso.id}|${u.g}|${u.kg}`;if(sig===_balSig&&b.innerHTML)return;_balSig=sig;b.innerHTML=balBoxHTML()}
 
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
@@ -1770,7 +1785,7 @@ function abrirCfg(){
    <div class="c9"><label>Brasão / logo (PNG ou JPG)</label><div style="display:flex;gap:8px;align-items:center">${c.logo?`<img src="${c.logo}" style="height:40px">`:''}<input type="file" id="cfgLogo" accept="image/*" style="width:auto">${c.logo?'<button class="sm" id="cfgLogoDel">Remover</button>':''}</div></div>
    <div class="sec">Textos fixos</div>
    ${f('diretoriaIntro','Diretoria (parágrafo inicial)','c6')}${f('diretoriaGuarda','Diretoria (guarda do material)','c6')}
-   ${f('balanca','Balança','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}
+   ${f('balanca','Balança das massas em gramas (Marte)','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}
    ${f('natureza','Natureza padrão','c8')}${f('destino','Destino padrão','c4')}
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
    <div class="sec">Google Drive</div>
@@ -1780,7 +1795,7 @@ function abrirCfg(){
    <div class="c12 hint">Para cadastrar no Google Cloud — Origem JavaScript autorizada: <b style="user-select:all">${esc(location.origin)}</b> · URI de redirecionamento autorizado: <b style="user-select:all">${esc(GD.redirect())}</b></div>
    <div class="c12" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm" id="gdCon">Conectar / testar Google Drive</button><button class="sm danger" id="gdDes">Desconectar</button><span class="hint" id="gdSt"></span></div>
    <div class="sec">Listas (uma opção por linha)</div>
-   ${[['delegados','Delegados',6],['delegacias','Tipos de delegacia',6],['municipios','Municípios',6],['balancas','Balanças',3],['espectrometros','Espectrômetros (texto após "no espectrômetro")',3],['siglasLacre','Siglas de lacre',3]].map(([k,lab,cls])=>`<div class="c${cls}"><label>${lab} (${(c[k]||[]).length})</label><textarea data-lista="${k}" rows="${cls===6?8:3}">${esc((c[k]||[]).join('\n'))}</textarea></div>`).join('')}
+   ${[['delegados','Delegados',6],['delegacias','Tipos de delegacia',6],['municipios','Municípios',6],['balancas','Balanças (nomes com Toledo ou AMIRA = kg)',3],['espectrometros','Espectrômetros (texto após "no espectrômetro")',3],['siglasLacre','Siglas de lacre',3]].map(([k,lab,cls])=>`<div class="c${cls}"><label>${lab} (${(c[k]||[]).length})</label><textarea data-lista="${k}" rows="${cls===6?8:3}">${esc((c[k]||[]).join('\n'))}</textarea></div>`).join('')}
    <div class="sec">Substâncias (resultado e discussão)</div>
    <div class="c12" id="cfgSubs">${c.subs.map(subHTML).join('')}</div>
    <div class="c12"><button class="sm" id="addSub">+ Substância</button> <span class="hint">"Controlada" entra no parágrafo da Portaria 344/98; as não controladas (adulterantes) ganham parágrafo próprio.</span></div>
@@ -2133,7 +2148,7 @@ document.body.dataset.view='form';
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<3)salvarCfg()}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<3)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
