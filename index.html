@@ -81,6 +81,7 @@ dialog::backdrop{background:#0006}
 .rowed{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
 .filled{background:#ecfdf3!important;transition:background 1.5s}
 .falta{background:#fff7d6!important;border-color:#e0a800!important}
+.massa-erro{background:#fdecec!important;border-color:#c0262d!important}
 .foto-bts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 .fim-bts{display:flex;gap:8px;flex-wrap:wrap}.fim-bts button{flex:1 1 140px}
 .info-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
@@ -462,6 +463,10 @@ const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():e
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
 const resquicio=m=>!ehComp()&&m.tipoMassa==='Resquício';
+// Massa de devolução precisa ser menor que a inicial (parte da alíquota é consumida no exame)
+const devInvalida=m=>{if(ehComp()||resquicio(m)||m.semDevolucao)return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);return!isNaN(mi)&&!isNaN(md)&&md>=mi};
+function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(i):'').filter(Boolean);
+  if(L.length){alert(`A massa de devolução não pode ser maior ou igual à massa inicial (${L.length>1?'itens':'item'} ${L.join(', ')}). Corrija antes de gerar o laudo.`);return true}return false}
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
 const encComp=m=>!!m.encComp&&semPositivo(m);
 // Exames montados a partir dos resultados: cada substância marcada (positivo ou negativo) traz o seu exame.
@@ -560,7 +565,7 @@ function montarLaudo(c){
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
     if(isNaN(mi))W.push(`Material ${L[i]}: massa inicial não informada.`);
     if(!m.semDevolucao&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
-    if(!m.semDevolucao&&!isNaN(md)&&!isNaN(mi)&&md>=mi)W.push(`Material ${L[i]}: massa de devolução maior ou igual à inicial.`);
+    if(!m.semDevolucao&&!isNaN(md)&&!isNaN(mi)&&md>=mi)W.push(`Material ${L[i]}: massa de devolução maior ou igual à inicial (corrija: o laudo não será gerado assim).`);
     return[[Bd(L[i])],[T(isNaN(mi)?'—':massaCompleta(mi,u))],[T(m.tipoMassa)],[T(m.semDevolucao?'Sem devolução':isNaN(md)?'—':massaCompleta(md,u))]];
   });
   B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
@@ -904,7 +909,7 @@ function itemHTML(m,i){
        <div class="c9 hint" style="align-self:end">Resquício: todo o material é consumido nos exames. Não há massa inicial nem massa de devolução.</div>`
        :`${mk('massa','Massa inicial','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
        ${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
-       ${m.semDevolucao?'':mk('massaDev','Massa de devolução','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
+       ${m.semDevolucao?'':mk('massaDev','Massa de devolução','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"${devInvalida(m)?' class="massa-erro"':''}`)}
        ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
@@ -942,6 +947,7 @@ function itemHTML(m,i){
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   if(resquicio(m))return'';
+  if(devInvalida(m))return'<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução deve ser menor que a massa inicial.</span>';
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
 function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc()}
 
@@ -981,12 +987,22 @@ function onEdit(e){
     alterado();return}
   if(el.dataset.mk){
     const i=+el.dataset.mi,m=caso.materiais[i],k=el.dataset.mk;
+    if((k==='massa'||k==='massaDev')&&e.type==='change'){ // ao sair do campo: confere a regra devolução < inicial
+      m[k]=v;
+      if(k==='massaDev'&&devInvalida(m)){m.massaDev='';el.value='';aviso('A massa de devolução não pode ser maior ou igual à massa inicial. Digite novamente.',true);setTimeout(()=>el.focus(),50)}
+      else if(k==='massa'&&devInvalida(m))aviso('A massa inicial ficou menor ou igual à de devolução. Corrija uma das duas.',true);
+      const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
+      const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m);const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);
+      alterado();return}
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     m[k]=v;
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
     else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
+    if(k==='massa'||k==='massaDev'){
+      const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
+      const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
     if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=avisoLacre(x.lacre)})}
     alterado();
   }
@@ -1701,6 +1717,7 @@ function xdrawing(rid,cx,cy,name,borda=true){const id=drawId++;return`<w:r><w:dr
 function fit(w,h,maxW,maxH){const k=Math.min(maxW/w,maxH/h);return[Math.round(w*k),Math.round(h*k)]}
 
 async function gerarDocx(acao='salvar'){
+  if(bloqueioMassa())return;
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
@@ -1892,6 +1909,7 @@ async function montarPdf(d){
   put(`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R >>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(partes,{type:'application/pdf'})}
 async function gerarPdf(acao='salvar'){
+  if(bloqueioMassa())return;
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
   setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}}
