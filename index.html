@@ -862,6 +862,8 @@ function partesPP(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4
   if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.ppAno||anoAtual()}}
 function partesProtocolo(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4})$/);
   if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.protAno||anoAtual()}}
+function partesPC(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4})$/);
+  if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.pcAno||anoAtual()}}
 function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
@@ -878,7 +880,7 @@ function encCompHTML(){
   return `<div class="c12 sec">Encaminhamento para exame complementar (${l.length>1?'Materiais ':'Material '}${l.join(', ')})</div>
     <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="00000000" inputmode="numeric" autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div>
       <div class="hint lacre-av" id="lavEnc">${avisoLacre(c.lacreEncComp)}</div></div>
-    <div class="c6"><label>Protocolo do exame complementar</label><input data-k="protComp" value="${esc(c.protComp||'')}" placeholder="pode ser informado depois" autocomplete="off"></div>`}
+    ${(()=>{const pc=partesPC(c.protComp);return `<div class="c6"><label>Protocolo do exame complementar nº</label><div class="num-row"><input data-pc="num" value="${esc(pc.num)}" placeholder="pode ser informado depois" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pc="ano">${opt(anosOpcoes(pc.ano),pc.ano)}</select></div></div>`})()}`}
 function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()+encCompHTML()}
 function itemHTML(m,i){
   const L=letra(i);const ex=cfg.exames.map(e=>[e.id,e.rotulo]).concat([['livre','Texto livre']]);
@@ -969,6 +971,8 @@ function onEdit(e){
     caso.numero=n.seq?`${PREFIXO_LAUDO}.${n.ano}.${n.seq}${n.seq.includes('-')?'':SUFIXO_LAUDO}`:'';if(n.seq)el.classList.remove('falta');alterado();return}
   if(el.dataset.prot){const p=partesProtocolo(caso.protocolo);p[el.dataset.prot]=String(v).trim();caso.protAno=p.ano;
     caso.protocolo=p.num?`${p.num}/${p.ano}`:'';if(p.num)el.classList.remove('falta');alterado();return}
+  if(el.dataset.pc){const p=partesPC(caso.protComp);p[el.dataset.pc]=String(v).trim();caso.pcAno=p.ano;
+    caso.protComp=p.num?`${p.num}/${p.ano}`:'';alterado();return}
   if(el.dataset.pp){const p=partesPP(caso.protPreliminar);p[el.dataset.pp]=String(v).trim();caso.ppAno=p.ano;
     caso.protPreliminar=p.num?`${p.num}/${p.ano}`:'';alterado();return}
   if(el.dataset.ik){const x=infosDe(caso)[+el.dataset.ii];if(x){x[el.dataset.ik]=v;el.classList.remove('falta');alterado()}return}
