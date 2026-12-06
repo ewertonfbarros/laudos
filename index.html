@@ -360,6 +360,13 @@ function atualizarCatalogo(c,vSalvo){
   DEFAULT_CFG.exames.forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
   DEFAULT_CFG.subs.forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))});
   c.catalogoV=3;return c}
+// Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
+const LISTAS_344={
+  coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
+  mac:[{a:'o',n:'Tetrahidrocanabinol (THC)',l:'F2'},{a:'a',n:'Cannabis sativa Lineu (MACONHA)',l:'E'}],
+  mdma:[{a:'o',n:'MDMA (3,4-metilenodioximetanfetamina)',l:'F2'}],
+  mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}]};
+const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',F2:'de substâncias psicotrópicas de uso proscrito no Brasil',F3:'de substâncias precursoras de uso proscrito no Brasil',E:'de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'};
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
@@ -457,13 +464,13 @@ const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():e
 const resquicio=m=>!ehComp()&&m.tipoMassa==='Resquício';
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
 const encComp=m=>!!m.encComp&&semPositivo(m);
-// Exame escolhido + exames das substâncias marcadas como positivas (ex.: cocaína e maconha → os dois colorimétricos).
-// Partes repetidas (como o FTIR) entram uma vez só.
+// Exames montados a partir dos resultados: cada substância marcada (positivo ou negativo) traz o seu exame.
+// Partes repetidas (como o FTIR) entram uma vez só. Laudos antigos com "Texto livre" mantêm o texto digitado.
 function textoExame(m){
-  const base=m.exame==='livre'?(m.exameLivre||'').trim().replace(/\.$/,''):((cfg.exames.find(x=>x.id===m.exame)||{}).texto||(m.exame==='ftir'?'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}':''));
-  const ids=[...new Set(cfg.subs.filter(s=>m.res&&m.res[s.id]==='P').map(s=>SUB_EXAME[s.id]||s.id))].filter(id=>id!==m.exame);
-  const ext=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
-  const partes=[];[base,...ext].forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
+  if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
+  const ids=[...new Set(cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N')).map(s=>SUB_EXAME[s.id]||s.id))];
+  const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
   const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
   return txt.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro);
@@ -592,8 +599,16 @@ function montarLaudo(c){
   P('De acordo com o artigo 66 da Lei nº 11.343/2006, serão consideradas substâncias entorpecentes ou capazes de determinar dependência física ou psíquica aquelas que assim forem especificadas em lei ou relacionadas pelo Serviço Nacional de Fiscalização de Medicina e Farmácia, do Ministério da Saúde.',{ind:'first'});
   const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
-  const ctrl=subsPos.filter(s=>s.controlada&&s.disc.trim());
-  if(ctrl.length)P('Conforme a portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+juntar(ctrl.map(s=>s.disc.trim().replace(/\.$/,'')))+'.',{ind:'first'});
+  const ctrl=subsPos.filter(s=>s.controlada&&(LISTAS_344[s.id]||s.disc.trim()));
+  if(ctrl.length){
+    // agrupa por lista: "o THC, o MDMA e o MDA estão incluídos na lista F2 …"
+    const grupos={},extras=[];
+    ctrl.forEach(s=>{const it=LISTAS_344[s.id];if(it)it.forEach(x=>{(grupos[x.l]=grupos[x.l]||[]).push(x)});else extras.push(s.disc.trim().replace(/\.$/,''))});
+    const ordem=['F1','F2','F3','E',...Object.keys(grupos).filter(l=>!['F1','F2','F3','E'].includes(l))];
+    const cl=ordem.filter(l=>grupos[l]).map(l=>{const g=grupos[l],fem=g.every(x=>x.a==='a');
+      return juntar(g.map(x=>x.a+' '+x.n))+(g.length>1?(fem?' estão incluídas':' estão incluídos'):(fem?' está incluída':' está incluído'))+' na lista '+l+' '+(LISTA_DESC[l]||'')}).concat(extras);
+    const txt=cl.length>1?cl.slice(0,-1).join('; ')+'; e '+cl[cl.length-1]:cl[0];
+    P('Conforme a portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.',{ind:'first'})}
   const naoCtrl=subsPos.filter(s=>!s.controlada);
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>s.rotulo));
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
@@ -916,10 +931,9 @@ function itemHTML(m,i){
          <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
          ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
        ${massaSec}
-       <div class="sec">Exame e resultado</div>
-       ${sel('exame','Exames','c6',ex)}
-       ${m.exame==='livre'?`<div class="c12"><label>Exames (após "foi submetida")</label><input data-mi="${i}" data-mk="exameLivre" value="${esc(m.exameLivre)}" placeholder="ao exame de …"></div>`:''}
-       <div class="c6"><label>Resultado (clique para alternar)</label><div class="chips">${chips}</div></div>
+       <div class="sec">Resultado</div>
+       <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
+         <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div></div>
        ${semPositivo(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
          <label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
