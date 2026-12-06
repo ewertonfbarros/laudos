@@ -793,7 +793,7 @@ const opt=(arr,v)=>arr.map(a=>{const[val,lab]=Array.isArray(a)?a:[a,a];return`<o
 // Caixa de seleção para cores/tonalidades: as mais usadas primeiro, o resto em ordem alfabética,
 // e "Outra (digitar)…" abre um campo para escrever uma cor que não está na lista.
 const TONS_MAIS=['esbranquiçada','amarelada','amarronzada','castanho-esverdeada'];
-const FORMAS_MAIS=['pó','pó e grânulos','pedras','pó, grânulos e pedras'];
+const FORMAS_MAIS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras'];
 const alfa=a=>[...a].sort((x,y)=>x.localeCompare(y,'pt-BR'));
 function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
   const v=m[k]||'',todos=[...mais,...lista],outro=!!m['_outro_'+k]||(v!==''&&!todos.includes(v));
