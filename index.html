@@ -343,14 +343,14 @@ const DEFAULT_CFG={
 };
 if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','res'];
+const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
-  override:false,textoManual:'',massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
+  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
-  investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',encData:'',encHora:'',
+  investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',lacreEncComp:'',protComp:'',encData:'',encHora:'',
   docTipo:'Requisição',delegaciaTipo:'',municipio:'',balanca:cfg.balanca,espectrometro:cfg.espectrometro,devTipo:'um',modo:'padrao'}}
 
 /* ================= Armazenamento (IndexedDB local) ================= */
@@ -432,9 +432,18 @@ function textoComplementar(m){
   else ident=`sendo ${juntar(A.map((_,k)=>ids[k]?`o tubo ${rots[k]} identificado como “${ids[k]}”`:'').filter(Boolean))}, e os demais sem identificação`;
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} (${juntar(rots)}) de ${descConteudo(m)}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
 const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehComp()?textoComplementar(m):textoGerado(m);
+// Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
+const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
+const encComp=m=>!!m.encComp&&semPositivo(m);
+// Exame principal + exames adicionais (ex.: colorimétrico da cocaína e o da maconha no mesmo material).
+// Partes repetidas (como o FTIR) entram uma vez só.
 function textoExame(m){
-  if(m.exame==='livre')return (m.exameLivre||'').trim().replace(/\.$/,'')||'[exames]';
-  const e=cfg.exames.find(x=>x.id===m.exame);return e?e.texto.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro):'[exames]';
+  const base=m.exame==='livre'?(m.exameLivre||'').trim().replace(/\.$/,''):((cfg.exames.find(x=>x.id===m.exame)||{}).texto||'');
+  const ext=(m.exAdic||[]).filter(id=>id!==m.exame).map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  const partes=[];[base,...ext].forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
+  if(!partes.length)return'[exames]';
+  const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
+  return txt.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro);
 }
 
 /* ================= Montagem do laudo (modelo de blocos) ================= */
@@ -545,7 +554,9 @@ function montarLaudo(c){
     const parts=[];
     if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.neg)));
     if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.pos)));
-    const t=parts.join(' e ')||'[resultado]';
+    let t=parts.join(' e ')||'[resultado]';
+    if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
+      t+=sid?', sendo identificada a presença de '+sid:', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
     let g=gR.find(x=>x.t===t);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
   });
   const rr=[];gR.forEach((g,k)=>{const sj=sujeito(g.l);if(k)rr.push(T(' '));rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
@@ -589,6 +600,15 @@ function montarLaudo(c){
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
     lacresDev.filter(l=>!lacreOk(l)).forEach(l=>W.push(`Confira o lacre de devolução ${l} (os lacres têm 8 dígitos e começam com 0).`))}
+  const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
+  if(encL.length){
+    const pl=encL.length>1,lac=String(c.lacreEncComp||'').trim(),prot=String(c.protComp||'').trim();
+    P([T(pl?'Alíquotas dos Materiais ':'Uma alíquota do Material '),...listaRuns(encL),T(pl?' foram encaminhadas':' foi encaminhada'),
+      T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado por `),Bd(lac||'________'),
+      T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'});
+    if(!lac)W.push('Informe o lacre do envelope de encaminhamento para exame complementar.');
+    else if(!lacreOk(lac))W.push(`Confira o lacre de encaminhamento ${lac} (os lacres têm 8 dígitos e começam com 0).`);
+    if(!prot)W.push('Protocolo do exame complementar ainda não informado (adicione quando estiver disponível).')}
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
   P(`Nada mais havendo a lavrar é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'} que, relatado pelo signatário, vai devidamente assinado digitalmente pelo mesmo.`,{ind:'first'});
@@ -802,7 +822,13 @@ function encDevHTML(){
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
     <div class="c4"><label>Lacre(s) de devolução</label><div class="lacre-row"><input data-k="lacreDevolucao" value="${esc(c.lacreDevolucao)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"><button class="sm" data-scan="dev" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
       <div class="hint lacre-av" id="lavDev">${(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}</div></div>`:''}`}
-function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()}
+function encCompHTML(){
+  const c=caso,l=c.materiais.map((m,i)=>encComp(m)?letra(i):'').filter(Boolean);if(!l.length)return'';
+  return `<div class="c12 sec">Encaminhamento para exame complementar (${l.length>1?'Materiais ':'Material '}${l.join(', ')})</div>
+    <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="00000000" inputmode="numeric" autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div>
+      <div class="hint lacre-av" id="lavEnc">${avisoLacre(c.lacreEncComp)}</div></div>
+    <div class="c6"><label>Protocolo do exame complementar</label><input data-k="protComp" value="${esc(c.protComp||'')}" placeholder="pode ser informado depois" autocomplete="off"></div>`}
+function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()+encCompHTML()}
 function itemHTML(m,i){
   const L=letra(i);const ex=cfg.exames.map(e=>[e.id,e.rotulo]).concat([['livre','Texto livre']]);
   const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
@@ -861,8 +887,13 @@ function itemHTML(m,i){
        ${massaSec}
        <div class="sec">Exame e resultado</div>
        ${sel('exame','Exames','c6',ex)}
+       ${cfg.exames.filter(e=>e.id!==m.exame).length?`<div class="c6"><label>Exames adicionais</label><div class="chips">${cfg.exames.filter(e=>e.id!==m.exame).map(e=>{const on=(m.exAdic||[]).includes(e.id);return`<button class="chip ${on?'P':''}" data-exadd="${e.id}" data-mi="${i}" title="Clique para incluir/retirar este exame">${on?'✓ ':'+ '}${esc(e.rotulo)}</button>`}).join('')}</div></div>`:''}
        ${m.exame==='livre'?`<div class="c12"><label>Exames (após "foi submetida")</label><input data-mi="${i}" data-mk="exameLivre" value="${esc(m.exameLivre)}" placeholder="ao exame de …"></div>`:''}
        <div class="c6"><label>Resultado (clique para alternar)</label><div class="chips">${chips}</div></div>
+       ${semPositivo(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
+         <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
+         <label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
+         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}
      </div></div></div>`;
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
@@ -891,6 +922,7 @@ function onEdit(e){
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
+    if(el.dataset.k==='lacreEncComp'){const av=$('#lavEnc');if(av)av.textContent=avisoLacre(v)}
     if(el.dataset.k==='lacreDevolucao'){const av=$('#lavDev');if(av)av.textContent=String(v).split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}
     if(el.dataset.k==='docNumero'&&String(v).includes(',')){const pos=el.selectionStart;el.value=String(v).replace(/,/g,'.');caso.docNumero=el.value;try{el.setSelectionRange(pos,pos)}catch(_){}}
     if(el.dataset.k==='docSemNum'){const n=$('[data-k="docNumero"]');if(n){if(v){caso.docNumero='';n.value=''}n.disabled=!!v}}
@@ -918,7 +950,8 @@ F.addEventListener('input',onEdit);F.addEventListener('change',onEdit);
 F.addEventListener('click',async e=>{
   const b=e.target.closest('[data-scan]');if(!b||b.disabled)return;e.preventDefault();e.stopPropagation();
   const cod=await lerCodigoBarras();if(!cod)return;
-  if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
+  if(b.dataset.scan==='enc'){const f=$('[data-k="lacreEncComp"]');if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
+  else if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
   else{const f=$('[data-k="lacreDevolucao"]');if(!f)return;const atual=f.value.split(/[,;]/).map(s=>s.trim()).filter(Boolean);
     if(atual.includes(cod)){aviso('Esse lacre já está na lista de devolução.');return}
     f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
@@ -930,7 +963,12 @@ function ativar(i){if(i===itemAtivo)return;itemAtivo=i;$$('.item').forEach(x=>x.
 
 F.addEventListener('click',async e=>{
   const chip=e.target.closest('[data-chip]');
-  if(chip){const m=caso.materiais[+chip.dataset.mi];m.res=m.res||{};const v=m.res[chip.dataset.chip]||'';m.res[chip.dataset.chip]=v===''?'P':v==='P'?'N':'';renderItens();alterado();return}
+  if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
+    // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
+    if(m.res[sid]==='P'&&m.exame!==sid&&cfg.exames.some(x=>x.id===sid)&&!(m.exAdic||[]).includes(sid)){m.exAdic=[...(m.exAdic||[]),sid];aviso('Exame de '+(cfg.subs.find(s=>s.id===sid)||{rotulo:sid}).rotulo+' incluído nos exames adicionais.')}
+    renderItens();alterado();return}
+  const exadd=e.target.closest('[data-exadd]');
+  if(exadd){const m=caso.materiais[+exadd.dataset.mi],id=exadd.dataset.exadd;const s=new Set(m.exAdic||[]);s.has(id)?s.delete(id):s.add(id);m.exAdic=[...s];renderItens();alterado();return}
   const drop=e.target.closest('[data-drop]');if(drop){$(`[data-file="${drop.dataset.drop}"]`).click();return}
   const cb=e.target.closest('[data-camb]');if(cb){$(`[data-cam="${cb.dataset.camb}"]`).click();return}
   const gb=e.target.closest('[data-galb]');if(gb){$(`[data-file="${gb.dataset.galb}"]`).click();return}
