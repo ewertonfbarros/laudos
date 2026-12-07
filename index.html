@@ -1030,7 +1030,7 @@ function itemHTML(m,i){
   const massaSec=ehObj(m)?'':comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
        ${aliqsDe(m).map((a,k)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(L,k)}</b><input data-mi="${i}" data-ai="${k}" data-af="id" value="${esc(a.id)}" placeholder="Identificação no tubo (vazio = sem identificação)"><input data-mi="${i}" data-ai="${k}" data-af="massa" value="${esc(a.massa)}" inputmode="decimal" placeholder="Massa 0,00"><button class="sm danger" data-act="delaliq" data-mi="${i}" data-k="${k}" title="Remover alíquota ${rotAliq(L,k)}" ${aliqsDe(m).length<2?'disabled':''}>✕</button></div>`).join('')}
        <div class="c4"><button class="sm" data-act="addaliq" data-mi="${i}">+ Alíquota</button></div>
-       ${sel('tipoMassa','Tipo de massa','c4',['Bruta','Líquida','Resquício'],false)}
+       ${sel('tipoMassa','Tipo de massa','c4',['Líquida','Bruta','Resquício'],false)}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
    :ehLiq(m)?`<div class="sec">Volume (${uVol(m)}) · medido em proveta</div>
        ${sel('unid','Unidade','c3',[['mL','Mililitros (mL)'],['L','Litros (L)']])}
@@ -1100,14 +1100,16 @@ let _balSig='';
 function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),sig=`${caso.id}|${u.g}|${u.kg}`;if(sig===_balSig&&b.innerHTML)return;_balSig=sig;b.innerHTML=balBoxHTML()}
 
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
-  if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
+  if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'}
+const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
 function aoMudarTipo(m){
-  if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='Bruta';m.override=false;if(m.objJust===undefined)m.objJust=true;
+  if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa=massaPadrao();m.override=false;if(m.objJust===undefined)m.objJust=true;
     if(!m.objModo){m.objModo='campos';m.objNome=m.objNome||'balanca';m.objCor=m.objCor||'';m.objMat=m.objMat||''}return}
-  if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.tipoMassa='Bruta';
+  if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.tipoMassa=massaPadrao();
     if(!['frasco','garrafa','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
   if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};
+  if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
   if(m.tipo==='vegetal'){m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}}
 
 const F=$('#form');
