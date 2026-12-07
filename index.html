@@ -405,7 +405,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['objModo','objNome','objOutro','objFem','objMat','objCor','objMarca','objEstado','objComp','objJust','tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objCor','objMarca','objEstado','objComp','objJust','tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -477,9 +477,16 @@ function textoGerado(m){
   else if(ehLiq(m))desc=descLiquido(m);
   else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
   else desc=`material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`;
+  if(resqDesc(m)){ // resquício: "01 (uma) porção contendo resquício de material ..., [suporte]."
+    const sup=m.resqSup||'emb';let e;
+    if(sup==='obj')e='tendo como suporte '+textoObjetoCampos(m,Math.max(1,parseInt(m.objQtd)||1)).replace(/\.$/,'');
+    else if(sup==='livre')e=String(m.resqSupLivre||'').trim().replace(/\.$/,'')||'[suporte do resquício]';
+    else e=textoEmbalagem(m,n);
+    return `${qtd} contendo resquício de ${desc}${e?', '+e:''}.`}
   const e=textoEmbalagem(m,n);
   return `${qtd} de ${desc}${e?', '+e:''}.`;
 }
+const resqDesc=m=>resquicio(m)&&(m.tipo==='solido'||m.tipo==='vegetal');
 /* ---- Modo "exames complementares": alíquotas em tubos cônicos, sem devolução ---- */
 const ehComp=c=>(c||caso)&&(c||caso).modo==='complementar';
 function aliqsDe(m){if(!Array.isArray(m.aliq)||!m.aliq.length){const n=Math.max(1,parseInt(m.qtd)||1);m.aliq=Array.from({length:n},(_,k)=>({id:'',massa:k===0?(m.massa||''):''}))}return m.aliq}
@@ -501,11 +508,12 @@ function textoComplementar(m){
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} (${juntar(rots)}) de ${descConteudo(m)}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
 /* Objetos sem exame: o texto é montado pelos campos (sugestão editável) ou escrito livremente */
 const OBJETOS=[ // [id, singular, plural, feminino]
-  ['balanca','balança de precisão digital','balanças de precisão digitais',true],['mochila','mochila','mochilas',true],['bolsa','bolsa','bolsas',true],
+  ['balanca','balança de precisão digital','balanças de precisão digitais',true],['deschavador','deschavador','deschavadores',false],['mochila','mochila','mochilas',true],['bolsa','bolsa','bolsas',true],
   ['pochete','pochete','pochetes',true],['sacola','sacola','sacolas',true],['carteira','carteira','carteiras',true],['caixa','caixa','caixas',true],
   ['celular','aparelho celular','aparelhos celulares',false],['estojo','estojo','estojos',false],['recipiente','recipiente','recipientes',false],
   ['pote','pote','potes',false],['prato','prato','pratos',false],['colher','colher','colheres',true],['tesoura','tesoura','tesouras',true],
   ['faca','faca','facas',true],['filme','rolo de filme plástico','rolos de filme plástico',false],['peneira','peneira','peneiras',true],['cartao','cartão','cartões',false]];
+const OBJ_TOPO=['balanca','deschavador']; // mais comuns: ficam no topo da lista
 const MATS_OBJ=['tecido sintético','plástico','metal','couro sintético','couro','papelão','vidro','madeira','borracha'];
 const ESTADOS_OBJ=[['','(não informar)'],['bom','bom'],['regular','regular'],['mau','mau']];
 const objModo=m=>m.objModo||(String(m.descLivre||'').trim()&&!m.objNome?'livre':'campos');
@@ -514,7 +522,8 @@ function pluralPt(nome){const [w,...r]=nome.split(' ');let p;
   return [p,...r].join(' ')}
 function textoObjeto(m){
   if(objModo(m)==='livre'){const t=String(m.descLivre||'').trim();return t?(/[.!?]$/.test(t)?t:t+'.'):'[descrição do objeto].'}
-  const n=Math.max(1,parseInt(m.qtd)||1),o=OBJETOS.find(x=>x[0]===m.objNome);
+  return textoObjetoCampos(m,Math.max(1,parseInt(m.qtd)||1))}
+function textoObjetoCampos(m,n){const o=OBJETOS.find(x=>x[0]===m.objNome);
   let nome,pl,fem;if(o)[,nome,pl,fem]=o;else{nome=String(m.objOutro||'').trim()||'[objeto]';pl=pluralPt(nome);fem=m.objFem!=='m'}
   const mat=String(m.objMat||'').trim(),cor=String(m.objCor||'').trim(),marca=String(m.objMarca||'').trim(),comp=String(m.objComp||'').trim().replace(/\.$/,'');
   const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}`];
@@ -994,6 +1003,16 @@ function encCompHTML(){
       <div class="hint lacre-av" id="lavEnc">${avisoLacre(c.lacreEncComp)}</div></div>
     ${(()=>{const pc=partesPC(c.protComp);return `<div class="c6"><label>Protocolo do exame complementar nº</label><div class="num-row"><input data-pc="num" value="${esc(pc.num)}" placeholder="pode ser informado depois" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pc="ano">${opt(anosOpcoes(pc.ano),pc.ano)}</select></div></div>`})()}`}
 function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()+encCompHTML()}
+function objCamposHTML(m,i){const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
+  const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
+  const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
+  return `<div class="c6"><label>Objeto</label><select data-mi="${i}" data-mk="objNome" data-rr>${opt([...OBJ_TOPO.map(id=>{const x=OBJETOS.find(y=>y[0]===id);return[x[0],x[1]+' ★']}),...alfa(OBJETOS.filter(x=>!OBJ_TOPO.includes(x[0])).map(x=>x[1])).map(n=>{const x=OBJETOS.find(y=>y[1]===n);return[x[0],n]}),['outro','Outro (digitar)…']],ehOutro?'outro':m.objNome)}</select></div>`
+        +(ehOutro?mk('objOutro','Nome do objeto (no singular)','c4','placeholder="ex.: caixa de som"')+sel('objFem','Gênero','c2',[['f','uma'],['m','um']],false):'')
+        +selListaHTML(m,i,'objMat','Material (opcional)','c6',MATS_OBJ)
+        +selListaHTML(m,i,'objCor','Cor predominante (opcional)','c6',CORES.filter(c=>c!=='transparente').concat(['transparente']))
+        +mk('objMarca','Marca (opcional)','c6')
+        +sel('objEstado','Estado de conservação','c6',ESTADOS_OBJ,false)
+        +`<div class="c12"><label>Complemento (opcional, entra no fim da frase)</label><input data-mi="${i}" data-mk="objComp" value="${esc(m.objComp)}" placeholder="ex.: contendo em seu interior diversos fragmentos plásticos vazios"></div>`}
 function itemHTML(m,i){
   const L=letra(i);const ex=cfg.exames.map(e=>[e.id,e.rotulo]).concat([['livre','Texto livre']]);
   const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
@@ -1003,20 +1022,18 @@ function itemHTML(m,i){
   else if(ehObj(m)){const md=objModo(m);
     desc=`<div class="c12"><label>Como descrever</label><select data-mi="${i}" data-mk="objModo" data-rr>${opt([['campos','Montar pelos campos (sugestão)'],['livre','Texto livre']],md)}</select></div>`;
     if(md==='livre')desc+=`<div class="c12"><label>Descrição do objeto (texto completo, como deve sair no laudo)</label><textarea data-mi="${i}" data-mk="descLivre" rows="3" placeholder="Ex.: 01 (uma) balança de precisão digital, de cor preta, da marca …, em regular estado de conservação.">${esc(m.descLivre)}</textarea></div>`;
-    else{const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
-      desc+=`<div class="c6"><label>Objeto</label><select data-mi="${i}" data-mk="objNome" data-rr>${opt([...alfa(OBJETOS.map(x=>x[1])).map(n=>{const x=OBJETOS.find(y=>y[1]===n);return[x[0],n]}),['outro','Outro (digitar)…']],ehOutro?'outro':m.objNome)}</select></div>`
-        +(ehOutro?mk('objOutro','Nome do objeto (no singular)','c4','placeholder="ex.: caixa de som"')+sel('objFem','Gênero','c2',[['f','uma'],['m','um']],false):'')
-        +selListaHTML(m,i,'objMat','Material (opcional)','c6',MATS_OBJ)
-        +selListaHTML(m,i,'objCor','Cor predominante (opcional)','c6',CORES.filter(c=>c!=='transparente').concat(['transparente']))
-        +mk('objMarca','Marca (opcional)','c6')
-        +sel('objEstado','Estado de conservação','c6',ESTADOS_OBJ,false)
-        +`<div class="c12"><label>Complemento (opcional, entra no fim da frase)</label><input data-mi="${i}" data-mk="objComp" value="${esc(m.objComp)}" placeholder="ex.: contendo em seu interior diversos fragmentos plásticos vazios"></div>`}}
+    else desc+=objCamposHTML(m,i)}
   else if(ehLiq(m))desc=selListaHTML(m,i,'tonalidade','Tonalidade / coloração','c6',TONS_LIQ,TONS_LIQ_MAIS);
   else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
-  let emb=comp||ehObj(m)?'':sel('emb','Embalagem','c5',EMBS);
-  if(!comp&&!ehObj(m)){
+  const podeResq=!comp&&(m.tipo==='solido'||m.tipo==='vegetal'),rq=podeResq&&resquicio(m);
+  if(podeResq)desc=`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="resqChk" data-rr ${rq?'checked':''}> <b>Resquício</b> <small>(porção contendo resquício de material; a massa vai para "Resquício")</small></label></div>`+desc;
+  const sup=m.resqSup||'emb';
+  let emb=comp||ehObj(m)?'':(rq?sel('resqSup','Suporte do resquício','c5',[['emb','Embalagem'],['obj','Objeto (balança, deschavador…)'],['livre','Texto livre']]):'')+(rq&&sup!=='emb'?'':sel('emb','Embalagem','c5',EMBS));
+  if(rq&&sup==='obj')emb+=`<div class="c12 hint" style="margin-top:4px">Objeto que serve de suporte ao resquício:</div>`+mk('objQtd','Qtd de objetos','c2','type="number" min="1" inputmode="numeric"')+objCamposHTML(m,i);
+  if(rq&&sup==='livre')emb+=`<div class="c12"><label>Suporte (texto livre, entra depois da vírgula)</label><input data-mi="${i}" data-mk="resqSupLivre" value="${esc(m.resqSupLivre)}" placeholder="ex.: aderido às paredes internas de 01 (um) recipiente plástico"></div>`;
+  if(!comp&&!ehObj(m)&&!(rq&&sup!=='emb')){
   if(m.emb==='trouxa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['papel','papel']]);
   if(m.emb==='frasco'||m.emb==='garrafa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['vidro','vidro']]);
   if(['trouxa','fita','ziplock','semtampa','cigarro','frasco','garrafa'].includes(m.emb))emb+=selListaHTML(m,i,'embCor',m.emb==='frasco'?'Cor do frasco':m.emb==='garrafa'?'Cor da garrafa':m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4',CORES);
@@ -1160,6 +1177,8 @@ function onEdit(e){
       alterado();return}
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     m[k]=v;
+    if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
+    if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
