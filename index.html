@@ -538,7 +538,11 @@ const ehObj=m=>!!m&&m.tipo==='objeto'; // objeto sem exame: só descrição e de
 const resquicio=m=>!ehComp()&&!ehLiq(m)&&m.tipoMassa==='Resquício';
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
-const devInvalida=m=>{if(ehComp()||resquicio(m)||m.semDevolucao)return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return (m.unid==='kg'||ehLiq(m))?md>mi:md>=mi};
+// devolução igual a zero vale como "sem devolução" em qualquer caminho (inclusive laudos antigos e geração em lote)
+const devZero=m=>String(m.massaDev??'').trim()!==''&&parseNum(m.massaDev)===0;
+const semDev=m=>!!m.semDevolucao||devZero(m);
+function normDev(m){if(devZero(m)){m.massaDev='';m.semDevolucao=true}}
+const devInvalida=m=>{if(ehComp()||resquicio(m)||semDev(m))return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return (m.unid==='kg'||ehLiq(m))?md>mi:md>=mi};
 /* Balança: Marte para massas em gramas (automático); Toledo ou AMIRA para quilogramas (o perito escolhe) */
 const ehBalKg=b=>/toledo|amira/i.test(b||'');
 function balancaG(){return [cfg.balanca,...(cfg.balancas||[])].find(b=>/marte/i.test(b||''))||[cfg.balanca,...(cfg.balancas||[])].find(b=>b&&!ehBalKg(b))||'Marte AL 500'}
@@ -654,17 +658,17 @@ function montarLaudo(c){
     const u=m.unid==='kg'?'kg':'g';
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
     if(isNaN(mi))W.push(`Material ${L[i]}: massa inicial não informada.`);
-    if(!m.semDevolucao&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
+    if(!semDev(m)&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
     if(devInvalida(m))W.push(`Material ${L[i]}: massa de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
-    return[[Bd(L[i])],[T(isNaN(mi)?'—':massaCompleta(mi,u))],[T(m.tipoMassa)],[T(m.semDevolucao?'Sem devolução':isNaN(md)?'—':massaCompleta(md,u))]];
+    return[[Bd(L[i])],[T(isNaN(mi)?'—':massaCompleta(mi,u))],[T(m.tipoMassa)],[T(semDev(m)?'Sem devolução':isNaN(md)?'—':massaCompleta(md,u))]];
   }).filter(Boolean);
   if(rows.length)B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
   if(temLiq){ // itens líquidos: volume medido em proveta
     const vr=mats.map((m,i)=>{if(!ehLiq(m))return null;const vi=parseNum(m.massa),vd=parseNum(m.massaDev),u=uVol(m);
       if(isNaN(vi))W.push(`Material ${L[i]}: volume inicial não informado.`);
-      if(!m.semDevolucao&&isNaN(vd))W.push(`Material ${L[i]}: informe o volume de devolução ou marque "sem devolução".`);
+      if(!semDev(m)&&isNaN(vd))W.push(`Material ${L[i]}: informe o volume de devolução ou marque "sem devolução".`);
       if(devInvalida(m))W.push(`Material ${L[i]}: volume de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
-      return[[Bd(L[i])],[T(isNaN(vi)?'—':volumeCompleta(vi,u))],[T(m.semDevolucao?'Sem devolução':isNaN(vd)?'—':volumeCompleta(vd,u))]]}).filter(Boolean);
+      return[[Bd(L[i])],[T(isNaN(vi)?'—':volumeCompleta(vi,u))],[T(semDev(m)?'Sem devolução':isNaN(vd)?'—':volumeCompleta(vd,u))]]}).filter(Boolean);
     B.push({t:'caption',runs:[T(`Tabela ${temSol?2:1} – Indica os valores de volume dos materiais medidos em proveta, desta Gerência.`)]});
     B.push({t:'table',cols:[1600,4000,4000],header:['Material','Volume inicial','Volume de devolução'],rows:vr})}
   }
@@ -735,7 +739,7 @@ function montarLaudo(c){
   H(8,'DAS CONSIDERAÇÕES FINAIS');
   const nEx=exm.length;
   if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
-  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m))return;(resquicio(m)?resq:comp||m.semDevolucao?sem:dev).push(L[i])});
+  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m))return;(resquicio(m)?resq:comp||semDev(m)?sem:dev).push(L[i])});
   if(resq.length)P([T(resq.length>1?'Os Materiais ':'O Material '),...listaRuns(resq),T(resq.length>1?', por se tratarem de resquícios, foram integralmente consumidos nos exames.':', por se tratar de resquício, foi integralmente consumido nos exames.')],{ind:'first'});
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
   const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
@@ -989,9 +993,9 @@ function partesPC(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4
 function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
-  const sd=m=>m.semDevolucao||resquicio(m);
+  const sd=m=>semDev(m)||resquicio(m);
   const todos=M.length>0&&M.every(sd),algum=M.some(m=>!sd(m));
-  const chips=M.map((m,i)=>resquicio(m)?`<span class="chip" title="Resquício: consumido nos exames">${letra(i)} · resquício</span>`:`<button class="chip ${m.semDevolucao?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${m.semDevolucao?'✓ ':''}${letra(i)}</button>`).join('');
+  const chips=M.map((m,i)=>resquicio(m)?`<span class="chip" title="Resquício: consumido nos exames">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${M.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
@@ -1107,10 +1111,10 @@ function itemHTML(m,i){
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   if(resquicio(m))return'';
   if(ehLiq(m)){if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ O volume de devolução não pode ser ${msgDev(m)}.</span>`;
-    const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
+    const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
-  const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
-function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal()}
+  const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
+function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal()}
 function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
   if(!u.g&&!u.kg)return `<label>Balança</label><div class="bal-auto">🧪 Sem pesagem <small>(itens líquidos: volume medido em proveta)</small></div>`;
   if(!u.kg)return `<label>Balança</label><div class="bal-auto" title="Massas em gramas: balança escolhida automaticamente">⚖️ ${esc(balancaG())} <small>(automática: massas em gramas)</small></div>`;
@@ -1226,8 +1230,8 @@ F.addEventListener('click',async e=>{
     case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k)}?`))return;A.splice(k,1);break}
-    case 'semdev':M[i].semDevolucao=!M[i].semDevolucao;break;
-    case 'semdevTodos':{const on=b.checked;M.forEach(m=>m.semDevolucao=on);break}
+    case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
+    case 'semdevTodos':{const on=b.checked;M.forEach(m=>{normDev(m);m.semDevolucao=on});break}
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
     case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
     case 'req':abrirReq();return;
