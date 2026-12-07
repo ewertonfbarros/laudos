@@ -473,7 +473,7 @@ function textoGerado(m){
   const n=Math.max(1,parseInt(m.qtd)||1);
   const qtd=`${pad2(n)} (${extenso(n,true)}) ${n>1?'porções':'porção'}`;
   let desc;
-  if(m.tipo==='vegetal'&&resqDesc(m))desc='material vegetal'; // resquício: sem o texto padrão da maconha (folhas, caulículos...)
+  if(m.tipo==='vegetal'&&resqDesc(m))desc=`material vegetal de tonalidade ${m.tonalidade||'castanho-esverdeada'}`; // resquício: sem o texto padrão da maconha (folhas, caulículos...)
   else if(m.tipo==='vegetal')desc=`material vegetal seco${m.estado?' '+m.estado:''} de tonalidade ${m.tonalidade||'castanho-esverdeada'} constituída por ${m.constituicao||CONSTIT}`;
   else if(ehLiq(m))desc=descLiquido(m);
   else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
@@ -1025,7 +1025,7 @@ function itemHTML(m,i){
     if(md==='livre')desc+=`<div class="c12"><label>Descrição do objeto (texto completo, como deve sair no laudo)</label><textarea data-mi="${i}" data-mk="descLivre" rows="3" placeholder="Ex.: 01 (uma) balança de precisão digital, de cor preta, da marca …, em regular estado de conservação.">${esc(m.descLivre)}</textarea></div>`;
     else desc+=objCamposHTML(m,i)}
   else if(ehLiq(m))desc=selListaHTML(m,i,'tonalidade','Tonalidade / coloração','c6',TONS_LIQ,TONS_LIQ_MAIS);
-  else if(m.tipo==='vegetal'&&!ehComp()&&resquicio(m))desc=`<div class="c12 hint">Resquício de material vegetal: a descrição fica só "material vegetal".</div>`;
+  else if(m.tipo==='vegetal'&&!ehComp()&&resquicio(m))desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+`<div class="c12 hint">Resquício de material vegetal: sem estado nem "constituído por" (folhas, caulículos…).</div>`;
   else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
