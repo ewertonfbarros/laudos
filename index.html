@@ -346,7 +346,7 @@ const DEFAULT_CFG={
     {id:'acb',rotulo:'Ácido Bórico: FTIR + Tiocianato + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'},
     {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol'},
     {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'},
-    {id:'solv',rotulo:'Solventes (líquidos): FTIR',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'}
+    {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída da lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
@@ -363,7 +363,7 @@ const DEFAULT_CFG={
     {id:'acetona',rotulo:'Acetona',pos:'acetona (propanona)',neg:'acetona (propanona)',controlada:false,solvente:true,disc:'A acetona (propanona) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos, sendo isentas de controle as soluções à base de solventes orgânicos cuja concentração total de substâncias controladas não ultrapasse 60% (sessenta por cento). Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
     {id:'eter',rotulo:'Éter etílico',pos:'éter etílico (éter dietílico)',neg:'éter etílico (éter dietílico)',controlada:false,solvente:true,disc:'O éter etílico (éter dietílico) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. São isentas de controle as soluções de éter etílico fabricadas para uso médico-hospitalar, a exemplo do éter alcoolizado, cuja concentração total de substância controlada não ultrapasse 60% (sessenta por cento) e que sejam destinadas ao varejo em embalagens de até 500 mL. Fora dessas hipóteses, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'}
   ],
-  catalogoV:4,
+  catalogoV:5,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -391,7 +391,10 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   if(v<4){ // itens líquidos: exame e solventes
     DEFAULT_CFG.exames.filter(e=>e.id==='solv').forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
     DEFAULT_CFG.subs.filter(s=>s.solvente).forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))})}
-  c.catalogoV=4;return c}
+  if(v<5){ // exame dos solventes passa a incluir o teste de solubilidade (só se o texto ainda for o padrão anterior)
+    const e=c.exames.find(x=>x.id==='solv'),novo=DEFAULT_CFG.exames.find(x=>x.id==='solv');
+    if(e&&novo&&e.texto==='ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'){e.texto=novo.texto;if(e.rotulo==='Solventes (líquidos): FTIR')e.rotulo=novo.rotulo}}
+  c.catalogoV=5;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
@@ -741,7 +744,7 @@ function montarLaudo(c){
   H(10,'GLOSSÁRIO',{pageBreak:true});
   [[Bd('MASSA:'),T(' Para efeito de medida de massas, considera-se massa bruta, como sendo a massa da substância sob análise, acrescida da massa do material que a acondicione ou a envolva (embalagem); Massa líquida, como sendo somente a massa da substância sob análise; Resquício como sendo resíduo de massa ínfima, desprezível e de difícil manuseio.')],
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado para a medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
-   ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')]]:[]),
+   ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')],[Bd('TESTE DE SOLUBILIDADE:'),T(' Ensaio que avalia a capacidade de uma substância de se dissolver, ou de se misturar, em determinado solvente, como a água, auxiliando na caracterização de solventes orgânicos.')]]:[]),
    [Bd('Espectroscopia infravermelho com Transformada de Fourier (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro no infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al,'),T(' 2009).')],
    [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando os mesmos sujeitos a confirmações com exames definitivos com a devida corroboração dos resultados. Em particular, o teste colorimétrico de '),It('Scott'),T(' (para cocaína) é considerado o resultado positivo a partir do resultado de uma coloração azulada do reagente quando em contato com o analito. Já o teste colorimétrico de '),It('Fast Blue Salt B'),T(' (para maconha) é considerado o resultado positivo quando uma coloração avermelhada/violeta é formada com a reação do mesmo com o analito extraído da planta (UNODC, 2009; 2012).')],
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado. (SENASP, 2013).')],
@@ -2206,7 +2209,7 @@ document.body.dataset.view='form';
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<4)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<5)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
