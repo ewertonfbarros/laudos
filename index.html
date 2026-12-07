@@ -405,7 +405,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
+const CAMPOS_MODELO=['objModo','objNome','objOutro','objFem','objMat','objCor','objMarca','objEstado','objComp','objJust','tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -499,7 +499,27 @@ function textoComplementar(m){
   else if(com===n)ident=pl?`identificados, respectivamente, como: ${juntar(ids.map(x=>`“${x}”`))}`:`identificado como: “${ids[0]}”`;
   else ident=`sendo ${juntar(A.map((_,k)=>ids[k]?`o tubo ${rots[k]} identificado como “${ids[k]}”`:'').filter(Boolean))}, e os demais sem identificação`;
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} (${juntar(rots)}) de ${descConteudo(m)}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
-const textoObjeto=m=>{const t=String(m.descLivre||'').trim();return t?(/[.!?]$/.test(t)?t:t+'.'):'[descrição do objeto].'};
+/* Objetos sem exame: o texto é montado pelos campos (sugestão editável) ou escrito livremente */
+const OBJETOS=[ // [id, singular, plural, feminino]
+  ['balanca','balança de precisão digital','balanças de precisão digitais',true],['mochila','mochila','mochilas',true],['bolsa','bolsa','bolsas',true],
+  ['pochete','pochete','pochetes',true],['sacola','sacola','sacolas',true],['carteira','carteira','carteiras',true],['caixa','caixa','caixas',true],
+  ['celular','aparelho celular','aparelhos celulares',false],['estojo','estojo','estojos',false],['recipiente','recipiente','recipientes',false],
+  ['pote','pote','potes',false],['prato','prato','pratos',false],['colher','colher','colheres',true],['tesoura','tesoura','tesouras',true],
+  ['faca','faca','facas',true],['filme','rolo de filme plástico','rolos de filme plástico',false],['peneira','peneira','peneiras',true],['cartao','cartão','cartões',false]];
+const MATS_OBJ=['tecido sintético','plástico','metal','couro sintético','couro','papelão','vidro','madeira','borracha'];
+const ESTADOS_OBJ=[['','(não informar)'],['bom','bom'],['regular','regular'],['mau','mau']];
+const objModo=m=>m.objModo||(String(m.descLivre||'').trim()&&!m.objNome?'livre':'campos');
+function pluralPt(nome){const [w,...r]=nome.split(' ');let p;
+  if(/ão$/.test(w))p=w.replace(/ão$/,'ões');else if(/[rz]$/.test(w))p=w+'es';else if(/al$/.test(w))p=w.replace(/l$/,'is');else if(/m$/.test(w))p=w.replace(/m$/,'ns');else if(/s$/.test(w))p=w;else p=w+'s';
+  return [p,...r].join(' ')}
+function textoObjeto(m){
+  if(objModo(m)==='livre'){const t=String(m.descLivre||'').trim();return t?(/[.!?]$/.test(t)?t:t+'.'):'[descrição do objeto].'}
+  const n=Math.max(1,parseInt(m.qtd)||1),o=OBJETOS.find(x=>x[0]===m.objNome);
+  let nome,pl,fem;if(o)[,nome,pl,fem]=o;else{nome=String(m.objOutro||'').trim()||'[objeto]';pl=pluralPt(nome);fem=m.objFem!=='m'}
+  const mat=String(m.objMat||'').trim(),cor=String(m.objCor||'').trim(),marca=String(m.objMarca||'').trim(),comp=String(m.objComp||'').trim().replace(/\.$/,'');
+  const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}`];
+  if(cor)p.push(`de cor predominante ${cor}`);if(marca)p.push(`da marca ${marca}`);if(m.objEstado)p.push(`em ${m.objEstado} estado de conservação`);if(comp)p.push(comp);
+  return p.join(', ')+'.'}
 const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
@@ -727,7 +747,7 @@ function montarLaudo(c){
     else P([T(po?'Os Materiais ':'O Material '),...listaRuns(objs),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
-    mats.forEach((m,i)=>{if(ehObj(m)&&!String(m.descLivre||'').trim()&&!(m.override&&m.textoManual.trim()))W.push(`Material ${L[i]}: escreva a descrição do objeto.`)});
+    mats.forEach((m,i)=>{if(!ehObj(m)||(m.override&&m.textoManual.trim()))return;if(objModo(m)==='livre'?!String(m.descLivre||'').trim():(m.objNome==='outro'||!OBJETOS.some(x=>x[0]===m.objNome))&&!String(m.objOutro||'').trim())W.push(`Material ${L[i]}: descreva o objeto.`)});
     lacresDev.filter(l=>!lacreOk(l)).forEach(l=>W.push(`Confira o lacre de devolução ${l} (os lacres têm 8 dígitos e começam com 0).`))}
   const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
   if(encL.length){
@@ -980,7 +1000,17 @@ function itemHTML(m,i){
   const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
   let desc='';
   if(m.tipo==='solido')desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+selListaHTML(m,i,'forma','Forma','c6',FORMAS,FORMAS_MAIS);
-  else if(ehObj(m))desc=`<div class="c12"><label>Descrição do objeto (texto completo, como deve sair no laudo)</label><textarea data-mi="${i}" data-mk="descLivre" rows="3" placeholder="Ex.: 01 (uma) balança de precisão digital, de cor preta, da marca …, em regular estado de conservação.">${esc(m.descLivre)}</textarea></div>`;
+  else if(ehObj(m)){const md=objModo(m);
+    desc=`<div class="c12"><label>Como descrever</label><select data-mi="${i}" data-mk="objModo" data-rr>${opt([['campos','Montar pelos campos (sugestão)'],['livre','Texto livre']],md)}</select></div>`;
+    if(md==='livre')desc+=`<div class="c12"><label>Descrição do objeto (texto completo, como deve sair no laudo)</label><textarea data-mi="${i}" data-mk="descLivre" rows="3" placeholder="Ex.: 01 (uma) balança de precisão digital, de cor preta, da marca …, em regular estado de conservação.">${esc(m.descLivre)}</textarea></div>`;
+    else{const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
+      desc+=`<div class="c6"><label>Objeto</label><select data-mi="${i}" data-mk="objNome" data-rr>${opt([...alfa(OBJETOS.map(x=>x[1])).map(n=>{const x=OBJETOS.find(y=>y[1]===n);return[x[0],n]}),['outro','Outro (digitar)…']],ehOutro?'outro':m.objNome)}</select></div>`
+        +(ehOutro?mk('objOutro','Nome do objeto (no singular)','c4','placeholder="ex.: caixa de som"')+sel('objFem','Gênero','c2',[['f','uma'],['m','um']],false):'')
+        +selListaHTML(m,i,'objMat','Material (opcional)','c6',MATS_OBJ)
+        +selListaHTML(m,i,'objCor','Cor predominante (opcional)','c6',CORES.filter(c=>c!=='transparente').concat(['transparente']))
+        +mk('objMarca','Marca (opcional)','c6')
+        +sel('objEstado','Estado de conservação','c6',ESTADOS_OBJ,false)
+        +`<div class="c12"><label>Complemento (opcional, entra no fim da frase)</label><input data-mi="${i}" data-mk="objComp" value="${esc(m.objComp)}" placeholder="ex.: contendo em seu interior diversos fragmentos plásticos vazios"></div>`}}
   else if(ehLiq(m))desc=selListaHTML(m,i,'tonalidade','Tonalidade / coloração','c6',TONS_LIQ,TONS_LIQ_MAIS);
   else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
@@ -1025,7 +1055,7 @@ function itemHTML(m,i){
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['livre','Descrição livre']],m.tipo)}</select>
-     ${ehObj(m)?'':comp?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
+     ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
      <button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
@@ -1072,7 +1102,8 @@ function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
 function aoMudarTipo(m){
-  if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='Bruta';m.override=false;if(m.objJust===undefined)m.objJust=true;return}
+  if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='Bruta';m.override=false;if(m.objJust===undefined)m.objJust=true;
+    if(!m.objModo){m.objModo='campos';m.objNome=m.objNome||'balanca';m.objCor=m.objCor||'';m.objMat=m.objMat||''}return}
   if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.tipoMassa='Bruta';
     if(!['frasco','garrafa','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
