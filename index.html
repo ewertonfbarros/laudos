@@ -499,10 +499,12 @@ function textoComplementar(m){
   else if(com===n)ident=pl?`identificados, respectivamente, como: ${juntar(ids.map(x=>`“${x}”`))}`:`identificado como: “${ids[0]}”`;
   else ident=`sendo ${juntar(A.map((_,k)=>ids[k]?`o tubo ${rots[k]} identificado como “${ids[k]}”`:'').filter(Boolean))}, e os demais sem identificação`;
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} (${juntar(rots)}) de ${descConteudo(m)}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
-const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehComp()?textoComplementar(m):textoGerado(m);
+const textoObjeto=m=>{const t=String(m.descLivre||'').trim();return t?(/[.!?]$/.test(t)?t:t+'.'):'[descrição do objeto].'};
+const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
 const ehLiq=m=>!!m&&m.tipo==='liquido';
+const ehObj=m=>!!m&&m.tipo==='objeto'; // objeto sem exame: só descrição e devolução
 const resquicio=m=>!ehComp()&&!ehLiq(m)&&m.tipoMassa==='Resquício';
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
@@ -511,7 +513,7 @@ const devInvalida=m=>{if(ehComp()||resquicio(m)||m.semDevolucao)return false;con
 const ehBalKg=b=>/toledo|amira/i.test(b||'');
 function balancaG(){return [cfg.balanca,...(cfg.balancas||[])].find(b=>/marte/i.test(b||''))||[cfg.balanca,...(cfg.balancas||[])].find(b=>b&&!ehBalKg(b))||'Marte AL 500'}
 function balancasKg(){const l=[...new Set([...(cfg.balancas||[]),cfg.balanca].filter(ehBalKg))];return l.length?l:['Toledo 9094','AMIRA']}
-function unidadesDe(c){const ms=(c.materiais||[]).filter(m=>!ehLiq(m)); // líquidos não são pesados
+function unidadesDe(c){const ms=(c.materiais||[]).filter(m=>!ehLiq(m)&&!ehObj(m)); // líquidos não são pesados
   return{g:ms.some(m=>m.unid!=='kg'),kg:ms.some(m=>m.unid==='kg')}}
 const balancaKgDe=c=>c.balancaKg||(ehBalKg(c.balanca)?c.balanca:''); // laudos antigos: aproveita a balança escolhida antes
 const msgDev=m=>ehLiq(m)?'maior que o volume inicial':m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
@@ -598,9 +600,11 @@ function montarLaudo(c){
   if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(` no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacreUnico),T('.')])}
 
   // 3. Massas
-  const temLiq=!ehComp(c)&&mats.some(ehLiq),temSol=ehComp(c)||mats.some(m=>!ehLiq(m));
+  const exm=mats.map((m,i)=>i).filter(i=>!ehObj(mats[i])),objs=mats.map((m,i)=>ehObj(m)?L[i]:'').filter(Boolean); // índices examinados; letras dos objetos sem exame
+  const temLiq=!ehComp(c)&&mats.some(ehLiq),temSol=mats.some(m=>!ehLiq(m)&&!ehObj(m));
   const tit3=!temLiq?'AFERIÇÃO DE MASSA DOS MATERIAIS QUESTIONADOS':temSol?'AFERIÇÃO DE MASSA E VOLUME DOS MATERIAIS QUESTIONADOS':'AFERIÇÃO DE VOLUME DOS MATERIAIS QUESTIONADOS';
   H(3,tit3);
+  if(!temSol&&!temLiq)P(mats.length>1?'Não se aplica, uma vez que os materiais não foram submetidos a exames.':'Não se aplica, uma vez que o material não foi submetido a exames.',{ind:'first'});
   if(temSol){const u=unidadesDe(c),bg=balancaG(),bk=balancaKgDe(c)||'________';
    if(u.kg&&!balancaKgDe(c))W.push('Escolha a balança usada nas massas em quilogramas (Toledo ou AMIRA), no início dos itens periciados.');
    const txt=u.kg&&u.g?`nas balanças "${bg}" (massas em gramas) e "${bk}" (massas em quilogramas)`:`na balança "${u.kg?bk:bg}"`;
@@ -608,14 +612,14 @@ function montarLaudo(c){
   const comp=ehComp(c);
   if(comp){
     const rows=[];
-    mats.forEach((m,i)=>aliqsDe(m).forEach((a,k)=>{
+    mats.forEach((m,i)=>!ehObj(m)&&aliqsDe(m).forEach((a,k)=>{
       const v=parseNum(a.massa),r=rotAliq(L[i],k);
       if(isNaN(v)&&m.tipoMassa!=='Resquício')W.push(`Alíquota ${r}: massa recebida não informada.`);
       rows.push([[Bd(k===0?L[i]:'')],[Bd(r)],[T(isNaN(v)?'—':massaCompleta(v))],[T(m.tipoMassa)]])}));
     B.push({t:'table',cols:[1400,1400,4500,2300],header:['Material','Alíquota','Massa recebida','Tipo de massa'],rows});
   }else{
   const rows=mats.map((m,i)=>{
-    if(ehLiq(m))return null; // líquidos vão na tabela de volume
+    if(ehLiq(m)||ehObj(m))return null; // líquidos vão na tabela de volume; objetos não são pesados
     const mi=parseNum(m.massa),md=parseNum(m.massaDev);
     const u=m.unid==='kg'?'kg':'g';
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
@@ -637,17 +641,21 @@ function montarLaudo(c){
 
   // 4. Exames
   H(4,'EXAMES REALIZADOS');
-  const gE=[];mats.forEach((m,i)=>{const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
+  const gE=[];mats.forEach((m,i)=>{if(ehObj(m))return;const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
   const nAl=l=>comp?l.reduce((a,x)=>a+aliqsDe(mats[L.indexOf(x)]).length,0):l.length;
   const sujeito=l=>{const pa=nAl(l)>1,pm=l.length>1;return{pa,runs:[T((pa?'As alíquotas ':'A alíquota ')+(pm?'dos Materiais ':'do Material ')),...listaRuns(l)]}};
   gE.forEach(g=>{const sj=sujeito(g.l);P([...sj.runs,T(sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
+  {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
+   if(oj.length){const pl=oj.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(oj),T(pl?' não foram submetidos a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.':' não foi submetido a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.')],{ind:'first'})}
+   else if(!gE.length)P('Não foram realizados exames químicos.',{ind:'first'})}
 
   // 5. Resultados
   H(5,'RESULTADOS OBTIDOS');
-  P('Após a realização dos exames verificou-se que:',{ind:'first'});
+  if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});
+  else P('Após a realização dos exames verificou-se que:',{ind:'first'});
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
-  mats.forEach((m,i)=>{
+  mats.forEach((m,i)=>{if(ehObj(m))return;
     const pos=cfg.subs.filter(s=>m.res&&m.res[s.id]==='P'),neg=cfg.subs.filter(s=>m.res&&m.res[s.id]==='N');
     if(!pos.length&&!neg.length)W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
     const parts=[];
@@ -659,10 +667,11 @@ function montarLaudo(c){
     let g=gR.find(x=>x.t===t);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
   });
   const rr=[];gR.forEach((g,k)=>{const sj=sujeito(g.l);if(k)rr.push(T(' '));rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
-  P(rr,{ind:'first'});
+  if(rr.length)P(rr,{ind:'first'});
 
   // 6. Discussão
   H(6,'DISCUSSÃO E CONSIDERAÇÕES');
+  if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});else{ // só objetos sem exame: sem discussão
   P('A correta identificação de uma droga ou substância química depende da utilização de uma rotina analítica baseada em métodos validados não correlatos e na competência do analista, de modo a escolher o método mais apropriado, afastando assim resultados incertos sobre as peças em análise. (SWGDRUG).',{ind:'first'});
   P('As técnicas para a análise de drogas estão classificadas em três categorias “A”, “B” e “C”, com base no seu potencial de discriminação em relação à amostra questionada. Quando uma técnica de Categoria “A” é incorporada à rotina analítica, pelo menos uma outra técnica, de qualquer categoria, deve ser utilizada. Na ausência de uma análise de Categoria “A”, a rotina analítica adotará ao menos 03 (três) análises diferentes, sendo que duas destas técnicas deverão ser obrigatoriamente de Categoria “B” não correlacionadas, garantindo assim a capacidade discriminatória necessária para identificar inequivocamente a amostra questionada.',{ind:'first'});
   P('De acordo com o artigo 66 da Lei nº 11.343/2006, serão consideradas substâncias entorpecentes ou capazes de determinar dependência física ou psíquica aquelas que assim forem especificadas em lei ou relacionadas pelo Serviço Nacional de Fiscalização de Medicina e Farmácia, do Ministério da Saúde.',{ind:'first'});
@@ -684,6 +693,7 @@ function montarLaudo(c){
       :`A substância ${nomes} não se encontra relacionada nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
   naoCtrl.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
   subsPos.filter(s=>s.solvente&&s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'})); // solventes (itens líquidos): parágrafo próprio
+  }
 
   // 7. Quesitos
   H(7,'DOS QUESITOS OFICIAIS');
@@ -693,8 +703,9 @@ function montarLaudo(c){
 
   // 8. Considerações finais
   H(8,'DAS CONSIDERAÇÕES FINAIS');
-  P(comp?(mats.length>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):mats.length>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
-  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>(resquicio(m)?resq:comp||m.semDevolucao?sem:dev).push(L[i]));
+  const nEx=exm.length;
+  if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
+  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m))return;(resquicio(m)?resq:comp||m.semDevolucao?sem:dev).push(L[i])});
   if(resq.length)P([T(resq.length>1?'Os Materiais ':'O Material '),...listaRuns(resq),T(resq.length>1?', por se tratarem de resquícios, foram integralmente consumidos nos exames.':', por se tratar de resquício, foi integralmente consumido nos exames.')],{ind:'first'});
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
   const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
@@ -702,16 +713,21 @@ function montarLaudo(c){
   if(dev.length&&sem.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(', e o restante '+desc(sem)),...itens(sem),T(' ficarão armazenados'+guarda)],{ind:'first'});
   else if(dev.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(' ficará armazenada'+guarda)],{ind:'first'});
   else if(sem.length)P([T('O restante '+desc(sem)),...itens(sem),T(' ficará armazenado'+guarda)],{ind:'first'});
-  if(dev.length){
+  if(dev.length||objs.length){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
     const DEV={um:'é devolvido com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
       sao:'são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
       envelopes:'são devolvidos com o presente laudo, em envelopes plásticos de segurança, lacrados e identificados por ',
       objetos:'e os objetos encaminhados, são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por '};
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
-    P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
+    const envTxt=c.devTipo==='envelopes'?'em envelopes plásticos de segurança, lacrados e identificados por ':'em envelope plástico de segurança, lacrado e identificado por ';
+    const po=objs.length>1;
+    if(!objs.length)P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
+    else if(dev.length)P([T('O restante do material, conforme Tabela 1, bem como '+(po?'os Materiais ':'o Material ')),...listaRuns(objs),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else P([T(po?'Os Materiais ':'O Material '),...listaRuns(objs),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
+    mats.forEach((m,i)=>{if(ehObj(m)&&!String(m.descLivre||'').trim()&&!(m.override&&m.textoManual.trim()))W.push(`Material ${L[i]}: escreva a descrição do objeto.`)});
     lacresDev.filter(l=>!lacreOk(l)).forEach(l=>W.push(`Confira o lacre de devolução ${l} (os lacres têm 8 dígitos e começam com 0).`))}
   const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
   if(encL.length){
@@ -964,12 +980,13 @@ function itemHTML(m,i){
   const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
   let desc='';
   if(m.tipo==='solido')desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+selListaHTML(m,i,'forma','Forma','c6',FORMAS,FORMAS_MAIS);
+  else if(ehObj(m))desc=`<div class="c12"><label>Descrição do objeto (texto completo, como deve sair no laudo)</label><textarea data-mi="${i}" data-mk="descLivre" rows="3" placeholder="Ex.: 01 (uma) balança de precisão digital, de cor preta, da marca …, em regular estado de conservação.">${esc(m.descLivre)}</textarea></div>`;
   else if(ehLiq(m))desc=selListaHTML(m,i,'tonalidade','Tonalidade / coloração','c6',TONS_LIQ,TONS_LIQ_MAIS);
   else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
-  let emb=comp?'':sel('emb','Embalagem','c5',EMBS);
-  if(!comp){
+  let emb=comp||ehObj(m)?'':sel('emb','Embalagem','c5',EMBS);
+  if(!comp&&!ehObj(m)){
   if(m.emb==='trouxa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['papel','papel']]);
   if(m.emb==='frasco'||m.emb==='garrafa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['vidro','vidro']]);
   if(['trouxa','fita','ziplock','semtampa','cigarro','frasco','garrafa'].includes(m.emb))emb+=selListaHTML(m,i,'embCor',m.emb==='frasco'?'Cor do frasco':m.emb==='garrafa'?'Cor da garrafa':m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4',CORES);
@@ -980,7 +997,7 @@ function itemHTML(m,i){
   if(m.emb==='tubo')emb+=mk('tuboId','Identificado como (opcional)','c7');
   if(m.emb==='livre')emb+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="embLivre" value="${esc(m.embLivre)}"></div>`;
   }
-  const massaSec=comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
+  const massaSec=ehObj(m)?'':comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
        ${aliqsDe(m).map((a,k)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(L,k)}</b><input data-mi="${i}" data-ai="${k}" data-af="id" value="${esc(a.id)}" placeholder="Identificação no tubo (vazio = sem identificação)"><input data-mi="${i}" data-ai="${k}" data-af="massa" value="${esc(a.massa)}" inputmode="decimal" placeholder="Massa 0,00"><button class="sm danger" data-act="delaliq" data-mi="${i}" data-k="${k}" title="Remover alíquota ${rotAliq(L,k)}" ${aliqsDe(m).length<2?'disabled':''}>✕</button></div>`).join('')}
        <div class="c4"><button class="sm" data-act="addaliq" data-mi="${i}">+ Alíquota</button></div>
        ${sel('tipoMassa','Tipo de massa','c4',['Bruta','Líquida','Resquício'],false)}
@@ -1007,8 +1024,8 @@ function itemHTML(m,i){
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
-     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['liquido','Líquido'],['livre','Descrição livre']],m.tipo)}</select>
-     ${comp?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
+     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['livre','Descrição livre']],m.tipo)}</select>
+     ${ehObj(m)?'':comp?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
      <button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
@@ -1026,13 +1043,16 @@ function itemHTML(m,i){
          <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
          ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
        ${massaSec}
+       ${ehObj(m)?`<div class="sec">Sem exame</div>
+       <div class="c12 hint">Este objeto aparece só na descrição (item 2) e na devolução (item 8). Não entra em massas, resultados nem discussão.</div>
+       <div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="objJust" data-rr ${m.objJust!==false?'checked':''}> informar no item 4 que não foi examinado (sem vestígios suficientes para exame ou coleta)</label></div>`:`
        <div class="sec">Resultado</div>
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div></div>
-       ${semPositivo(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
+       ${semPositivo(m)&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
          <label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
-         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}
+         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}`}
      </div></div></div>`;
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
@@ -1052,6 +1072,7 @@ function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
 function aoMudarTipo(m){
+  if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='Bruta';m.override=false;if(m.objJust===undefined)m.objJust=true;return}
   if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.tipoMassa='Bruta';
     if(!['frasco','garrafa','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
@@ -1107,7 +1128,7 @@ function onEdit(e){
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     m[k]=v;
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
-    if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehComp()?textoComplementar(m):textoGerado(m);
+    if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
     else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
     if(k==='massa'||k==='massaDev'){
@@ -1169,7 +1190,7 @@ F.addEventListener('click',async e=>{
   }
   renderItens();alterado();
 });
-function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='vegetal'?'vegetal '+m.estado:ehLiq(m)?'líquido '+(m.tonalidade||'incolor'):m.tipo==='solido'?`${m.forma} ${m.tonalidade}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${m.embCor&&m.embCor!=='transparente'?' '+m.embCor:''}`}
+function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='vegetal'?'vegetal '+m.estado:ehObj(m)?'objeto':ehLiq(m)?'líquido '+(m.tonalidade||'incolor'):m.tipo==='solido'?`${m.forma} ${m.tonalidade}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${m.embCor&&m.embCor!=='transparente'?' '+m.embCor:''}`}
 
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
