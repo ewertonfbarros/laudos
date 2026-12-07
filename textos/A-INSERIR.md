@@ -8,6 +8,7 @@ Não são usados pelo app enquanto estiverem só aqui.
 ## Diclorometano (cloreto de metileno): Discussão e Considerações
 
 - **Guardado em:** 06/12/2026
+- **Situação:** ✅ inserido no app em 06/12/2026, como substância "Diclorometano" dos itens líquidos (catálogo v4). Mantido aqui só como registro.
 - **Onde entra:** item 6 (Discussão e Considerações), quando o material for identificado como diclorometano.
 - **Como inserir (sugestão):** criar a substância "Diclorometano" no catálogo, com este texto como parágrafo próprio da discussão. Ela não deve cair no texto genérico de "adulterante não controlado", nem na frase "Conforme a portaria nº 344/98 …".
 - **Fontes:** Portaria SVS/MS nº 344/1998, Lista D2 (conferida pelo perito); Lei nº 10.357/2001; Decreto nº 4.262/2002; Portaria MJSP nº 204/2022, Anexo I, Lista II.

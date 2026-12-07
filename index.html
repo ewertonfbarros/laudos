@@ -303,6 +303,16 @@ function massaExtensoKg(v){const t=Math.round(v*1000),kg=Math.floor(t/1000),g=t%
   return kg&&g?ks+' e '+gs:(ks||gs||'zero quilograma')}
 const fmtMassa=(v,u)=>u==='kg'?v.toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' kg':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' g';
 const massaCompleta=(v,u)=>`${fmtMassa(v,u)} (${u==='kg'?massaExtensoKg(v):massaExtenso(v)})`;
+// Volume (itens líquidos, medido em proveta): mL com até 1 casa decimal; L com 3 casas (a parte decimal são os mililitros)
+function volExtensoML(v){const t=Math.round(v*10),ml=Math.floor(t/10),d=t%10;
+  const ms=ml?extenso(ml)+(ml===1?' mililitro':' mililitros'):'',ds=d?extenso(d)+(d===1?' décimo de mililitro':' décimos de mililitro'):'';
+  return ml&&d?ms+' e '+ds:(ms||ds||'zero mililitro')}
+function volExtensoL(v){const t=Math.round(v*1000),l=Math.floor(t/1000),ml=t%1000;
+  const ls=l?extenso(l)+(l===1?' litro':' litros'):'',ms=ml?extenso(ml)+(ml===1?' mililitro':' mililitros'):'';
+  return l&&ml?ls+' e '+ms:(ls||ms||'zero litro')}
+const uVol=m=>m.unid==='L'?'L':'mL';
+const fmtVol=(v,u)=>u==='L'?v.toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' L':v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:1})+' mL';
+const volumeCompleta=(v,u)=>`${fmtVol(v,u)} (${u==='L'?volExtensoL(v):volExtensoML(v)})`;
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const fmtData=d=>{if(!d)return'';const[y,m,dd]=d.split('-');return`${dd}/${m}/${y}`};
 const fmtHora=h=>{if(!h)return'';const[a,b]=h.split(':');return`${a}h${b}min`};
@@ -335,7 +345,8 @@ const DEFAULT_CFG={
     {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
     {id:'acb',rotulo:'Ácido Bórico: FTIR + Tiocianato + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'},
     {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol'},
-    {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'}
+    {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'},
+    {id:'solv',rotulo:'Solventes (líquidos): FTIR',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro}'}
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída da lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
@@ -345,9 +356,14 @@ const DEFAULT_CFG={
     {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O Ácido Bórico é um sal de caráter levemente ácido, comumente acrescentado à cocaína em sua forma final como coadjuvante, com o objetivo de aumentar os lucros em sua comercialização ilícita. Esta substância possui venda controlada pela Polícia Federal (LISTA IV) – insumos químicos que possam ser destinados à elaboração de cocaína em suas diversas formas. Lei Nº. 10.357, de 27/12/2001; Decreto Nº. 4262 de 10/06/2002; Decreto nº 9.094, de 17/07/2017 e Portaria Nº. 240/MJ, de 12/03/2019.'},
     {id:'amido',rotulo:'Amido',pos:'Amido',neg:'Amido',controlada:false,disc:''},
     {id:'bic',rotulo:'Bicarbonato de Sódio',pos:'Bicarbonato de Sódio',neg:'Bicarbonato de Sódio',controlada:false,disc:''},
-    {id:'nacl',rotulo:'Cloreto de Sódio',pos:'Cloreto de Sódio',neg:'Cloreto de Sódio',controlada:false,disc:''}
+    {id:'nacl',rotulo:'Cloreto de Sódio',pos:'Cloreto de Sódio',neg:'Cloreto de Sódio',controlada:false,disc:''},
+    // solventes: aparecem só nos itens líquidos; cada um tem parágrafo próprio na discussão
+    {id:'etanol',rotulo:'Etanol',pos:'etanol (álcool etílico)',neg:'etanol (álcool etílico)',controlada:false,solvente:true,disc:'O etanol (álcool etílico) não é substância entorpecente ou psicotrópica, não se encontrando relacionado nas listas da Portaria SVS/MS nº 344/1998, nem entre os produtos químicos sujeitos a controle e fiscalização pela Polícia Federal relacionados no Anexo I da Portaria MJSP nº 204/2022. Trata-se de solvente de amplo uso doméstico, industrial e como combustível. Quando destinado à limpeza e desinfecção de superfícies e à antissepsia da pele, sua comercialização é regulada pela Agência Nacional de Vigilância Sanitária (Anvisa), por meio da RDC nº 691/2022, que determina que o álcool etílico com graduação superior a 54 °GL (cinquenta e quatro graus Gay-Lussac), a 20 °C, seja comercializado exclusivamente na forma de gel desnaturado, ressalvadas as exceções previstas na própria norma.'},
+    {id:'dcm',rotulo:'Diclorometano',pos:'diclorometano (cloreto de metileno)',neg:'diclorometano (cloreto de metileno)',controlada:false,solvente:true,disc:'O diclorometano (cloreto de metileno) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça), juntamente com outros solventes de uso comum, como a acetona. No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
+    {id:'acetona',rotulo:'Acetona',pos:'acetona (propanona)',neg:'acetona (propanona)',controlada:false,solvente:true,disc:'A acetona (propanona) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos, sendo isentas de controle as soluções à base de solventes orgânicos cuja concentração total de substâncias controladas não ultrapasse 60% (sessenta por cento). Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
+    {id:'eter',rotulo:'Éter etílico',pos:'éter etílico (éter dietílico)',neg:'éter etílico (éter dietílico)',controlada:false,solvente:true,disc:'O éter etílico (éter dietílico) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. São isentas de controle as soluções de éter etílico fabricadas para uso médico-hospitalar, a exemplo do éter alcoolizado, cuja concentração total de substância controlada não ultrapasse 60% (sessenta por cento) e que sejam destinadas ao varejo em embalagens de até 500 mL. Fora dessas hipóteses, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'}
   ],
-  catalogoV:3,
+  catalogoV:4,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -366,13 +382,16 @@ const DEFAULT_CFG={
 if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
 // Novas substâncias e exames do padrão entram também nas configurações já salvas no aparelho (uma vez só,
 // para não trazer de volta o que o perito tiver excluído).
-function atualizarCatalogo(c,vSalvo){
-  if((vSalvo||1)>=3)return c;
-  c.exames=(c.exames||[]).filter(e=>e.id!=='ftir'); // retira o exame Somente FTIR
-  c.subs=c.subs||[];
-  DEFAULT_CFG.exames.forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
-  DEFAULT_CFG.subs.forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))});
-  c.catalogoV=3;return c}
+function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
+  c.exames=c.exames||[];c.subs=c.subs||[];
+  if(v<3){
+    c.exames=c.exames.filter(e=>e.id!=='ftir'); // retira o exame Somente FTIR
+    DEFAULT_CFG.exames.forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
+    DEFAULT_CFG.subs.forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))})}
+  if(v<4){ // itens líquidos: exame e solventes
+    DEFAULT_CFG.exames.filter(e=>e.id==='solv').forEach(e=>{if(!c.exames.some(x=>x.id===e.id))c.exames.push(clone(e))});
+    DEFAULT_CFG.subs.filter(s=>s.solvente).forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))})}
+  c.catalogoV=4;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
@@ -438,6 +457,8 @@ function textoEmbalagem(m,n){
     case 'fita':return `envolta${s} ${ind}em fragmento${s} de fita adesiva ${cor(m.embCor)}${formando(tipoForm)}`;
     case 'ziplock':return `acondicionada${s} ${ind}em ${emb} plástica${s} ${cor(m.embCor)}, fechada${s} por pressão, do tipo "ziplock"`;
     case 'tubo':{const id=(m.tuboId||'').trim();return id?`adicionada${s} ${ind}no interior de tubo${s} plástico${s}, cônico${s}, tampado${s} e identificado${s} como: ${id}`:`adicionada${s} ${ind}no interior de tubo${s} plástico${s}, cônico${s} e tampado${s}`}
+    case 'frasco':case 'garrafa':{const fem=m.emb==='garrafa',vid=m.envMat==='vidro';
+      return `acondicionada${s} ${ind}em ${m.emb}${s} ${vid?'de vidro':(fem?'plástica':'plástico')+s} ${cor(m.embCor)}, ${fem?'tampada':'tampado'}${s}`}
     case 'semtampa':return `acondicionada${s} ${ind}em ${emb} plástica${s} ${cor(m.embCor)}, sem tampa`;
     case 'cigarro':return `envolta${s} ${ind}em fragmento${s} de papel de cor predominante ${(m.embCor&&m.embCor!=='transparente')?m.embCor:'branca'}, fechada${s} por dobradura do próprio papel, formando ${emb} do tipo "${m.cigTipo||'cigarro artesanal'}"`;
     case 'sem':return 'sem qualquer tipo de envoltório';
@@ -450,6 +471,7 @@ function textoGerado(m){
   const qtd=`${pad2(n)} (${extenso(n,true)}) ${n>1?'porções':'porção'}`;
   let desc;
   if(m.tipo==='vegetal')desc=`material vegetal seco${m.estado?' '+m.estado:''} de tonalidade ${m.tonalidade||'castanho-esverdeada'} constituída por ${m.constituicao||CONSTIT}`;
+  else if(ehLiq(m))desc=descLiquido(m);
   else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
   else desc=`material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`;
   const e=textoEmbalagem(m,n);
@@ -459,7 +481,9 @@ function textoGerado(m){
 const ehComp=c=>(c||caso)&&(c||caso).modo==='complementar';
 function aliqsDe(m){if(!Array.isArray(m.aliq)||!m.aliq.length){const n=Math.max(1,parseInt(m.qtd)||1);m.aliq=Array.from({length:n},(_,k)=>({id:'',massa:k===0?(m.massa||''):''}))}return m.aliq}
 const rotAliq=(L,k)=>L+(k+1);
+const descLiquido=m=>{const t=(m.tonalidade||'incolor').trim();return t==='incolor'?'material líquido incolor':`material líquido de tonalidade ${t}`};
 function descConteudo(m){
+  if(ehLiq(m))return descLiquido(m);
   if(m.tipo==='vegetal')return `material vegetal seco${m.estado?' '+m.estado:''} de tonalidade ${m.tonalidade||'castanho-esverdeada'} constituída por ${m.constituicao||CONSTIT}`;
   if(m.tipo==='livre')return (m.descLivre||'').trim()||'[descrição do material]';
   return `material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`}
@@ -475,26 +499,28 @@ function textoComplementar(m){
 const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehComp()?textoComplementar(m):textoGerado(m);
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
-const resquicio=m=>!ehComp()&&m.tipoMassa==='Resquício';
+const ehLiq=m=>!!m&&m.tipo==='liquido';
+const resquicio=m=>!ehComp()&&!ehLiq(m)&&m.tipoMassa==='Resquício';
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
-const devInvalida=m=>{if(ehComp()||resquicio(m)||m.semDevolucao)return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return m.unid==='kg'?md>mi:md>=mi};
+const devInvalida=m=>{if(ehComp()||resquicio(m)||m.semDevolucao)return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return (m.unid==='kg'||ehLiq(m))?md>mi:md>=mi};
 /* Balança: Marte para massas em gramas (automático); Toledo ou AMIRA para quilogramas (o perito escolhe) */
 const ehBalKg=b=>/toledo|amira/i.test(b||'');
 function balancaG(){return [cfg.balanca,...(cfg.balancas||[])].find(b=>/marte/i.test(b||''))||[cfg.balanca,...(cfg.balancas||[])].find(b=>b&&!ehBalKg(b))||'Marte AL 500'}
 function balancasKg(){const l=[...new Set([...(cfg.balancas||[]),cfg.balanca].filter(ehBalKg))];return l.length?l:['Toledo 9094','AMIRA']}
-function unidadesDe(c){const ms=(c.materiais||[]);return{g:ms.some(m=>m.unid!=='kg'),kg:ms.some(m=>m.unid==='kg')}}
+function unidadesDe(c){const ms=(c.materiais||[]).filter(m=>!ehLiq(m)); // líquidos não são pesados
+  return{g:ms.some(m=>m.unid!=='kg'),kg:ms.some(m=>m.unid==='kg')}}
 const balancaKgDe=c=>c.balancaKg||(ehBalKg(c.balanca)?c.balanca:''); // laudos antigos: aproveita a balança escolhida antes
-const msgDev=m=>m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
+const msgDev=m=>ehLiq(m)?'maior que o volume inicial':m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
 function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(i):'').filter(Boolean);
-  if(L.length){alert(`A massa de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
+  if(L.length){alert(`A massa (ou volume) de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
 const encComp=m=>!!m.encComp&&semPositivo(m);
 // Exames montados a partir dos resultados: cada substância marcada (positivo ou negativo) traz o seu exame.
 // Partes repetidas (como o FTIR) entram uma vez só. Laudos antigos com "Texto livre" mantêm o texto digitado.
 function textoExame(m){
   if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
-  const ids=[...new Set(cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N')).map(s=>SUB_EXAME[s.id]||s.id))];
+  const ids=[...new Set(cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N')).map(s=>SUB_EXAME[s.id]||(s.solvente&&!cfg.exames.some(e=>e.id===s.id)?'solv':s.id)))];
   const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
   const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
@@ -569,8 +595,10 @@ function montarLaudo(c){
   if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(` no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacreUnico),T('.')])}
 
   // 3. Massas
-  H(3,'AFERIÇÃO DE MASSA DOS MATERIAIS QUESTIONADOS');
-  {const u=unidadesDe(c),bg=balancaG(),bk=balancaKgDe(c)||'________';
+  const temLiq=!ehComp(c)&&mats.some(ehLiq),temSol=ehComp(c)||mats.some(m=>!ehLiq(m));
+  const tit3=!temLiq?'AFERIÇÃO DE MASSA DOS MATERIAIS QUESTIONADOS':temSol?'AFERIÇÃO DE MASSA E VOLUME DOS MATERIAIS QUESTIONADOS':'AFERIÇÃO DE VOLUME DOS MATERIAIS QUESTIONADOS';
+  H(3,tit3);
+  if(temSol){const u=unidadesDe(c),bg=balancaG(),bk=balancaKgDe(c)||'________';
    if(u.kg&&!balancaKgDe(c))W.push('Escolha a balança usada nas massas em quilogramas (Toledo ou AMIRA), no início dos itens periciados.');
    const txt=u.kg&&u.g?`nas balanças "${bg}" (massas em gramas) e "${bk}" (massas em quilogramas)`:`na balança "${u.kg?bk:bg}"`;
    B.push({t:'caption',runs:[T(`Tabela 1 – Indica os valores de massas dos materiais aferidos ${txt}, desta Gerência.`)]})}
@@ -584,6 +612,7 @@ function montarLaudo(c){
     B.push({t:'table',cols:[1400,1400,4500,2300],header:['Material','Alíquota','Massa recebida','Tipo de massa'],rows});
   }else{
   const rows=mats.map((m,i)=>{
+    if(ehLiq(m))return null; // líquidos vão na tabela de volume
     const mi=parseNum(m.massa),md=parseNum(m.massaDev);
     const u=m.unid==='kg'?'kg':'g';
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
@@ -591,8 +620,16 @@ function montarLaudo(c){
     if(!m.semDevolucao&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
     if(devInvalida(m))W.push(`Material ${L[i]}: massa de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
     return[[Bd(L[i])],[T(isNaN(mi)?'—':massaCompleta(mi,u))],[T(m.tipoMassa)],[T(m.semDevolucao?'Sem devolução':isNaN(md)?'—':massaCompleta(md,u))]];
-  });
-  B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
+  }).filter(Boolean);
+  if(rows.length)B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
+  if(temLiq){ // itens líquidos: volume medido em proveta
+    const vr=mats.map((m,i)=>{if(!ehLiq(m))return null;const vi=parseNum(m.massa),vd=parseNum(m.massaDev),u=uVol(m);
+      if(isNaN(vi))W.push(`Material ${L[i]}: volume inicial não informado.`);
+      if(!m.semDevolucao&&isNaN(vd))W.push(`Material ${L[i]}: informe o volume de devolução ou marque "sem devolução".`);
+      if(devInvalida(m))W.push(`Material ${L[i]}: volume de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
+      return[[Bd(L[i])],[T(isNaN(vi)?'—':volumeCompleta(vi,u))],[T(m.semDevolucao?'Sem devolução':isNaN(vd)?'—':volumeCompleta(vd,u))]]}).filter(Boolean);
+    B.push({t:'caption',runs:[T(`Tabela ${temSol?2:1} – Indica os valores de volume dos materiais medidos em proveta, desta Gerência.`)]});
+    B.push({t:'table',cols:[1600,4000,4000],header:['Material','Volume inicial','Volume de devolução'],rows:vr})}
   }
 
   // 4. Exames
@@ -628,7 +665,7 @@ function montarLaudo(c){
   P('De acordo com o artigo 66 da Lei nº 11.343/2006, serão consideradas substâncias entorpecentes ou capazes de determinar dependência física ou psíquica aquelas que assim forem especificadas em lei ou relacionadas pelo Serviço Nacional de Fiscalização de Medicina e Farmácia, do Ministério da Saúde.',{ind:'first'});
   const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
-  const ctrl=subsPos.filter(s=>s.controlada&&(LISTAS_344[s.id]||s.disc.trim()));
+  const ctrl=subsPos.filter(s=>s.controlada&&!s.solvente&&(LISTAS_344[s.id]||s.disc.trim()));
   if(ctrl.length){
     // agrupa por lista: "o THC, o MDMA e o MDA estão incluídos na lista F2 …"
     const grupos={},extras=[];
@@ -638,17 +675,18 @@ function montarLaudo(c){
       return juntar(g.map(x=>x.a+' '+x.n))+(g.length>1?(fem?' estão incluídas':' estão incluídos'):(fem?' está incluída':' está incluído'))+' na lista '+l+' '+(LISTA_DESC[l]||'')}).concat(extras);
     const txt=cl.length>1?cl.slice(0,-1).join('; ')+'; e '+cl[cl.length-1]:cl[0];
     P('Conforme a portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.',{ind:'first'})}
-  const naoCtrl=subsPos.filter(s=>!s.controlada);
+  const naoCtrl=subsPos.filter(s=>!s.controlada&&!s.solvente);
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>s.rotulo));
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
       :`A substância ${nomes} não se encontra relacionada nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
   naoCtrl.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
+  subsPos.filter(s=>s.solvente&&s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'})); // solventes (itens líquidos): parágrafo próprio
 
   // 7. Quesitos
   H(7,'DOS QUESITOS OFICIAIS');
   [['1º Quesito: Qual a natureza e características das substâncias enviadas a exame?','Resposta: Vide os itens 2 (Descrição do Material Recebido) e 5 (Resultados Obtidos).'],
    ['2º Quesito: Podem as mesmas causar dependência física ou psíquica?','Resposta: Vide o item 6 (Discussão e Considerações).'],
-   ['3º Quesito: Qual a massa das substâncias enviadas a exame?','Resposta: Vide o item 3 (Aferição de massa dos materiais questionados).']].forEach(([q,r])=>{P(q,{align:'left'});P(r,{align:'left'})});
+   ['3º Quesito: Qual a massa das substâncias enviadas a exame?','Resposta: Vide o item 3 ('+tit3.charAt(0)+tit3.slice(1).toLowerCase()+').']].forEach(([q,r])=>{P(q,{align:'left'});P(r,{align:'left'})});
 
   // 8. Considerações finais
   H(8,'DAS CONSIDERAÇÕES FINAIS');
@@ -703,11 +741,12 @@ function montarLaudo(c){
   H(10,'GLOSSÁRIO',{pageBreak:true});
   [[Bd('MASSA:'),T(' Para efeito de medida de massas, considera-se massa bruta, como sendo a massa da substância sob análise, acrescida da massa do material que a acondicione ou a envolva (embalagem); Massa líquida, como sendo somente a massa da substância sob análise; Resquício como sendo resíduo de massa ínfima, desprezível e de difícil manuseio.')],
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado para a medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
+   ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')]]:[]),
    [Bd('Espectroscopia infravermelho com Transformada de Fourier (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro no infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al,'),T(' 2009).')],
    [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando os mesmos sujeitos a confirmações com exames definitivos com a devida corroboração dos resultados. Em particular, o teste colorimétrico de '),It('Scott'),T(' (para cocaína) é considerado o resultado positivo a partir do resultado de uma coloração azulada do reagente quando em contato com o analito. Já o teste colorimétrico de '),It('Fast Blue Salt B'),T(' (para maconha) é considerado o resultado positivo quando uma coloração avermelhada/violeta é formada com a reação do mesmo com o analito extraído da planta (UNODC, 2009; 2012).')],
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado. (SENASP, 2013).')],
    [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
-  ].forEach(r=>P([T('•  '),...r],{ind:'first'}));
+  ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first'})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
   return{blocks:B,warnings:W};
 }
@@ -807,7 +846,7 @@ function textoInfo(x){const t=(x.tipo||'').trim(),n=(x.numero||'').trim().replac
 const TONS=['esbranquiçada','branca','amarelada','bege','amarronzada','rosada','acinzentada','castanho-esverdeada','esverdeada','castanha','marrom'];
 const FORMAS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras','pedra','fragmentos','massa compacta','pasta'];
 const CORES=['transparente','preta','branca','azul','vermelha','verde','amarela','rosa','laranja','marrom','cinza','prata','dourada','lilás','roxa'];
-const EMBS=[['trouxa','Fragmento plástico/papel (trouxa)'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['tubo','Tubo plástico cônico tampado'],['semtampa','Embalagem plástica sem tampa'],['cigarro','Cigarro (papel)'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
+const EMBS=[['trouxa','Fragmento plástico/papel (trouxa)'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['tubo','Tubo plástico cônico tampado'],['frasco','Frasco tampado'],['garrafa','Garrafa tampada'],['semtampa','Embalagem plástica sem tampa'],['cigarro','Cigarro (papel)'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
 const FECHS=[['no_plastico','Nó do próprio material'],['linha','Nó de linha têxtil'],['aquecimento','Aquecimento do próprio material'],['dobradura','Dobradura do próprio material'],['fita','Fita adesiva'],['grampo','Grampos metálicos'],['nenhum','(sem fechamento)']];
 const FORMANDO=[['','(não informar)'],['trouxa','"trouxa"'],['tablete','"tablete"']];
 const CIGTIPOS=['cigarro artesanal','cigarro','cigarro parcialmente comburido'];
@@ -815,6 +854,7 @@ const opt=(arr,v)=>arr.map(a=>{const[val,lab]=Array.isArray(a)?a:[a,a];return`<o
 // Caixa de seleção para cores/tonalidades: as mais usadas primeiro, o resto em ordem alfabética,
 // e "Outra (digitar)…" abre um campo para escrever uma cor que não está na lista.
 const TONS_MAIS=['esbranquiçada','amarelada','amarronzada','castanho-esverdeada'];
+const TONS_LIQ=['incolor',...TONS],TONS_LIQ_MAIS=['incolor','amarelada','esbranquiçada','amarronzada'];
 const FORMAS_MAIS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras'];
 const alfa=a=>[...a].sort((x,y)=>x.localeCompare(y,'pt-BR'));
 function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
@@ -921,13 +961,15 @@ function itemHTML(m,i){
   const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
   let desc='';
   if(m.tipo==='solido')desc=selListaHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS)+selListaHTML(m,i,'forma','Forma','c6',FORMAS,FORMAS_MAIS);
+  else if(ehLiq(m))desc=selListaHTML(m,i,'tonalidade','Tonalidade / coloração','c6',TONS_LIQ,TONS_LIQ_MAIS);
   else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+selListaHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS)+mk('constituicao','Constituído por','c5');
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
   let emb=comp?'':sel('emb','Embalagem','c5',EMBS);
   if(!comp){
   if(m.emb==='trouxa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['papel','papel']]);
-  if(['trouxa','fita','ziplock','semtampa','cigarro'].includes(m.emb))emb+=selListaHTML(m,i,'embCor',m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4',CORES);
+  if(m.emb==='frasco'||m.emb==='garrafa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['vidro','vidro']]);
+  if(['trouxa','fita','ziplock','semtampa','cigarro','frasco','garrafa'].includes(m.emb))emb+=selListaHTML(m,i,'embCor',m.emb==='frasco'?'Cor do frasco':m.emb==='garrafa'?'Cor da garrafa':m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4',CORES);
   if(m.emb==='trouxa'){emb+=sel('fech','Fechamento','c4',FECHS);
     if(m.fech==='linha'||m.fech==='fita')emb+=selListaHTML(m,i,'fechCor',m.fech==='linha'?'Cor da linha':'Cor da fita','c4',CORES)}
   if(m.emb==='trouxa'||m.emb==='fita'){const fv=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');emb+=`<div class="c4"><label>Formando embalagem do tipo</label><select data-mi="${i}" data-mk="formando">${opt(FORMANDO,fv)}</select></div>`}
@@ -940,6 +982,13 @@ function itemHTML(m,i){
        <div class="c4"><button class="sm" data-act="addaliq" data-mi="${i}">+ Alíquota</button></div>
        ${sel('tipoMassa','Tipo de massa','c4',['Bruta','Líquida','Resquício'],false)}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
+   :ehLiq(m)?`<div class="sec">Volume (${uVol(m)}) · medido em proveta</div>
+       ${sel('unid','Unidade','c3',[['mL','Mililitros (mL)'],['L','Litros (L)']])}
+       ${mk('massa','Volume inicial','c3',`inputmode="decimal" placeholder="${uVol(m)==='L'?'0,000':'0'}"`)}
+       ${m.semDevolucao?'':mk('massaDev','Volume de devolução','c3',`inputmode="decimal" placeholder="${uVol(m)==='L'?'0,000':'0'}"${devInvalida(m)?' class="massa-erro"':''}`)}
+       <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>
+       ${uVol(m)==='L'?'<div class="c12 hint">Em litros, use 3 casas decimais: a parte depois da vírgula são os mililitros (ex.: 1,250 = 1 L e 250 mL).</div>':''}
+       <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
    :`<div class="sec">Massa (${m.unid==='kg'?'kg':'g'})</div>
        ${sel('unid','Unidade','c3',[['g','Gramas (g)'],['kg','Quilogramas (kg)']])}
        ${m.tipoMassa==='Resquício'?`${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
@@ -950,11 +999,12 @@ function itemHTML(m,i){
        ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
-  const chips=cfg.subs.map(s=>{const v=(m.res||{})[s.id]||'';return`<button class="chip ${v}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}</button>`}).join('');
+  const chips=cfg.subs.filter(s=>!!s.solvente===ehLiq(m)).map(s=>{ // líquidos: só solventes; demais: drogas e adulterantes
+    const v=(m.res||{})[s.id]||'';return`<button class="chip ${v}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}</button>`}).join('');
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
-     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['livre','Descrição livre']],m.tipo)}</select>
+     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['liquido','Líquido'],['livre','Descrição livre']],m.tipo)}</select>
      ${comp?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
@@ -984,10 +1034,13 @@ function itemHTML(m,i){
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   if(resquicio(m))return'';
+  if(ehLiq(m)){if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ O volume de devolução não pode ser ${msgDev(m)}.</span>`;
+    const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!m.semDevolucao&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
 function renderItens(){syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal()}
 function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
+  if(!u.g&&!u.kg)return `<label>Balança</label><div class="bal-auto">🧪 Sem pesagem <small>(itens líquidos: volume medido em proveta)</small></div>`;
   if(!u.kg)return `<label>Balança</label><div class="bal-auto" title="Massas em gramas: balança escolhida automaticamente">⚖️ ${esc(balancaG())} <small>(automática: massas em gramas)</small></div>`;
   return `<label>Balança das massas em kg${u.g?` <small style="font-weight:400">(gramas: ${esc(balancaG())})</small>`:''}</label><select data-k="balancaKg" class="${bk?'':'falta'}"><option value="">Escolha: Toledo ou AMIRA</option>${balancasKg().map(b=>`<option ${b===bk?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
 let _balSig='';
@@ -995,7 +1048,12 @@ function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),
 
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false}
-function aoMudarTipo(m){if(m.tipo==='vegetal'){m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}}
+function aoMudarTipo(m){
+  if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.tipoMassa='Bruta';
+    if(!['frasco','garrafa','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
+  if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
+  if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};
+  if(m.tipo==='vegetal'){m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}}
 
 const F=$('#form');
 function onEdit(e){
@@ -1037,9 +1095,9 @@ function onEdit(e){
     if((k==='massa'||k==='massaDev')&&e.type==='change'){ // ao sair do campo: confere a regra devolução < inicial
       m[k]=v;
       if(k==='massaDev'&&String(v).trim()!==''&&parseNum(v)===0){ // devolução 0 = sem devolução
-        m.massaDev='';m.semDevolucao=true;renderItens();alterado();aviso('Massa de devolução 0: item marcado como "sem devolução".');return}
-      if(k==='massaDev'&&devInvalida(m)){m.massaDev='';el.value='';aviso('A massa de devolução não pode ser '+msgDev(m)+'. Digite novamente.',true);setTimeout(()=>el.focus(),50)}
-      else if(k==='massa'&&devInvalida(m))aviso('A massa de devolução ficou '+msgDev(m)+'. Corrija uma das duas.',true);
+        m.massaDev='';m.semDevolucao=true;renderItens();alterado();aviso((ehLiq(m)?'Volume':'Massa')+' de devolução 0: item marcado como "sem devolução".');return}
+      if(k==='massaDev'&&devInvalida(m)){m.massaDev='';el.value='';aviso((ehLiq(m)?'O volume':'A massa')+' de devolução não pode ser '+msgDev(m)+'. Digite novamente.',true);setTimeout(()=>el.focus(),50)}
+      else if(k==='massa'&&devInvalida(m))aviso((ehLiq(m)?'O volume':'A massa')+' de devolução ficou '+msgDev(m)+'. Corrija um dos dois valores.',true);
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
       const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m);const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);
       alterado();return}
@@ -1108,7 +1166,7 @@ F.addEventListener('click',async e=>{
   }
   renderItens();alterado();
 });
-function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='vegetal'?'vegetal '+m.estado:m.tipo==='solido'?`${m.forma} ${m.tonalidade}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${m.embCor&&m.embCor!=='transparente'?' '+m.embCor:''}`}
+function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='vegetal'?'vegetal '+m.estado:ehLiq(m)?'líquido '+(m.tonalidade||'incolor'):m.tipo==='solido'?`${m.forma} ${m.tonalidade}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${m.embCor&&m.embCor!=='transparente'?' '+m.embCor:''}`}
 
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
@@ -1823,13 +1881,13 @@ function abrirCfg(){
   $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){rm.closest('.rowed').remove()}};
   if(!$('#dlgCfg').open)$('#dlgCfg').showModal();
 }
-const subHTML=s=>`<div class="rowed grid" data-sub="${s.id}"><div class="c3"><label>Rótulo (botão)</label><input data-f="rotulo" value="${esc(s.rotulo)}"></div><div class="c6"><label>Texto quando POSITIVO</label><input data-f="pos" value="${esc(s.pos)}"></div><div class="c3"><label>Texto quando NEGATIVO</label><input data-f="neg" value="${esc(s.neg)}"></div><div class="c12"><label>Discussão</label><textarea data-f="disc" rows="2">${esc(s.disc)}</textarea></div><div class="c12" style="display:flex;justify-content:space-between"><label class="chk"><input type="checkbox" data-f="controlada" ${s.controlada?'checked':''}> Controlada (Portaria 344/98)</label><button class="sm danger" data-rm>Excluir</button></div></div>`;
+const subHTML=s=>`<div class="rowed grid" data-sub="${s.id}"><div class="c3"><label>Rótulo (botão)</label><input data-f="rotulo" value="${esc(s.rotulo)}"></div><div class="c6"><label>Texto quando POSITIVO</label><input data-f="pos" value="${esc(s.pos)}"></div><div class="c3"><label>Texto quando NEGATIVO</label><input data-f="neg" value="${esc(s.neg)}"></div><div class="c12"><label>Discussão</label><textarea data-f="disc" rows="2">${esc(s.disc)}</textarea></div><div class="c12" style="display:flex;justify-content:space-between"><span><label class="chk"><input type="checkbox" data-f="controlada" ${s.controlada?'checked':''}> Controlada (Portaria 344/98)</label> <label class="chk"><input type="checkbox" data-f="solvente" ${s.solvente?'checked':''}> Solvente (só itens líquidos; discussão própria)</label></span><button class="sm danger" data-rm>Excluir</button></div></div>`;
 const exHTML=x=>`<div class="rowed grid" data-ex="${x.id}"><div class="c4"><label>Rótulo</label><input data-f="rotulo" value="${esc(x.rotulo)}"></div><div class="c8"><label>Texto (após "foi submetida")</label><textarea data-f="texto" rows="2">${esc(x.texto)}</textarea></div><div class="c12" style="text-align:right"><button class="sm danger" data-rm>Excluir</button></div></div>`;
 function coletarCfg(){
   $$('[data-cfg]').forEach(el=>{cfg[el.dataset.cfg]=el.type==='checkbox'?el.checked:el.value});
   $$('[data-lista]').forEach(el=>{cfg[el.dataset.lista]=[...new Set(el.value.split('\n').map(s=>s.trim()).filter(Boolean))]});
   const rd=(sel,attr,keys)=>$$(sel).map(r=>{const o={id:r.dataset[attr]};keys.forEach(k=>{const el=$(`[data-f="${k}"]`,r);o[k]=el.type==='checkbox'?el.checked:el.value});return o});
-  cfg.subs=rd('#cfgSubs [data-sub]','sub',['rotulo','pos','neg','disc','controlada']);
+  cfg.subs=rd('#cfgSubs [data-sub]','sub',['rotulo','pos','neg','disc','controlada','solvente']);
   cfg.exames=rd('#cfgEx [data-ex]','ex',['rotulo','texto']);
   const mods=Object.fromEntries(cfg.modelos.map(m=>[m.id,m]));
   cfg.modelos=$$('#cfgMod [data-mod]').map(r=>({...mods[r.dataset.mod],nome:$('[data-f="nome"]',r).value}));
@@ -2148,7 +2206,7 @@ document.body.dataset.view='form';
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<3)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<4)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
