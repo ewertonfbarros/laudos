@@ -71,6 +71,11 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .chip{border-radius:999px;padding:3px 10px;font-size:12px;user-select:none}
 .chip.P{background:#fde8e8;border-color:var(--pos);color:var(--pos);font-weight:600}
 .chip.N{background:#e6efff;border-color:var(--neg);color:var(--neg);font-weight:600}
+.chip.pre{border-style:dashed;background:#fff7e0}
+.chip-par{display:inline-flex;align-items:center;gap:2px}
+.chip-pre{border-radius:999px;padding:2px 8px;font-size:11px;user-select:none;background:transparent;border:1px dashed #b8b8b8;color:#777}
+.chip-pre.on{background:#fff2c7;border:1px solid var(--ouro,#d4a72c);color:#7a5a00;font-weight:600}
+.pre-aviso{border-left:3px solid var(--ouro,#d4a72c);padding-left:8px;margin-top:6px;color:#7a5a00}
 .gen{font-size:12.5px;background:#f7f9fd;border:1px solid var(--line);border-radius:6px;padding:7px 9px;color:#344054}
 .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--txt);margin:0}
 .chk input{width:auto}
@@ -553,8 +558,13 @@ const balancaKgDe=c=>c.balancaKg||(ehBalKg(c.balanca)?c.balanca:''); // laudos a
 const msgDev=m=>ehLiq(m)?'maior que o volume inicial':m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
 function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(i):'').filter(Boolean);
   if(L.length){alert(`A massa (ou volume) de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
-const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P');
-const encComp=m=>!!m.encComp&&semPositivo(m);
+// Resultado preliminar (casos raros): positivo/negativo de substância controlada que não pôde ser confirmado
+// inequivocamente. O resultado definitivo fica para o exame complementar, e uma alíquota é encaminhada.
+const podePrelim=s=>!!s&&!!s.controlada&&!s.solvente;
+const ehPrelim=(m,s)=>podePrelim(s)&&!ehComp()&&!!(m.prelim&&m.prelim[s.id])&&!!(m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
+const temPrelim=m=>!ehObj(m)&&cfg.subs.some(s=>ehPrelim(m,s));
+const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P'&&!ehPrelim(m,s)); // só positivo definitivo conta
+const encComp=m=>temPrelim(m)||(!!m.encComp&&semPositivo(m));
 // Exames montados a partir dos resultados: cada substância marcada (positivo ou negativo) traz o seu exame.
 // Partes repetidas (como o FTIR) entram uma vez só. Laudos antigos com "Texto livre" mantêm o texto digitado.
 function textoExame(m){
@@ -690,13 +700,19 @@ function montarLaudo(c){
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
   mats.forEach((m,i)=>{if(ehObj(m))return;
-    const pos=cfg.subs.filter(s=>m.res&&m.res[s.id]==='P'),neg=cfg.subs.filter(s=>m.res&&m.res[s.id]==='N');
-    if(!pos.length&&!neg.length)W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
+    const marc=v=>cfg.subs.filter(s=>m.res&&m.res[s.id]===v);
+    const pos=marc('P').filter(s=>!ehPrelim(m,s)),neg=marc('N').filter(s=>!ehPrelim(m,s));
+    const pPos=marc('P').filter(s=>ehPrelim(m,s)),pNeg=marc('N').filter(s=>ehPrelim(m,s));
+    if(!pos.length&&!neg.length&&!pPos.length&&!pNeg.length)W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
     const parts=[];
     if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.neg)));
     if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.pos)));
+    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>s.pos)));
+    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>s.neg)));
     let t=parts.join(' e ')||'[resultado]';
-    if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
+    const nPre=pPos.length+pNeg.length;
+    if(nPre)t+=`, não sendo possível, com as técnicas utilizadas, ${nPre>1?'confirmá-los':'confirmá-lo'} de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar`;
+    else if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
       t+=sid?', sendo identificada a presença de '+sid:', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
     let g=gR.find(x=>x.t===t);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
   });
@@ -709,6 +725,11 @@ function montarLaudo(c){
   P('A correta identificação de uma droga ou substância química depende da utilização de uma rotina analítica baseada em métodos validados não correlatos e na competência do analista, de modo a escolher o método mais apropriado, afastando assim resultados incertos sobre as peças em análise. (SWGDRUG).',{ind:'first'});
   P('As técnicas para a análise de drogas estão classificadas em três categorias “A”, “B” e “C”, com base no seu potencial de discriminação em relação à amostra questionada. Quando uma técnica de Categoria “A” é incorporada à rotina analítica, pelo menos uma outra técnica, de qualquer categoria, deve ser utilizada. Na ausência de uma análise de Categoria “A”, a rotina analítica adotará ao menos 03 (três) análises diferentes, sendo que duas destas técnicas deverão ser obrigatoriamente de Categoria “B” não correlacionadas, garantindo assim a capacidade discriminatória necessária para identificar inequivocamente a amostra questionada.',{ind:'first'});
   P('De acordo com o artigo 66 da Lei nº 11.343/2006, serão consideradas substâncias entorpecentes ou capazes de determinar dependência física ou psíquica aquelas que assim forem especificadas em lei ou relacionadas pelo Serviço Nacional de Fiscalização de Medicina e Farmácia, do Ministério da Saúde.',{ind:'first'});
+  {const pre=mats.map((m,i)=>temPrelim(m)?L[i]:'').filter(Boolean);
+   if(pre.length){const pl=pre.length>1;
+    P([T(pl?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pre),
+      T(pl?', a rotina analítica empregada não permitiu identificar inequivocamente as substâncias questionadas, conforme os critérios acima descritos, razão pela qual os resultados indicados como preliminares no item 5 não são conclusivos. Alíquotas desses materiais foram encaminhadas para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.'
+        :', a rotina analítica empregada não permitiu identificar inequivocamente a substância questionada, conforme os critérios acima descritos, razão pela qual o resultado indicado como preliminar no item 5 não é conclusivo. Uma alíquota desse material foi encaminhada para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.')],{ind:'first'})}}
   const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
   const ctrl=subsPos.filter(s=>s.controlada&&!s.solvente&&(LISTAS_344[s.id]||s.disc.trim()));
@@ -1073,7 +1094,10 @@ function itemHTML(m,i){
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
   const chips=cfg.subs.filter(s=>!!s.solvente===ehLiq(m)).map(s=>{ // líquidos: só solventes; demais: drogas e adulterantes
-    const v=(m.res||{})[s.id]||'';return`<button class="chip ${v}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}</button>`}).join('');
+    const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s);
+    const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
+    // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
+    return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${s.id}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
@@ -1101,8 +1125,9 @@ function itemHTML(m,i){
        <div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="objJust" data-rr ${m.objJust!==false?'checked':''}> informar no item 4 que não foi examinado (sem vestígios suficientes para exame ou coleta)</label></div>`:`
        <div class="sec">Resultado</div>
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
-         <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div></div>
-       ${semPositivo(m)&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
+         <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
+         ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
+       ${semPositivo(m)&&!temPrelim(m)&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
          <label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
          ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}`}
@@ -1213,7 +1238,11 @@ function ativar(i){if(i===itemAtivo)return;itemAtivo=i;$$('.item').forEach(x=>x.
 
 F.addEventListener('click',async e=>{
   const chip=e.target.closest('[data-chip]');
+  const pb=e.target.closest('[data-prelim]');
+  if(pb){const m=caso.materiais[+pb.dataset.mi],sid=pb.dataset.prelim;m.prelim=m.prelim||{};
+    if(m.prelim[sid])delete m.prelim[sid];else m.prelim[sid]=true;renderItens();alterado();return}
   if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
+    if(!m.res[sid]&&m.prelim)delete m.prelim[sid]; // desmarcou a substância: some também o "preliminar"
     // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
     renderItens();alterado();return}
   const drop=e.target.closest('[data-drop]');if(drop){if(TOQUE)escolherFoto(drop.dataset.drop);else $(`[data-file="${drop.dataset.drop}"]`).click();return}
