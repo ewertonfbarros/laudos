@@ -63,7 +63,7 @@ function estLinhasDoCaso(c) {
       laudoId: c.id, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c),
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
-      tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', liquido: 'Líquido' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
+      tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', liquido: 'Líquido' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
       massaG, volML, tipoMassa: liq ? 'Volume' : (m.tipoMassa || ''),
       positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo),
       controladaPos: pos.filter(s => s.controlada).map(s => s.rotulo),
