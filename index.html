@@ -168,6 +168,17 @@ aside{background:#f8faff}
 #previewWrap{background:#dfe5f3}
 .dlg-h{border-bottom:3px solid var(--ouro)}.dlg-h h3{color:var(--c)}
 #mnav button.on{color:var(--c);border-top-color:var(--ouro)}
+/* ===== Estatísticas ===== */
+.est-filtro{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}.est-filtro input[type=date]{width:auto}
+.est-pre{display:flex;gap:4px;flex-wrap:wrap}
+.est-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.est-kpi{background:#f2f5fd;border-radius:10px;padding:10px;display:flex;flex-direction:column}.est-kpi b{font-size:20px;color:var(--c)}.est-kpi span{font-size:12px;color:var(--mut)}
+#estBody h4{margin:16px 0 6px;color:var(--c);font-size:13px;text-transform:uppercase;letter-spacing:.03em}
+.est-t{width:100%;border-collapse:collapse;font-size:13px}.est-t th{text-align:left;font-weight:600;color:var(--mut);border-bottom:2px solid var(--line);padding:4px 6px}
+.est-t td{border-bottom:1px solid #eef0f4;padding:4px 6px}.est-t td:not(:first-child),.est-t th:not(:first-child){text-align:right}
+.est-bar{display:inline-block;width:90px;height:8px;background:#eef1f7;border-radius:4px;overflow:hidden;vertical-align:middle}.est-bar i{display:block;height:100%;background:var(--c)}
+.est-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.est-ul{margin:0;padding-left:18px;font-size:13px}.est-ul li{margin:3px 0}
+@media (max-width:860px){.est-2{grid-template-columns:1fr}.est-bar{width:50px}.est-t{font-size:12px}}
 /* ===== Celular / telas estreitas ===== */
 @media (max-width:860px){
   .topbar{height:auto;flex-wrap:wrap;gap:6px;padding:8px}
@@ -232,6 +243,7 @@ aside{background:#f8faff}
     <div id="lista"></div>
     <div class="tools" style="border-top:1px solid var(--line);border-bottom:0">
       <div style="display:flex;gap:6px"><button id="bExp" style="flex:1" title="Exportar todos os laudos e configurações">Backup</button><button id="bImp" style="flex:1" title="Restaurar um backup">Restaurar</button></div>
+      <button id="bEst" title="Números dos laudos salvos neste aparelho: massas, substâncias, técnicas, por mês e município">📊 Estatísticas</button>
       <input type="file" id="fImp" accept=".json" hidden>
     </div>
   </aside>
@@ -266,6 +278,21 @@ aside{background:#f8faff}
   <div class="dlg-h"><h3>Configurações</h3><button class="ghost" data-close>✕</button></div>
   <div class="dlg-b" id="cfgBody"></div>
   <div class="dlg-f"><button id="cfgExp" title="Gera um arquivo só com as configurações (sem laudos) para levar ao celular; lá, use Restaurar" style="margin-right:auto">Exportar configurações</button><button data-close>Cancelar</button><button class="pri" id="cfgSave">Salvar configurações</button></div>
+</dialog>
+
+<dialog id="dlgEst">
+  <div class="dlg-h"><h3>Estatísticas dos laudos</h3><button class="ghost" data-close>✕</button></div>
+  <div class="dlg-b">
+    <div class="est-filtro">
+      <div><label>De</label><input type="date" id="estDe"></div>
+      <div><label>Até</label><input type="date" id="estAte"></div>
+      <div class="est-pre"><button class="sm" data-est-p="mes">Este mês</button><button class="sm" data-est-p="ano">Este ano</button><button class="sm" data-est-p="12m">12 meses</button><button class="sm" data-est-p="tudo">Tudo</button></div>
+      <label class="chk"><input type="checkbox" id="estComp"> Incluir laudos complementares</label>
+    </div>
+    <p class="hint" style="margin:6px 0 0">Data de referência: recebimento do material (ou criação do laudo, se não informada). Só entram os laudos salvos neste aparelho.</p>
+    <div id="estBody"></div>
+  </div>
+  <div class="dlg-f"><button id="estCsv" title="Planilha com uma linha por material, sem fotos" style="margin-right:auto">Exportar planilha (CSV)</button><button data-close>Fechar</button></div>
 </dialog>
 
 <script src="listas.js"></script>
@@ -2332,5 +2359,6 @@ document.body.dataset.view='form';
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 })();
 </script>
+<script src="estatisticas.js"></script>
 </body>
 </html>
