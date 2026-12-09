@@ -1222,7 +1222,7 @@ function aoMudarTipo(m){
   if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
   if(m.tipo==='vegetal'){m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}
   else if(ehCompr(m)){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';if(!m.compApres)m.compApres='comprimido';if(m.compSulco===undefined)m.compSulco=false;
-    m.exame='mdma';m.res={mdma:'P'};if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
+    m.exame='';m.res={}; /* nenhum resultado pré-marcado: o perito seleciona */if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
 
 const F=$('#form');
 function onEdit(e){
