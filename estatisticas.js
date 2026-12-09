@@ -200,17 +200,28 @@ function estRender() {
   </div>`;
 }
 
+/* Nome do arquivo: primeiro nome + último sobrenome do perito (sem acentos, títulos ou preposições). */
+function estNomeArquivo(perito) {
+  const p = String(perito || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z\s]/g, ' ')
+    .split(/\s+/).filter(w => w && !/^(dr|dra|de|da|do|das|dos|e)$/i.test(w))
+    .map(w => w[0].toUpperCase() + w.slice(1).toLowerCase());
+  if (p.length > 2 && /^(junior|filho|neto|sobrinho|segundo)$/i.test(p[p.length - 1])) return p[0] + '_' + p[p.length - 2] + '_' + p[p.length - 1];
+  return p.length > 1 ? p[0] + '_' + p[p.length - 1] : (p[0] || '');
+}
 /* ---------- Exportação (CSV para Excel, sem fotos) ---------- */
 function estCSV() {
   const de = $('#estDe').value, ate = $('#estAte').value, inclComp = $('#estComp').checked;
   const L = EST.linhas.filter(r => (!de || r.data >= de) && (!ate || r.data <= ate) && (inclComp || r.modo === 'Padrão'));
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
-  const cab = ['Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
-  const rows = L.map(r => [r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
+  const cab = ['Perito', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
+  const perito = String(cfg.perito || '').trim();
+  const rows = L.map(r => [perito, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
     num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
-  baixar(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `estatisticas-laudos-${de || 'inicio'}-a-${ate || estHoje()}.csv`);
+  const nome = estNomeArquivo(perito);
+  if (!nome) alert('O nome do perito não está preenchido em Configurações. A planilha será salva sem o nome no arquivo.');
+  baixar(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${nome || 'perito'}_estatisticas_${de || 'inicio'}_a_${ate || estHoje()}.csv`);
 }
 
 /* ---------- Abertura ---------- */
