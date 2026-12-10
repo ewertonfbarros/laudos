@@ -1024,7 +1024,7 @@ function renderForm(){
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
     ${inp('orgao','Órgão solicitante (montado pela delegacia + município; pode editar)','c12','list="dlOrg"')}<datalist id="dlOrg">${orgs.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
     <div class="c2"><label>Documento</label><select data-k="docTipo">${opt(['Requisição','Ofício'],c.docTipo||'Requisição')}</select></div>
-    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" inputmode="decimal" autocomplete="off" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
+    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
       <label class="chk" style="margin-top:3px"><input type="checkbox" data-k="docSemNum" ${c.docSemNum?'checked':''}> sem número</label></div>
     ${inp('docData','Data da requisição','c3','type="date"')}
     ${inp('recebData','Data do recebimento','c3','type="date"')}
