@@ -206,11 +206,14 @@ function estCSV() {
   const L = EST.linhas.filter(r => (!de || r.data >= de) && (!ate || r.data <= ate) && (inclComp || r.modo === 'Padrão'));
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
-  const cab = ['Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
-  const rows = L.map(r => [r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
+  const perito = String(cfg.perito || '').trim(), matricula = String(cfg.matricula || '').trim();
+  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
+  const rows = L.map(r => [perito, matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
     num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
-  baixar(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `estatisticas-laudos-${de || 'inicio'}-a-${ate || estHoje()}.csv`);
+  // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários.
+  const slug = perito.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  baixar(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `estatisticas-laudos-${slug ? slug + '-' : ''}${de || 'inicio'}-a-${ate || estHoje()}.csv`);
 }
 
 /* ---------- Abertura ---------- */
