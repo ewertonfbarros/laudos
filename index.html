@@ -66,6 +66,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .thumb{position:relative}
 .thumb img{width:100%;border-radius:6px;display:block;border:1px solid var(--line)}
 .thumb button{position:absolute;top:3px;right:3px;padding:0 6px;background:#fffd}
+.thumb button.girar{right:auto;left:3px;top:auto;bottom:3px;font-size:15px;padding:2px 8px}
 .sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--c);margin:4px 0 -2px;grid-column:span 12}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border-radius:999px;padding:3px 10px;font-size:12px;user-select:none}
@@ -1169,7 +1170,7 @@ function itemHTML(m,i){
     const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
     return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${s.id}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
-  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button></div>`).join('');
+  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['comprimido','Comprimido / cápsula'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['livre','Descrição livre']],m.tipo)}</select>
@@ -1342,6 +1343,7 @@ F.addEventListener('click',async e=>{
     case 'up':if(i>0){[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
     case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
+    case 'girarfoto':girarFoto(i,+b.dataset.k);return;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
@@ -1366,6 +1368,11 @@ function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map
 
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
+// gira a foto do material 90° no sentido horário (cada toque gira mais 90°)
+function girarFoto(i,k){const f=(caso.materiais[i]?.fotos||[])[k];if(!f)return;const img=new Image();
+  img.onload=()=>{const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);
+    const g=girar(cv,90);f.src=g.toDataURL('image/jpeg',0.92);f.w=g.width;f.h=g.height;renderItens();alterado()};
+  img.src=f.src}
 async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
   for(const f of imgs){try{caso.materiais[i].fotos.push(await carregarImagem(f))}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
   itemAtivo=i;renderItens();alterado()}
