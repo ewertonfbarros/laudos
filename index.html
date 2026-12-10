@@ -1241,7 +1241,7 @@ function onEdit(e){
   const v=el.type==='checkbox'?el.checked:el.value;
   if(el.dataset.hora!==undefined&&el.dataset.k){ // hora digitada (iPhone): só números, os dois-pontos entram sozinhos
     let d=String(v).replace(/\D/g,'').slice(0,4);
-    if(e.type==='change'&&d.length===3)d='0'+d; // 930 → 09:30
+    if(e.type==='change'&&d.length===3&&!String(v).includes(':'))d='0'+d; // 930 → 09:30 ("14:3" continua incompleta)
     const f=d.length>2?d.slice(0,2)+':'+d.slice(2):d;if(el.value!==f)el.value=f;
     const ok=/^([01]\d|2[0-3]):[0-5]\d$/.test(f);caso[el.dataset.k]=ok?f:'';
     el.classList.toggle('massa-erro',e.type==='change'&&!!d&&!ok);if(ok)el.classList.remove('falta');alterado();return}
