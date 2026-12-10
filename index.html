@@ -458,9 +458,20 @@ const DB={db:null,
 let cfg=clone(DEFAULT_CFG), indice=[], caso=null, itemAtivo=0;
 
 const setStatus=t=>{$('#status').textContent=t};
+/* Grava no laudo quem o fez e os nomes das substâncias usadas, para as estatísticas funcionarem
+   mesmo depois de juntar backups de vários peritos num aparelho (só preenche o que estiver vazio). */
+function carimbarCaso(c,conf){
+  conf=conf||{};
+  if(!c.perito&&String(conf.perito||'').trim()){c.perito=String(conf.perito).trim();c.matricula=String(conf.matricula||'').trim()}
+  const usados=new Set();(c.materiais||[]).forEach(m=>Object.keys(m.res||{}).forEach(k=>usados.add(k)));
+  const info=c.subsInfo||{};
+  (conf.subs||[]).forEach(s=>{if(usados.has(s.id)&&!info[s.id])info[s.id]={rotulo:s.rotulo,controlada:!!s.controlada,solvente:!!s.solvente}});
+  if(Object.keys(info).length)c.subsInfo=info;
+  return c;
+}
 async function gravarCaso(){
   if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado
-  caso.atualizadoEm=Date.now();
+  caso.atualizadoEm=Date.now();carimbarCaso(caso,cfg);
   try{await DB.set('caso:'+caso.id,caso);
     const e={id:caso.id,numero:caso.numero,investigados:caso.investigados,criadoEm:caso.criadoEm,atualizadoEm:caso.atualizadoEm};
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
@@ -1473,7 +1484,7 @@ async function entregarVarios(files,acao){
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
-function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.id=uid();n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
 async function excluirLaudoAberto(){
   if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste aparelho? Esta ação não pode ser desfeita.`))return;
@@ -1493,9 +1504,12 @@ $('#bExp').onclick=async()=>{const casos=[];for(const x of indice){const c=await
 $('#bImp').onclick=()=>$('#fImp').click();
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
-    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Laudos com o mesmo identificador serão substituídos. As configurações também serão restauradas.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
-    for(const c of d.casos){await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
-    await DB.set('indice',indice);if(d.cfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
+    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; laudos com o mesmo identificador serão substituídos.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
+    let trocarCfg=!!d.cfg;
+    if(d.cfg&&d.casos.length){const pa=String(d.cfg.perito||'').trim()||'(não informado)',pl=String(cfg.perito||'').trim()||'(não informado)';
+      trocarCfg=confirm(`Substituir também as configurações deste aparelho (perito, matrícula, cabeçalho, logo, listas e modelos) pelas do arquivo?\n\nPerito no arquivo: ${pa}\nPerito neste aparelho: ${pl}\n\nOK = substituir\nCancelar = manter as configurações atuais e trazer só os laudos`)}
+    for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
+    await DB.set('indice',indice);if(d.cfg&&trocarCfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
 /* ================= Requisição (Atena) ================= */

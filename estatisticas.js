@@ -39,10 +39,28 @@ function estTecnicas(m) {
   return EST_TECNICAS.filter(([, re]) => re.test(t)).map(([n]) => n);
 }
 
+/* Perito do laudo: o gravado no próprio laudo; laudos antigos sem essa informação usam o das Configurações. */
+const estPerito = c => String(c.perito || '').trim() || String(cfg.perito || '').trim();
+const estMatricula = c => String(c.perito || '').trim() ? String(c.matricula || '').trim() : String(cfg.matricula || '').trim();
+
+/* Substâncias do laudo: as das Configurações + as que vieram de outro aparelho (gravadas no laudo).
+   Um resultado de substância desconhecida aparece com o próprio identificador, em vez de sumir. */
+function estSubsDoCaso(c) {
+  const base = cfg.subs || [], ids = new Set(base.map(s => s.id)), extra = [];
+  const info = c.subsInfo || {};
+  (c.materiais || []).forEach(m => Object.keys(m.res || {}).forEach(id => {
+    if (ids.has(id)) return; ids.add(id);
+    const i = info[id] || {};
+    extra.push({ id, rotulo: i.rotulo || id, controlada: !!i.controlada, solvente: !!i.solvente });
+  }));
+  return extra.length ? base.concat(extra) : base;
+}
+
 /* Uma linha por material examinado. */
 function estLinhasDoCaso(c) {
   const comp = c.modo === 'complementar';
-  const subs = cfg.subs || [];
+  const subs = estSubsDoCaso(c);
+  const perito = estPerito(c), matricula = estMatricula(c);
   const out = [];
   (c.materiais || []).forEach((m, i) => {
     if (m.tipo === 'objeto') return; // objeto sem exame
@@ -60,7 +78,7 @@ function estLinhasDoCaso(c) {
       else massaG = m.unid === 'kg' ? v * 1000 : v;
     }
     out.push({
-      laudoId: c.id, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c),
+      laudoId: c.id, perito, matricula, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c),
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
       tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', liquido: 'Líquido' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
@@ -79,7 +97,7 @@ async function estCarregar() {
   for (const x of indice) {
     const c = await DB.get('caso:' + x.id);
     if (!c) continue;
-    laudos.push({ id: c.id, data: estDataRef(c), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão', municipio: c.municipio || '' });
+    laudos.push({ id: c.id, perito: estPerito(c), data: estDataRef(c), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão', municipio: c.municipio || '' });
     linhas.push(...estLinhasDoCaso(c));
   }
   EST.linhas = linhas; EST.laudos = laudos;
@@ -128,7 +146,7 @@ function estRender() {
   }));
   const subsOrd = [...porSub.entries()].sort((a, b) => b[1].massa - a[1].massa || b[1].mat - a[1].mat);
   const maxMassa = Math.max(0, ...subsOrd.map(([, o]) => o.massa));
-  const controladas = new Set((cfg.subs || []).filter(s => s.controlada).map(s => s.rotulo));
+  const controladas = new Set(L.flatMap(r => r.controladaPos));
 
   // Por mês
   const meses = new Map();
@@ -146,6 +164,12 @@ function estRender() {
   const mun = new Map();
   laudos.forEach(l => { const k = l.municipio || '(não informado)'; mun.set(k, (mun.get(k) || 0) + 1); });
   const munOrd = [...mun.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+  // Peritos (só aparece quando há laudos de mais de um perito neste aparelho)
+  const per = new Map();
+  laudos.forEach(l => { const k = l.perito || '(não informado)'; const o = per.get(k) || { laudos: 0, mat: 0, massa: 0 }; o.laudos++; per.set(k, o); });
+  L.forEach(r => { const o = per.get(r.perito || '(não informado)'); if (!o) return; o.mat++; if (r.controladaPos.length && !isNaN(r.massaG)) o.massa += r.massaG; });
+  const perOrd = [...per.entries()].sort((a, b) => b[1].laudos - a[1].laudos);
 
   // Substâncias novas ou incomuns: primeira ocorrência no período, ou até 2 ocorrências nos 12 meses anteriores
   const ini = de || (L.length ? L.map(r => r.data).sort()[0] : '');
@@ -185,6 +209,11 @@ function estRender() {
     ${prelims ? `<li>${prelims} material(is) com resultado preliminar, aguardando exame complementar</li>` : ''}
   </ul>` : ''}
 
+  ${perOrd.length > 1 ? `<h4>Por perito</h4>
+  <table class="est-t"><thead><tr><th>Perito</th><th>Laudos</th><th>Materiais</th><th>Massa controlada</th></tr></thead><tbody>
+    ${perOrd.map(([p, o]) => `<tr><td>${esc(p)}</td><td>${estN(o.laudos)}</td><td>${estN(o.mat)}</td><td>${estMassa(o.massa)}</td></tr>`).join('')}
+  </tbody></table>` : ''}
+
   <h4>Por mês</h4>
   <table class="est-t"><thead><tr><th>Mês</th><th>Laudos</th><th>Materiais</th><th>Massa controlada</th><th></th></tr></thead><tbody>
     ${mesesOrd.map(([k, o]) => `<tr><td>${estMes(k)}</td><td>${estN(o.laudos)}</td><td>${estN(o.mat)}</td><td>${estMassa(o.massa)}</td><td>${estBarra(o.laudos, maxMesL)}</td></tr>`).join('')}
@@ -206,13 +235,15 @@ function estCSV() {
   const L = EST.linhas.filter(r => (!de || r.data >= de) && (!ate || r.data <= ate) && (inclComp || r.modo === 'Padrão'));
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
-  const perito = String(cfg.perito || '').trim(), matricula = String(cfg.matricula || '').trim();
+  const perito = String(cfg.perito || '').trim();
   const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
-  const rows = L.map(r => [perito, matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
+  const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
     num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
-  // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários.
-  const slug = perito.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários;
+  // com laudos de vários peritos, o arquivo é marcado como consolidado.
+  const nomes = new Set(L.map(r => r.perito).filter(Boolean));
+  const slug = nomes.size > 1 ? 'consolidado' : ([...nomes][0] || perito).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   baixar(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `estatisticas-laudos-${slug ? slug + '-' : ''}${de || 'inicio'}-a-${ate || estHoje()}.csv`);
 }
 
