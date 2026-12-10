@@ -997,6 +997,9 @@ function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
   const ops=`<option value=""${!outro&&!v?' selected':''}>— escolha —</option>`+(mais.length?`<optgroup label="Mais usadas">${mais.map(o).join('')}</optgroup><optgroup label="Outras">${resto.map(o).join('')}</optgroup>`:resto.map(o).join(''))+`<option value="__outra"${outro?' selected':''}>Outra (digitar)…</option>`;
   return `<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" data-lista data-rr>${ops}</select>${outro?`<input data-mi="${i}" data-mk="${k}" value="${esc(v)}" placeholder="digite a cor" style="margin-top:4px" autocomplete="off">`:''}</div>`}
 const dl=(id,arr)=>`<datalist id="${id}">${arr.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>`;
+// iPhone/iPad: o campo de hora nativo só abre a roleta; lá o campo vira texto digitável (ex.: 1430 → 14:30)
+const ehIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const ATTR_HORA=ehIOS?'type="text" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" data-hora':'type="time"';
 const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-k="${k}" value="${esc(caso[k])}" ${attrs}></div>`;
 
 function renderForm(){
@@ -1024,7 +1027,7 @@ function renderForm(){
       <label class="chk" style="margin-top:3px"><input type="checkbox" data-k="docSemNum" ${c.docSemNum?'checked':''}> sem número</label></div>
     ${inp('docData','Data da requisição','c3','type="date"')}
     ${inp('recebData','Data do recebimento','c3','type="date"')}
-    ${inp('recebHora','Hora (opcional)','c2','type="time"')}
+    ${inp('recebHora','Hora (opcional)','c2',ATTR_HORA)}
     <div class="c12"><label>Informações complementares (BO, procedimento etc. — opcional; vazio = "Não consta no documento.")</label>${dl('dlInfo',TIPOS_INFO)}
       ${infosDe(c).map((x,i)=>`<div class="info-row"><b class="info-n">${i+1}.</b><input data-ii="${i}" data-ik="tipo" list="dlInfo" autocomplete="off" value="${esc(x.tipo)}" placeholder="Tipo (ex.: Boletim de Ocorrência) ou texto livre"><input data-ii="${i}" data-ik="numero" value="${esc(x.numero)}" placeholder="Nº (opcional)"><button class="sm danger" data-act="delinfo" data-ii="${i}" title="Remover esta informação">✕</button></div>`).join('')||'<div class="hint" style="margin:4px 0">Nenhuma informação complementar.</div>'}
       <button class="sm" data-act="addinfo">+ Adicionar informação complementar</button></div>
@@ -1047,7 +1050,7 @@ function renderForm(){
   </div>
   <div class="card"><h2>8. Encerramento</h2><div class="grid" id="encDev"></div><div class="grid">
     ${inp('encData','Data de encerramento','c3','type="date"')}
-    ${inp('encHora','Hora','c3','type="time"')}
+    ${inp('encHora','Hora','c3',ATTR_HORA)}
     <div class="c2" style="align-self:end"><button data-act="agora" style="width:100%">Agora</button></div>
   </div></div>
   <div class="card"><h2>Salvar ou compartilhar o laudo</h2>
@@ -1236,6 +1239,12 @@ function onEdit(e){
   if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
   if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);if(ehComp())m.tipoMassa='Líquida';caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
   const v=el.type==='checkbox'?el.checked:el.value;
+  if(el.dataset.hora!==undefined&&el.dataset.k){ // hora digitada (iPhone): só números, os dois-pontos entram sozinhos
+    let d=String(v).replace(/\D/g,'').slice(0,4);
+    if(e.type==='change'&&d.length===3)d='0'+d; // 930 → 09:30
+    const f=d.length>2?d.slice(0,2)+':'+d.slice(2):d;if(el.value!==f)el.value=f;
+    const ok=/^([01]\d|2[0-3]):[0-5]\d$/.test(f);caso[el.dataset.k]=ok?f:'';
+    el.classList.toggle('massa-erro',e.type==='change'&&!!d&&!ok);if(ok)el.classList.remove('falta');alterado();return}
   if(el.dataset.ai!==undefined){const i=+el.dataset.mi,m=caso.materiais[i],a=aliqsDe(m)[+el.dataset.ai];if(!a)return;a[el.dataset.af]=v;
     const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m);alterado();return}
   if(el.dataset.num){const n=partesNumero(caso.numero);n[el.dataset.num]=String(v).trim();caso.numAno=n.ano;
