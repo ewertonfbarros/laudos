@@ -255,7 +255,7 @@ aside{background:#f8faff}
     <div id="pvScale"><div id="preview" class="doc"></div></div>
   </section>
 </div>
-<nav id="mnav"><button data-view="lista">📁 Laudos</button><button data-view="form" class="on">✏️ Editar</button><button data-view="preview">📄 Prévia</button></nav>
+<nav id="mnav"><button data-view="lista" class="on">📁 Laudos</button><button data-view="form">✏️ Editar</button><button data-view="preview">📄 Prévia</button></nav>
 <div id="print-root"></div>
 
 <dialog id="dlgReq">
@@ -1024,7 +1024,7 @@ function renderForm(){
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
     ${inp('orgao','Órgão solicitante (montado pela delegacia + município; pode editar)','c12','list="dlOrg"')}<datalist id="dlOrg">${orgs.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
     <div class="c2"><label>Documento</label><select data-k="docTipo">${opt(['Requisição','Ofício'],c.docTipo||'Requisição')}</select></div>
-    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" inputmode="decimal" autocomplete="off" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
+    <div class="c2"><label>Nº do documento</label><input data-k="docNumero" value="${esc(c.docNumero)}" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="2026.15.00000"${c.docSemNum&&!String(c.docNumero||'').trim()?' disabled':''}>
       <label class="chk" style="margin-top:3px"><input type="checkbox" data-k="docSemNum" ${c.docSemNum?'checked':''}> sem número</label></div>
     ${inp('docData','Data da requisição','c3','type="date"')}
     ${inp('recebData','Data do recebimento','c3','type="date"')}
@@ -2485,7 +2485,7 @@ function mudarVista(v){document.body.dataset.view=v;requestAnimationFrame(medirT
 $('#mnav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)mudarVista(b.dataset.view)});
 function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topbar').offsetHeight+'px')}
 window.addEventListener('resize',debounce(medirTopo,100));
-document.body.dataset.view='form';
+document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 
 /* ================= Inicialização ================= */
 (async()=>{
