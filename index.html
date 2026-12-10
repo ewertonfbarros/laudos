@@ -1805,39 +1805,81 @@ function investigadosDoTexto(t,excluir){
   nomesApos(um,'(?:pertencente|apreendid[oa]s?\\s+com)\\s+(?:a[oa]?\\s+|com\\s+)?'+trat,RE_NOME_CAPS).forEach(add);
   return achados}
 
-/* ---- Leitor específico das requisições da Polícia Militar (batalhões / companhias) ----
-   Formato: cabeçalho com a unidade, "Referência: Termo Circunstanciado de Ocorrência nº …",
-   "REQUISIÇÃO DE EXAME EM DROGAS DE ABUSO Nº 170/25ªCIPM…/2ºCR/2026", parágrafo com
-   "em posse do (a) Sr. (a) NOME, autor do fato" e assinatura "NOME - SOLDADO PM / RG PMMT …". */
-const ehRequisicaoPM=t=>/POL[ÍI]CIA\s+MILITAR\s+DO\s+ESTADO|RG\s*PMMT|DROGAS\s+DE\s+ABUSO\s+N/i.test(t)&&!/POL[ÍI]CIA\s+JUDICI[ÁA]RIA\s+CIVIL/i.test(t.slice(0,600));
-const ACENTOS_PM={policia:'Polícia',batalhao:'Batalhão',sao:'São',guimaraes:'Guimarães',varzea:'Várzea',cuiaba:'Cuiabá',independente:'Independente',companhia:'Companhia',militar:'Militar',comando:'Comando',rondonopolis:'Rondonópolis',caceres:'Cáceres',pocone:'Poconé',barao:'Barão',melgaco:'Melgaço',acorizal:'Acorizal',jose:'José',joao:'João',antonio:'Antônio',leverger:'Leverger',nobres:'Nobres',diamantino:'Diamantino',sinop:'Sinop',tangara:'Tangará',primavera:'Primavera',leste:'Leste',ordinario:'Ordinário'};
+/* ---- Leitor específico das requisições da Polícia Militar (batalhões / companhias / NPM) ----
+   A PM não tem modelo único de requisição. Formatos conhecidos:
+   a) cabeçalho com a unidade, "Referência: Termo Circunstanciado de Ocorrência nº …",
+      "REQUISIÇÃO DE EXAME EM DROGAS DE ABUSO Nº 170/25ªCIPM…/2ºCR/2026" e assinatura "NOME - SOLDADO PM / RG PMMT …";
+   b) "ESTADO DE MATO GROSSO / POLÍCIA MILITAR", "REF.: TERMO CIRCUNSTANCIADO DE OCORRÊNCIA Nº 116/SEDE/12º BPM/3º CR/2026"
+      (ou "Nº 101 NPMBEN/12ºBPM/3ºCR/2026"), assinatura "NOME – 1º Sgt PM / RG nº … PMMT" ou tabela "SD PM NOME RGPM …",
+      e a unidade só no rodapé ("12º BATALHÃO DE POLÍCIA MILITAR DE SORRISO" / "NPM BOA ESPERANÇA DO NORTE").
+   Tudo em "posse do (a) Sr. (a) NOME, - autor do fato". O que não for encontrado com segurança fica em branco. */
+const ehRequisicaoPM=t=>(/POL[ÍI]CIA\s+MILITAR\s+DO\s+ESTADO|GROSSO\s+POL[ÍI]CIA\s+MILITAR|BATALH[ÃA]O\s+DE\s+POL[ÍI]CIA\s+MILITAR|RG\s*PMMT|RGPM\b|DROGAS\s+DE\s+ABUSO\s+N|@pm\.mt\.gov|(?:^|\n)\s*NPM\s+[A-ZÀ-Ú]{3,}/i.test(t)||/(?:^|\n)\W{0,3}POL[ÍI]CIA\s+MILITAR\s*(?:\n|$)/i.test(t.slice(0,500)))&&!/POL[ÍI]CIA\s+JUDICI[ÁA]RIA\s+CIVIL/i.test(t.slice(0,600));
+const ACENTOS_PM={policia:'Polícia',batalhao:'Batalhão',sao:'São',guimaraes:'Guimarães',varzea:'Várzea',cuiaba:'Cuiabá',independente:'Independente',companhia:'Companhia',militar:'Militar',comando:'Comando',rondonopolis:'Rondonópolis',caceres:'Cáceres',pocone:'Poconé',barao:'Barão',melgaco:'Melgaço',acorizal:'Acorizal',jose:'José',joao:'João',antonio:'Antônio',leverger:'Leverger',nobres:'Nobres',diamantino:'Diamantino',sinop:'Sinop',tangara:'Tangará',primavera:'Primavera',leste:'Leste',ordinario:'Ordinário',nucleo:'Núcleo',esperanca:'Esperança'};
 function tituloPM(x){return nomeProprio(x).split(' ').map(w=>ACENTOS_PM[semAcento(w)]||(SIGLAS.has(w.toLowerCase())?w.toUpperCase():w)).join(' ').replace(/(\d)\s*[ºª°]\s*/g,(m,d)=>d+m.trim().slice(-1)+' ')}
+// posto/graduação por extenso ou abreviado → "1º Sargento PM", "Soldado PM"…
+function cargoPM(s){
+  let c=String(s||'').replace(/\s+/g,' ').trim().toLowerCase().replace(/sub\s*-?\s*tenente/,'subtenente').replace(/^(\d)\s*[ºª°o]?\s*/,'$1º ');
+  const AB={sd:'soldado',cb:'cabo',sgt:'sargento',subten:'subtenente',ten:'tenente',cap:'capitão',maj:'major',cel:'coronel'};
+  c=c.replace(/\bten\.?\s*cel\b\.?/,'tenente-coronel').replace(/\b(sd|cb|sgt|subten|ten|cap|maj|cel)\b\.?/,w=>AB[w.replace('.','')]);
+  c=c.replace(/\b(qppm|qopm|pm|bm)\b/g,w=>w.toUpperCase()).replace(/\b[a-zçãâéêíóôõú-]+/g,w=>w==='capitao'?'Capitão':w.charAt(0).toUpperCase()+w.slice(1));
+  if(!/\b(PM|BM|QPPM|QOPM)$/.test(c))c+=' PM';return c}
+const POSTO_PM='(?:\\d\\s*[ºª°o]?\\s*)?(?:SOLDADO|CABO|SARGENTO|SUB\\s*-?\\s*TENENTE|TENENTE[\\s-]*CORONEL|TENENTE|CAPIT[ÃA]O|MAJOR|CORONEL|ASPIRANTE|ALUNO\\s+OFICIAL|TEN\\.?\\s*CEL|SUBTEN|SGT|SD|CB|CAP|TEN|MAJ|CEL)\\.?(?:\\s*(?:QPPM|QOPM|PM|BM))?';
+function autoridadePM(L){
+  const comPosto=l=>{ // "NOME - SOLDADO PM", "Nome – 1º Sgt PM"
+    const mm=l.match(new RegExp('^(.{5,70}?)\\s*(?:[-–—]\\s*|\\s)(?<![A-Za-zÀ-ú])('+POSTO_PM+')\\s*(?=$|[\\/,;]|RG\\b|Mat)','i'));if(!mm)return null;
+    const nome=pareceNome(limparLinhaNome(mm[1].replace(/[!|]/g,'')));if(!nome)return null;
+    return{nome:delegadoParecido(nome)||(nome===nome.toUpperCase()?nomeProprio(nome):nome),cargo:cargoPM(mm[2])}};
+  // 1) linha "NOME - POSTO"
+  for(const l of L){const r=comPosto(l);if(r)return r}
+  // 2) nome na linha logo acima de "RG nº 883.462 PMMT"
+  for(let i=1;i<L.length;i++){if(!/^\W*RG\s*(?:PM)?\s*n?[ºo°.]*\s*[\d.]{5,}\s*(?:PM\s*MT|PMMT)/i.test(L[i]))continue;
+    const nome=pareceNome(limparLinhaNome(L[i-1]));if(nome)return{nome:delegadoParecido(nome)||(nome===nome.toUpperCase()?nomeProprio(nome):nome),cargo:''}}
+  // 3) tabela de policiais / assinatura de próprio punho: "SD PM MOURA RGPM 888.256", "SD PM - MOURA MATRÍCULA: …" (nome de guerra)
+  for(const l of L){const m=l.match(/\b((?:\d\s*[ºª°]?\s*)?(?:SD|CB|SGT|SUBTEN|TEN|CAP|MAJ|CEL))\s*\.?\s*PM\s*[-–]?\s*([A-ZÀ-Ú]{3,}(?:\s+(?:D[AEO]S?\s+)?[A-ZÀ-Ú]{3,}){0,3})(?:\s+[A-Z])?\s*(?:RG\s*PM|RGPM|MATR)/);
+    if(!m)continue;const w=m[2].split(/\s+/);if(w.some(x=>NAO_NOME.has(semAcento(x))))continue;
+    return{nome:delegadoParecido(m[2])||nomeProprio(m[2]),cargo:cargoPM(m[1])}}
+  return{nome:'',cargo:''}}
 function parsePM(t){
-  const r={},L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE),um=L.join(' ');
-  // sufixo da unidade (ex.: 25ªCIPMSAOMATHEUSVARZEAGRANDE/2ºCR/2026): escolhe a grafia mais legível entre as ocorrências
-  const cands=[...um.matchAll(/(\d{1,5})\s*\/\s*(\d{1,3}[^\s\/,;]*\/[^\s\/,;]+\/\d{4})/g)].map(m=>m[2]);
-  const bom=x=>/^\d{1,2}[ºª°][A-ZÀ-Ú]{2,}\/\d{1,2}[ºª°][A-Z]{1,4}\/\d{4}$/.test(x);
-  const cont={};cands.filter(bom).forEach(x=>{const k=x.replace(/[ºª°]/g,'º');cont[k]=(cont[k]||0)+1});
-  let suf=Object.keys(cont).sort((a,b)=>cont[b]-cont[a])[0]||'';
-  if(suf)suf=suf.replace(/^(\d+)º(?=C?I?A?CIPM|CIA|CIPM|COMPANHIA)/,'$1ª'); // companhia é feminino
-  const comSuf=(num,bruto)=>suf?`${num}/${suf}`:bruto;
-  let m;
-  if((m=um.match(/REQUISI[ÇC][ÃA]O\s+DE\s+EXAME[^\n]*?N[ºo°.]*\s*(\d{1,5})\s*\/\s*(\S+)/i)))r.docNumero=comSuf(m[1],m[1]+'/'+m[2]);
-  if((m=um.match(/Termo\s+Circunstanciado\s+de\s+Ocorr[êe]ncia\s*(?:n[ºo°.]*)?\s*(\d{2,5})\s*\/\s*(\S+?)[,;]?(?:\s|$)/i)))r.infos=[{tipo:'Termo Circunstanciado de Ocorrência',numero:comSuf(m[1],m[1]+'/'+m[2])}];
-  // autor do fato
-  if((m=um.match(/posse\s+d[oa]s?\s*\(?a?\)?\s*S[re]\.?\s*\(?a?\)?\s*([A-Za-zÀ-ú' ]{5,80}?)\s*,\s*(?:autor|autora|portador|qualificad)/i))){const n=m[1].replace(/\s+/g,' ').trim();if(n.split(' ').length>=2)r.investigados=nomeProprio(n)}
-  // autoridade: "NOME - SOLDADO PM" (a primeira cópia legível; a do recorte ampliado é reserva)
-  const POSTO=/((?:\d\s*[ºª°o]?\s*)?(?:SOLDADO|CABO|SARGENTO|SUB\s*-?\s*TENENTE|TENENTE[\s-]*CORONEL|TENENTE|CAPIT[ÃA]O|MAJOR|CORONEL|ASPIRANTE|ALUNO\s+OFICIAL)(?:\s+PM)?)\b/i;
-  for(const l of t.split('\n').map(x=>x.trim())){
-    const mm=l.match(new RegExp('^(.{5,70}?)\\s+[-–]\\s+'+POSTO.source,'i'));if(!mm)continue;
-    const nome=pareceNome(limparLinhaNome(mm[1].replace(/[!|]/g,'')));if(!nome)continue;
-    const nm=delegadoParecido(nome)||nomeProprio(nome);
-    let cargo=mm[2].replace(/\s+/g,' ').trim().toLowerCase().replace(/sub\s*-?\s*tenente/,'subtenente').replace(/(\d)\s*[ºª°o]?\s*/,'$1º ');
-    cargo=cargo.replace(/\b[a-zçãâéêíóôõú]+/g,w=>w==='pm'?'PM':w==='capitao'?'Capitão':w.charAt(0).toUpperCase()+w.slice(1));if(!/PM$/.test(cargo))cargo+=' PM';
-    r.autoridade=nm;r.autoridadeCargo=cargo;break}
-  // unidade (companhia / batalhão), que pode quebrar em duas linhas, e município
-  const iRef=L.findIndex(l=>/^Refer[êe]ncia/i.test(l)),cab=L.slice(0,iRef>0?iRef:12);
-  const iUni=cab.findIndex(l=>/COMPANHIA|BATALH|PELOT|ROTAM|FOR[ÇC]A\s+T[ÁA]TICA|GEFRON|CIPM|\bBPM\b/i.test(l)&&!/COMANDO\s+REGIONAL/i.test(l));
+  const r={},av=[],L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE),um=L.join(' ');let m;
+  const muni=x=>(cfg.municipios||[]).find(c=>semAcento(c)===semAcento(x));
+  // ---- números: TCO (REF.:, título e corpo) e requisição. O OCR erra dígitos, então os números são "votados".
+  const normSuf=s=>s.replace(/\s+/g,'').replace(/[*°]/g,'º').replace(/(\d)o(?=[A-Z])/g,'$1º').replace(/\.$/,'');
+  const okSuf=s=>/^[A-ZÀ-Ú]{2,12}\/\d{1,2}º[A-Z]{2,5}\/\d{1,2}º[A-Z]{2,3}\/\d{4}$/.test(s)||/^\d{1,2}[ºª][A-ZÀ-Ú]{2,}\/\d{1,2}º[A-Z]{1,4}\/\d{4}$/.test(s);
+  const RE_NUM='\\s*(?:N[ºo°.]*\\s*)?(\\d{1,5})\\s*\\/?\\s*((?:[A-ZÀ-Ú0-9ºª°*][A-ZÀ-Ú0-9ºª°* ]{0,48}?\\s*\\/\\s*){1,4}(?:ANO\\s*,\\s*)?\\d{4})';
+  const cands=[];let primeiroRef=true;
+  for(const x of um.matchAll(new RegExp('(CIRCUNSTANCIADO\\s+DE\\s+OCORR[ÊE]NCIA|\\bT\\.?\\s?C\\.?\\s?O\\.?(?=\\s*N)|\\bTOCO(?=\\s*N))'+RE_NUM,'gi'))){
+    const tipo=/CIRCUNST/i.test(x[1])?(primeiroRef?'ref':'corpo'):'tco';if(/CIRCUNST/i.test(x[1]))primeiroRef=false;
+    cands.push({tipo,num:x[2],suf:normSuf(x[3])})}
+  const tit=um.match(new RegExp('REQUISI[ÇC][ÃA]O\\s+DE\\s+EXAME(?:\\s+EM\\s+DROGAS)?(?:\\s+DE\\s+ABUSO)?\\s*N[ºo°.]*'+RE_NUM.replace('(?:N[ºo°.]*\\s*)?',''),'i'));
+  if(tit)cands.push({tipo:'titulo',num:tit[1],suf:normSuf(tit[2])});
+  const suf1=s=>s.replace(/^(\d+)º(?=C?I?CIPM|CIA|CIPM|COMPANHIA)/,'$1ª'); // companhia é feminino
+  if(cands.length){
+    const votos={};cands.forEach(c=>{const k=+c.num;votos[k]=(votos[k]||0)+1});
+    const pri={ref:0,titulo:1,tco:2,corpo:3};const ord=[...cands].sort((a,b)=>(votos[+b.num]-votos[+a.num])||(pri[a.tipo]-pri[b.tipo]));
+    const num=ord[0].num,mesmos=cands.filter(c=>+c.num===+num);
+    const suf=(mesmos.find(c=>okSuf(c.suf))||mesmos.find(c=>!/ANO,/.test(c.suf))||mesmos[0]).suf;
+    const tco=`${num}/${suf1(suf)}`;r.infos=[{tipo:'Termo Circunstanciado de Ocorrência',numero:tco}];r._tcoSuf=suf;
+    const nums=[...new Set(cands.filter(c=>c.tipo!=='titulo'||!/^0+$/.test(c.num)).map(c=>+c.num))];
+    if(nums.length>1)av.push(`a requisição traz números de TCO diferentes (${nums.join(', ')}); foi usado o ${tco} — confira`);
+    if(!okSuf(suf))av.push(`o nº do TCO (${tco}) parece ter erro de leitura — confira`);
+    if(tit&&okSuf(normSuf(tit[2])))r.docNumero=+tit[1]===+num?tco:`${tit[1]}/${suf1(normSuf(tit[2]))}`}
+  // ---- autor do fato: "em posse do (a) Sr. (a) NOME, - autor do fato"
+  if((m=um.match(/posse\s+d[oa]s?\s*\(?\s*a?\s*\)?\s*S\s*[re]\s*[.,]?\s*\(?\s*a?\s*\)?\s*[|:;\s]*([A-Za-zÀ-ú' ]{5,80}?)\s*,\s*[-–—]?\s*(?:autor|autora|portador|qualificad|adolescente|menor)/i))){
+    const n=pareceNome(limparLinhaNome(m[1]));if(n)r.investigados=n===n.toUpperCase()?nomeProprio(n):nomeProprio(n)}
+  if(!r.investigados){const ns=nomesApos(um,'posse\\s+d[oa]s?\\s*\\(?\\s*a?\\s*\\)?\\s*S\\s*[re]\\s*[.,]?\\s*\\(?\\s*a?\\s*\\)?\\s*[|:;\\s]*',RE_NOME_ANY);
+    for(const n0 of ns){let w=n0.split(/\s+/),n='';while(w.length>=2&&!(n=pareceNome(w.join(' '))))w.pop();if(n){r.investigados=nomeProprio(n);break}}}
+  // ---- autoridade (quem assina)
+  const a=autoridadePM(L);if(a.nome){r.autoridade=a.nome;if(a.cargo)r.autoridadeCargo=a.cargo}
+  // ---- data do documento: "Sorriso-MT, 10 de agosto de 2026" (tolerante a erros do OCR no mês)
+  const lim=`${new Date().getFullYear()+1}-12-31`;
+  for(let i=L.length-1;i>=0&&!r.docData;i--){if(!/MT\s*[,.]\s*(?:em\s+)?[0-9OIl]{1,2}\s*[º°]?\s*d/i.test(L[i]))continue;const d=datasDaLinha(L[i]).find(x=>x<=lim);if(d)r.docData=d}
+  // cidade da linha da data (reserva para o município)
+  let cidData='';if((m=um.match(/([A-ZÀ-Ú][A-Za-zÀ-ú ]{2,40}?)\s*[-–\/]\s*MT\s*[,.]\s*(?:em\s+)?\d{1,2}\s*[º°]?\s*d/))){
+    const w=m[1].trim().split(/\s+/);for(let k=0;k<w.length&&!cidData;k++){const c=w.slice(k).join(' ');if(muni(c))cidData=muni(c)}
+    if(!cidData&&/^[A-ZÀ-Ú][a-zà-ú]{2,}(?:\s+(?:d[aeo]s?|[A-ZÀ-Ú][a-zà-ú]{2,})){0,4}$/.test(m[1].trim()))cidData=m[1].trim()}
+  // ---- unidade: 1º no cabeçalho (antes do "Referência"/"REF.:"); senão no rodapé; senão pelo nº do TCO
+  const iRef=L.findIndex(l=>/^\W*(?:RE+F\b|Refer[êe]ncia)|TERMO\s+CIRCUNSTANCIADO/i.test(l)),cab=L.slice(0,iRef>0?iRef:12);
+  const iUni=cab.findIndex(l=>/COMPANHIA|BATALH|PELOT|ROTAM|FOR[ÇC]A\s+T[ÁA]TICA|GEFRON|CIPM|\bBPM\b/i.test(l)&&!/COMANDO\s+REGIONAL|TERMO|OCORR/i.test(l));
   if(iUni>=0){
     const maius=(l,ini)=>{const w=l.replace(/[“”"'|]/g,' ').split(/\s+/).filter(Boolean),o=[];let k=0;
       if(ini){k=w.findIndex(x=>/^\d+[ºª°2o]?$/.test(x)||/^\d+[ºª°]/.test(x));if(k<0)k=w.findIndex(x=>/^[A-ZÀ-Ú]{3,}$/.test(x));if(k<0)return''}
@@ -1848,14 +1890,25 @@ function parsePM(t){
     if(prox&&!/Refer[êe]ncia|COMANDO\s+REGIONAL/i.test(prox)&&(/[-–]\s*\S*$/.test(cab[iUni])||/^\W*[a-z]?\s*[A-ZÀ-Ú]{3,}/.test(prox))){const c=maius(prox,false);if(c)uni+=' '+c}
     uni=uni.replace(/^(\d+)\s*[º°o2]?\s*(?=COMPANHIA|CIA\b)/,'$1ª ').replace(/^(\d+)\s*[ª°o2]?\s*(?=BATALH|PELOT)/,'$1º ').replace(/\s+/g,' ').trim();
     const partes=uni.split(/\s+-\s+/);let mun='';
-    if(partes.length>1){const ult=partes[partes.length-1],c=canonico(ult,cfg.municipios);if((cfg.municipios||[]).some(x=>semAcento(x)===semAcento(ult))){mun=c;partes.pop()}}
-    r._orgaoRaw=uni;r.delegaciaTipo=partes.map(tituloPM).join(' - ');
-    if(mun){r.municipio=mun;r.orgao=`${r.delegaciaTipo} de ${mun}/${cfg.uf||'MT'}`}else r.orgao=r.delegaciaTipo}
-  // data do documento: "Várzea Grande-MT, 18 de novembro de 2026"
-  if((m=um.match(/[A-Za-zÀ-ú ]+\s*[-–]\s*MT\s*,\s*(\d{1,2})\s+de\s+([a-zç]+)\s+de\s+(\d{4})/i))){const mi=MESES_N.indexOf(semAcento(m[2]));if(mi>=0)r.docData=`${m[3]}-${pad2(mi+1)}-${pad2(m[1])}`}
+    if(partes.length>1){const ult=partes[partes.length-1];if(muni(ult)){mun=muni(ult);partes.pop()}}
+    if(uni){r._orgaoRaw=uni;r.delegaciaTipo=partes.map(tituloPM).join(' - ');if(mun)r.municipio=mun;else r._munFora=true}}
+  if(!r.delegaciaTipo){
+    let bpm='',cidBpm='',npm='';
+    for(const l of L){
+      if(!bpm&&(m=l.match(/(\d{1,2})\s*[º°ª*o]?\s*BATALH[ÃA]O\s+DE\s+POL[ÍI]CIA\s+MILITAR(?:\s+(?:DE|DO|DA)\s+([A-ZÀ-Ú][A-ZÀ-Ú ]{2,40}))?/i))){bpm=m[1];if(m[2]){const c=soMaiusculas(m[2]);if(muni(c))cidBpm=muni(c)}r._orgaoRaw=l}
+      if(!npm&&(m=l.match(/^\W{0,3}(?:NPM|N[ÚU]CLEO\s+DE\s+POL[ÍI]CIA\s+MILITAR)\s+(?:D[EOA]\s+)?([A-ZÀ-Ú][A-ZÀ-Ú ]{2,40})/))){const c=soMaiusculas(m[1]).replace(/\s+(?:DE|DO|DA|DOS|DAS|E)$/,'');if(c.split(' ').every(x=>x.length>=2))npm=muni(c)||nomeProprio(c)}}
+    const s=r._tcoSuf||'';
+    if(!bpm&&(m=s.match(/(\d{1,2})º\s*BPM/)))bpm=m[1];
+    const ehNpm=!!npm||/(?:^|\/)NPM/.test(s);
+    if(bpm||ehNpm){
+      r.delegaciaTipo=[bpm?`${bpm}º Batalhão de Polícia Militar`:'',ehNpm?'Núcleo de Polícia Militar':''].filter(Boolean).join(' - ');
+      const mun=npm||(ehNpm?cidData:cidBpm||cidData);if(mun)r.municipio=mun}}
+  if(!r.municipio&&cidData&&r.delegaciaTipo)r.municipio=cidData;
+  if(r.delegaciaTipo)r.orgao=r.municipio&&!r._munFora?`${r.delegaciaTipo} de ${r.municipio}/${cfg.uf||'MT'}`:r.delegaciaTipo;
   // carimbo "RECEBIDO - DMLF 01 DEZ 2026" (quando legível)
   const MES3=['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
   if((m=um.match(/RECEBIDO[^0-9]{0,30}(\d{1,2})\s*(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\w*\.?\s*(\d{4})/i)))r.recebData=`${m[3]}-${pad2(MES3.indexOf(m[2].toUpperCase())+1)}-${pad2(m[1])}`;
+  delete r._tcoSuf;delete r._munFora;if(av.length)r._avisos=av;
   return r}
 /* ---- Leitor específico das requisições da Polícia Judiciária Civil (sistema, 1 a 3 páginas) ----
    Campos rotulados: "Nome:", "Autuado: … [PRESO]", "Procedimento:", "Boletim de Ocorrência:", "Vítima:";
@@ -1965,9 +2018,8 @@ function parseRequisicao(txt){
     if(pj.infos)r.infos=pj.infos;else delete r.infos;if(!pj.procNumero){delete r.procNumero;delete r.procTipo}
     if(!pj.orgao){delete r.orgao;delete r.delegaciaTipo;delete r.municipio}}
   if(ehRequisicaoPM(t)){ // requisição da PM: o leitor específico tem prioridade
-    const pm=parsePM(t);['docNumero','investigados','autoridade','autoridadeCargo','delegaciaTipo','municipio','orgao','_orgaoRaw','docData','recebData','infos'].forEach(k=>{if(pm[k])r[k]=pm[k]});
-    if(!pm.autoridade){delete r.autoridade;delete r.autoridadeCargo}
-    if(!pm.investigados)delete r.investigados;
+    // só vale o que o leitor da PM achou; o que ele não achar fica em branco (o leitor genérico confunde, p.ex., a data do fato com a da requisição)
+    const pm=parsePM(t);['docNumero','investigados','autoridade','autoridadeCargo','delegaciaTipo','municipio','orgao','_orgaoRaw','docData','recebData','infos','_avisos'].forEach(k=>{if(pm[k])r[k]=pm[k];else delete r[k]});
     delete r.vitimas;delete r.bo;delete r.procNumero;delete r.procTipo;r.docTipo='Requisição'}
   if(r.autoridade)r.autoridade=canonico(r.autoridade,cfg.delegados); // grafia oficial da lista de delegados
   Object.keys(r).forEach(k=>{if(r[k]===''||r[k]==null)delete r[k]});
@@ -1975,7 +2027,8 @@ function parseRequisicao(txt){
 function mostrarResumoReq(){
   const txt=$('#reqTxt').value;if(!txt.trim()){$('#reqOut').textContent='';return}
   const r=parseRequisicao(txt);const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}`);
-  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}${r.docData?'':'<br><b style="color:var(--warn)">Data da requisição não encontrada — você poderá digitar no formulário.</b>'}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
+  (r.infos||[]).forEach(x=>linhas.push(`<b>${esc(x.tipo)}:</b> ${esc(x.numero)}`));if(r.delegaciaTipo&&!r.orgao)linhas.push(`<b>Unidade:</b> ${esc(r.delegaciaTipo)}`);
+  $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}${r.docData?'':'<br><b style="color:var(--warn)">Data da requisição não encontrada — você poderá digitar no formulário.</b>'}${(r._avisos||[]).map(a=>'<br><b style="color:var(--warn)">Atenção: '+esc(a)+'.</b>').join('')}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
 $('#reqGo').onclick=()=>{
   const r=parseRequisicao($('#reqTxt').value);const ok=[];
   Object.keys(NOMES).forEach(k=>{if(r[k]&&!['bo','procTipo','procNumero'].includes(k)){caso[k]=r[k];ok.push(NOMES[k])}});
