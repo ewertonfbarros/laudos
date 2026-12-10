@@ -678,13 +678,17 @@ function montarLaudo(c){
   // 2. Descrição
   H(2,'DESCRIÇÃO DO MATERIAL RECEBIDO');
   P('Trata-se de:',{align:'left'});
-  const lacres=mats.map(m=>(m.lacre||'').trim());
+  const lacresL=mats.map(m=>splitLacres(m.lacre));
+  const lacres=lacresL.map(a=>a.join(', '));
   const lacreUnico=lacres.length&&lacres.every(l=>l&&l===lacres[0])?lacres[0]:'';
   const sigla=c.lacreSigla||'PJC';
+  // "envelope plástico …, lacrado e identificado pelo nº X" / "envelopes plásticos …, lacrados e identificados pelos nºs X e Y"
+  const envLacres=arr=>{const pl=arr.length>1,r=[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `)];
+    arr.forEach((l,k,a)=>{if(k)r.push(T(k===a.length-1?' e ':', '));r.push(Bd(l))});return r};
   let fig=0;
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
-    if(!lacreUnico&&lacres[i])runs.push(T(` Este material se encontrava armazenado no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacres[i]),T('.'));
+    if(!lacreUnico&&lacres[i])runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i]),T('.'));
     // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
     const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
     if(nf){const a=fig+1,z=fig+nf,ref=nf===1?`Figura ${a}`:nf===2?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
@@ -692,9 +696,9 @@ function montarLaudo(c){
     P(runs,{ind:'mat'});
     if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
-    if(lacres[i]&&!lacreOk(lacres[i])&&(i===0||lacres[i]!==lacres[i-1]))W.push(`Material ${L[i]}: confira o lacre ${lacres[i]} (os lacres têm 8 dígitos e começam com 0).`);
+    if(lacres[i]&&(i===0||lacres[i]!==lacres[i-1]))lacresL[i].filter(l=>!lacreOk(l)).forEach(l=>W.push(`Material ${L[i]}: confira o lacre ${l} (os lacres têm 8 dígitos e começam com 0).`));
   });
-  if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(` no interior de envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),Bd(lacreUnico),T('.')])}
+  if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0]),T('.')])}
 
   // 3. Massas
   const exm=mats.map((m,i)=>i).filter(i=>!ehObj(mats[i])),objs=mats.map((m,i)=>ehObj(m)?L[i]:'').filter(Boolean); // índices examinados; letras dos objetos sem exame
@@ -1175,9 +1179,9 @@ function itemHTML(m,i){
      <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
      <div class="grid">
        <div class="sec">Descrição</div>${desc}${emb}
-       <div class="c12"><label>Lacre de entrada nº</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="00000000" inputmode="numeric" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
+       <div class="c12"><label>Lacre de entrada nº</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
          ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
-         <div class="hint lacre-av" id="lav${i}">${avisoLacre(m.lacre)}</div></div>
+         <div class="hint lacre-av" id="lav${i}">${avisoLacres(m.lacre)}</div></div>
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
          <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
          ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
@@ -1281,7 +1285,7 @@ function onEdit(e){
     if(k==='massa'||k==='massaDev'){
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
       const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
-    if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=avisoLacre(x.lacre)})}
+    if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=avisoLacres(x.lacre)})}
     alterado();
   }
 }
@@ -1290,7 +1294,9 @@ F.addEventListener('click',async e=>{
   const b=e.target.closest('[data-scan]');if(!b||b.disabled)return;e.preventDefault();e.stopPropagation();
   const cod=await lerCodigoBarras();if(!cod)return;
   if(b.dataset.scan==='enc'){const f=$('[data-k="lacreEncComp"]');if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
-  else if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
+  else if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;const atual=splitLacres(f.value);
+    if(atual.includes(cod)){aviso('Esse lacre já está informado neste material.');return}
+    f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
   else{const f=$('[data-k="lacreDevolucao"]');if(!f)return;const atual=f.value.split(/[,;]/).map(s=>s.trim()).filter(Boolean);
     if(atual.includes(cod)){aviso('Esse lacre já está na lista de devolução.');return}
     f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
@@ -1487,6 +1493,9 @@ async function pdfjs(){if(!_pdfjs){_pdfjs=await import(libURL('pdfjs/pdf.min.mjs
 // Lacres atuais: 8 dígitos começando com 0. Leitura com 7 dígitos = zero inicial perdido.
 const lacreOk=v=>/^0\d{7}$/.test(String(v||'').replace(/\s/g,''));
 const avisoLacre=v=>{v=String(v||'').trim();return v&&!lacreOk(v)?'⚠ Confira: os lacres têm 8 dígitos e começam com 0.':''};
+// Lista de lacres num campo: "01234567, 01234568" (aceita vírgula, ponto e vírgula ou " e ").
+const splitLacres=v=>String(v||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
+const avisoLacres=v=>splitLacres(v).some(l=>!lacreOk(l))?avisoLacre('x'):'';
 const ZXING_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 function lerCodigoBarras(){return new Promise(async resolve=>{
   const ov=document.createElement('div');ov.id='scanOv';
