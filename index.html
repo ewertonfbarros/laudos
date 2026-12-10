@@ -548,7 +548,7 @@ const resqDesc=m=>resquicio(m)&&(m.tipo==='solido'||m.tipo==='vegetal');
 /* ---- Modo "exames complementares": alíquotas em tubos cônicos, sem devolução ---- */
 const ehComp=c=>(c||caso)&&(c||caso).modo==='complementar';
 function aliqsDe(m){if(!Array.isArray(m.aliq)||!m.aliq.length){const n=Math.max(1,parseInt(m.qtd)||1);m.aliq=Array.from({length:n},(_,k)=>({id:'',massa:k===0?(m.massa||''):''}))}return m.aliq}
-const rotAliq=(L,k)=>L+(k+1);
+const rotAliq=(L,k,n)=>n===1?L:L+(k+1); // alíquota única: só a letra (A); várias: A1, A2…
 const descLiquido=m=>{const t=(m.tonalidade||'incolor').trim();return t==='incolor'?'material líquido incolor':`material líquido de tonalidade ${t}`};
 function descConteudo(m){
   if(ehLiq(m))return descLiquido(m);
@@ -559,7 +559,7 @@ function descConteudo(m){
 function textoComplementar(m){
   const i=Math.max(0,caso.materiais.indexOf(m)),L=letra(i);
   const A=aliqsDe(m),n=A.length,pl=n>1,s=pl?'s':'';
-  const rots=A.map((_,k)=>rotAliq(L,k)),ids=A.map(a=>(a.id||'').trim()),com=ids.filter(Boolean).length;
+  const rots=A.map((_,k)=>rotAliq(L,k,n)),ids=A.map(a=>(a.id||'').trim()),com=ids.filter(Boolean).length;
   let ident;
   if(!com)ident='sem identificação';
   else if(com===n)ident=pl?`identificados, respectivamente, como: ${juntar(ids.map(x=>`“${x}”`))}`:`identificado como: “${ids[0]}”`;
@@ -713,11 +713,13 @@ function montarLaudo(c){
   const comp=ehComp(c);
   if(comp){
     const rows=[];
-    mats.forEach((m,i)=>!ehObj(m)&&aliqsDe(m).forEach((a,k)=>{
-      const v=parseNum(a.massa),r=rotAliq(L[i],k);
+    mats.forEach((m,i)=>!ehObj(m)&&aliqsDe(m).forEach((a,k,A)=>{
+      const v=parseNum(a.massa),r=rotAliq(L[i],k,A.length);
       if(isNaN(v)&&m.tipoMassa!=='Resquício')W.push(`Alíquota ${r}: massa recebida não informada.`);
-      rows.push([[Bd(k===0?L[i]:'')],[Bd(r)],[T(isNaN(v)?'—':massaCompleta(v))],[T(m.tipoMassa)]])}));
-    B.push({t:'table',cols:[1400,1400,4500,2300],header:['Material','Alíquota','Massa recebida','Tipo de massa'],rows});
+      rows.push([[Bd(k===0?L[i]:'')],[Bd(A.length>1?r:'')],[T(isNaN(v)?'—':massaCompleta(v))],[T(m.tipoMassa)]])})); // alíquota única: célula vazia
+    // nenhum material com mais de uma alíquota: a coluna "Alíquota" sai da tabela
+    if(mats.some(m=>!ehObj(m)&&aliqsDe(m).length>1))B.push({t:'table',cols:[1400,1400,4500,2300],header:['Material','Alíquota','Massa recebida','Tipo de massa'],rows});
+    else B.push({t:'table',cols:[1800,5000,2800],header:['Material','Massa recebida','Tipo de massa'],rows:rows.map(x=>[x[0],x[2],x[3]])});
   }else{
   const rows=mats.map((m,i)=>{
     if(ehLiq(m)||ehObj(m))return null; // líquidos vão na tabela de volume; objetos não são pesados
@@ -1138,7 +1140,7 @@ function itemHTML(m,i){
   if(m.emb==='livre')emb+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="embLivre" value="${esc(m.embLivre)}"></div>`;
   }
   const massaSec=ehObj(m)?'':comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
-       ${aliqsDe(m).map((a,k)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(L,k)}</b><input data-mi="${i}" data-ai="${k}" data-af="id" value="${esc(a.id)}" placeholder="Identificação no tubo (vazio = sem identificação)"><input data-mi="${i}" data-ai="${k}" data-af="massa" value="${esc(a.massa)}" inputmode="decimal" placeholder="Massa 0,00"><button class="sm danger" data-act="delaliq" data-mi="${i}" data-k="${k}" title="Remover alíquota ${rotAliq(L,k)}" ${aliqsDe(m).length<2?'disabled':''}>✕</button></div>`).join('')}
+       ${aliqsDe(m).map((a,k,A)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(L,k,A.length)}</b><input data-mi="${i}" data-ai="${k}" data-af="id" value="${esc(a.id)}" placeholder="Identificação no tubo (vazio = sem identificação)"><input data-mi="${i}" data-ai="${k}" data-af="massa" value="${esc(a.massa)}" inputmode="decimal" placeholder="Massa 0,00"><button class="sm danger" data-act="delaliq" data-mi="${i}" data-k="${k}" title="Remover alíquota ${rotAliq(L,k,A.length)}" ${aliqsDe(m).length<2?'disabled':''}>✕</button></div>`).join('')}
        <div class="c4"><button class="sm" data-act="addaliq" data-mi="${i}">+ Alíquota</button></div>
        ${sel('tipoMassa','Tipo de massa','c4',['Líquida','Bruta','Resquício'],false)}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
@@ -1332,7 +1334,7 @@ F.addEventListener('click',async e=>{
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
     case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
-    case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k)}?`))return;A.splice(k,1);break}
+    case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
     case 'semdevTodos':{const on=b.checked;M.forEach(m=>{normDev(m);m.semDevolucao=on});break}
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
