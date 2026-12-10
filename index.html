@@ -361,7 +361,7 @@ const DEFAULT_CFG={
   cor:'#3b6fd4', logo:'', logoW:0, logoH:0,
   perito:'', cargo:'Perito Oficial Criminal', matricula:'',
   diretoriaIntro:'Diretoria de Laboratório Forense', diretoriaGuarda:'Diretoria de Laboratório Forense',
-  balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC',
+  balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC', lacreSiglaComp:'POLITEC',
   natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
   incluirFotos:true, orgaoMap:{}, uf:'MT',
   gdAtivo:false, gdClientId:'', gdPasta:'Laudos', // Google Drive
@@ -681,7 +681,7 @@ function montarLaudo(c){
   const lacresL=mats.map(m=>splitLacres(m.lacre));
   const lacres=lacresL.map(a=>a.join(', '));
   const lacreUnico=lacres.length&&lacres.every(l=>l&&l===lacres[0])?lacres[0]:'';
-  const sigla=c.lacreSigla||'PJC';
+  const sigla=c.lacreSigla||(ehComp(c)?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla||'PJC');
   // "envelope plástico …, lacrado e identificado pelo nº X" / "envelopes plásticos …, lacrados e identificados pelos nºs X e Y"
   const envLacres=arr=>{const pl=arr.length>1,r=[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `)];
     arr.forEach((l,k,a)=>{if(k)r.push(T(k===a.length-1?' e ':', '));r.push(Bd(l))});return r};
@@ -1036,7 +1036,7 @@ function renderForm(){
     <div class="grid" style="margin-bottom:10px">
       <div class="c4" id="balBox">${balBoxHTML()}</div>
       <div class="c5"><label>Espectrômetro (FTIR)</label><select data-k="espectrometro">${opt([...new Set([...cfg.espectrometros,c.espectrometro].filter(Boolean))],c.espectrometro||cfg.espectrometro)}</select></div>
-      <div class="c3"><label>Lacre de origem (sigla)</label><select data-k="lacreSigla">${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],c.lacreSigla||cfg.lacreSigla)}</select></div>
+      <div class="c3"><label>Lacre de origem (sigla)</label><select data-k="lacreSigla">${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],c.lacreSigla||(ehComp()?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla))}</select></div>
     </div>
     <div id="itens"></div>
     <div class="addbar"><button class="pri" data-act="add">+ Item em branco</button>
@@ -1257,7 +1257,11 @@ function onEdit(e){
       const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim()){caso.autoridadeCargo=cg;const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=cg}} // cargo já conhecido da autoridade
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&e.type==='change')aprenderUnidade(el.dataset.k==='delegaciaTipo'?v:null,el.dataset.k==='municipio'?v:null,false);
     if(el.dataset.k==='autoridadeCargo'&&e.type==='change'&&caso.autoridade&&v.trim()){cfg.cargoAut=cfg.cargoAut||{};const k=(cfg.delegados||[]).find(x=>semAcento(x)===semAcento(caso.autoridade));if(k){cfg.cargoAut[k]=v.trim();salvarCfg()}}
-    if(el.dataset.k==='modo'&&e.type==='change'){caso.materiais.forEach(m=>{aliqsDe(m);if(v==='complementar'&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'});renderForm()}
+    if(el.dataset.k==='modo'&&e.type==='change'){ // sigla do lacre de recebimento: POLITEC no exame complementar, padrão da instituição no laudo padrão (só troca se o perito não tiver escolhido outra)
+      const sP=cfg.lacreSigla||'PJC',sC=cfg.lacreSiglaComp||'POLITEC';
+      if(v==='complementar'&&(!caso.lacreSigla||caso.lacreSigla===sP))caso.lacreSigla=sC;
+      else if(v!=='complementar'&&(!caso.lacreSigla||caso.lacreSigla===sC))caso.lacreSigla=sP;
+      caso.materiais.forEach(m=>{aliqsDe(m);if(v==='complementar'&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'});renderForm()}
     if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
     alterado();return}
   if(el.dataset.mk){
@@ -2080,7 +2084,7 @@ function abrirCfg(){
    <div class="c9"><label>Brasão / logo (PNG ou JPG)</label><div style="display:flex;gap:8px;align-items:center">${c.logo?`<img src="${c.logo}" style="height:40px">`:''}<input type="file" id="cfgLogo" accept="image/*" style="width:auto">${c.logo?'<button class="sm" id="cfgLogoDel">Remover</button>':''}</div></div>
    <div class="sec">Textos fixos</div>
    ${f('diretoriaIntro','Diretoria (parágrafo inicial)','c6')}${f('diretoriaGuarda','Diretoria (guarda do material)','c6')}
-   ${f('balanca','Balança das massas em gramas (Marte)','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}
+   ${f('balanca','Balança das massas em gramas (Marte)','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}${f('lacreSiglaComp','Sigla do lacre (exame complementar)','c3')}
    ${f('natureza','Natureza padrão','c8')}${f('destino','Destino padrão','c4')}
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
    <div class="sec">Google Drive</div>
