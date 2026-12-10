@@ -354,7 +354,7 @@ const dataExtensa=d=>{if(!d)return'';const[y,m,dd]=d.split('-').map(Number);retu
 /* ================= Configuração padrão ================= */
 const ESPEC='{espectrometro}';
 const DEFAULT_CFG={
-  // Valores genéricos. Os dados do órgão e do perito vêm de config-local.js (não publicado) ou do Backup/Configurações.
+  // Valores genéricos. Os dados do órgão e do perito vêm de config-local.js (não publicado) ou das Configurações (o Backup nunca altera as configurações).
   orgLinhas:'NOME DO ÓRGÃO PERICIAL\nDiretoria\nCoordenadoria\nGerência',
   endLinhas:'Endereço\nCidade-UF',
   missaoTitulo:'MISSÃO:',
@@ -659,7 +659,7 @@ function montarLaudo(c){
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
   const H=(n,title,o={})=>B.push({t:'h',n,title,...o});
   const mats=c.materiais, L=mats.map((_,i)=>letra(i));
-  if(!cfg.perito)W.push('Configure o nome e a matrícula do perito em Configurações (ou restaure seu Backup).');
+  if(!cfg.perito)W.push('Configure o nome e a matrícula do perito em Configurações — o Backup não traz esses dados.');
   if(!c.numero)W.push('Informe o nº do laudo.');
   if((c.autoridade||'').trim()&&!pareceNome(String(c.autoridade).trim().replace(/\.$/,'')))W.push('Autoridade requisitante: informe somente o nome da pessoa (o cargo vai no campo Cargo).');
   if(!mats.length)W.push('Adicione ao menos um item.');
@@ -1504,12 +1504,13 @@ $('#bExp').onclick=async()=>{const casos=[];for(const x of indice){const c=await
 $('#bImp').onclick=()=>$('#fImp').click();
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
-    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; laudos com o mesmo identificador serão substituídos.`:'Restaurar as configurações deste arquivo (perito, cabeçalho, logo, listas e modelos)?'))return;
-    let trocarCfg=!!d.cfg;
-    if(d.cfg&&d.casos.length){const pa=String(d.cfg.perito||'').trim()||'(não informado)',pl=String(cfg.perito||'').trim()||'(não informado)';
-      trocarCfg=confirm(`Substituir também as configurações deste aparelho (perito, matrícula, cabeçalho, logo, listas e modelos) pelas do arquivo?\n\nPerito no arquivo: ${pa}\nPerito neste aparelho: ${pl}\n\nOK = substituir\nCancelar = manter as configurações atuais e trazer só os laudos`)}
+    // Regra: um backup com laudos NUNCA altera as configurações deste aparelho (perito, matrícula, cabeçalho etc.).
+    // Só o arquivo de "Exportar configurações" (sem laudos) aplica cabeçalho, logo, listas e modelos,
+    // e mesmo ele nunca troca o nome, o cargo e a matrícula do perito deste aparelho.
+    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; laudos com o mesmo identificador serão substituídos.\n\nAs configurações deste aparelho (perito, matrícula, cabeçalho etc.) não serão alteradas.`:'Aplicar as configurações deste arquivo (cabeçalho, logo, listas e modelos)?\n\nO nome, o cargo e a matrícula do perito deste aparelho serão mantidos.'))return;
+    const trocarCfg=!!d.cfg&&!d.casos.length;
     for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
-    await DB.set('indice',indice);if(d.cfg&&trocarCfg){cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert('Backup restaurado.')}
+    await DB.set('indice',indice);if(trocarCfg){const id={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula};cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg,id),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert(trocarCfg?'Configurações aplicadas (perito deste aparelho mantido).':'Backup restaurado. As configurações deste aparelho foram mantidas.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
 /* ================= Requisição (Atena) ================= */
