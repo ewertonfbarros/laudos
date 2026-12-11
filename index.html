@@ -370,7 +370,7 @@ const DEFAULT_CFG={
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
   balancas:['Marte AL 500','Toledo 9094','AMIRA'],
-  espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent'],
+  espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent Technologies'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
     {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
@@ -432,7 +432,7 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     ['acb','amido','bic','nacl'].forEach(id=>{const s=c.subs.find(x=>x.id===id),n=DEFAULT_CFG.subs.find(x=>x.id===id);
       if(s&&n&&(!String(s.disc||'').trim()||(id==='acb'&&s.disc.trim()===ANTIGO_ACB)))s.disc=n.disc})}
   if(v<7){ // espectrômetro Thermo (NICOLET iS10) substituído pelo Agilent 4500 na lista e no padrão; laudos já feitos mantêm o seu
-    const T='modelo NICOLET iS10 da marca Thermo Scientific',A='modelo 4500 da marca Agilent';
+    const T='modelo NICOLET iS10 da marca Thermo Scientific',A='modelo 4500 da marca Agilent Technologies';
     if(Array.isArray(c.espectrometros)){c.espectrometros=c.espectrometros.map(x=>x===T?A:x).filter((x,i,a)=>a.indexOf(x)===i);if(!c.espectrometros.includes(A))c.espectrometros.push(A)}
     if(c.espectrometro===T)c.espectrometro=A}
   c.catalogoV=7;return c}
