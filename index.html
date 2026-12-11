@@ -370,7 +370,7 @@ const DEFAULT_CFG={
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
   balancas:['Marte AL 500','Toledo 9094','AMIRA'],
-  espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo NICOLET iS10 da marca Thermo Scientific'],
+  espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent Technologies'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
     {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
@@ -396,7 +396,7 @@ const DEFAULT_CFG={
     {id:'acetona',rotulo:'Acetona',pos:'acetona (propanona)',neg:'acetona (propanona)',controlada:false,solvente:true,disc:'A acetona (propanona) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos, sendo isentas de controle as soluções à base de solventes orgânicos cuja concentração total de substâncias controladas não ultrapasse 60% (sessenta por cento). Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
     {id:'eter',rotulo:'Éter etílico',pos:'éter etílico (éter dietílico)',neg:'éter etílico (éter dietílico)',controlada:false,solvente:true,disc:'O éter etílico (éter dietílico) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. São isentas de controle as soluções de éter etílico fabricadas para uso médico-hospitalar, a exemplo do éter alcoolizado, cuja concentração total de substância controlada não ultrapasse 60% (sessenta por cento) e que sejam destinadas ao varejo em embalagens de até 500 mL. Fora dessas hipóteses, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'}
   ],
-  catalogoV:6,
+  catalogoV:7,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -431,7 +431,11 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     const ANTIGO_ACB='O Ácido Bórico é um sal de caráter levemente ácido, comumente acrescentado à cocaína em sua forma final como coadjuvante, com o objetivo de aumentar os lucros em sua comercialização ilícita. Esta substância possui venda controlada pela Polícia Federal (LISTA IV) – insumos químicos que possam ser destinados à elaboração de cocaína em suas diversas formas. Lei Nº. 10.357, de 27/12/2001; Decreto Nº. 4262 de 10/06/2002; Decreto nº 9.094, de 17/07/2017 e Portaria Nº. 240/MJ, de 12/03/2019.';
     ['acb','amido','bic','nacl'].forEach(id=>{const s=c.subs.find(x=>x.id===id),n=DEFAULT_CFG.subs.find(x=>x.id===id);
       if(s&&n&&(!String(s.disc||'').trim()||(id==='acb'&&s.disc.trim()===ANTIGO_ACB)))s.disc=n.disc})}
-  c.catalogoV=6;return c}
+  if(v<7){ // espectrômetro Thermo (NICOLET iS10) substituído pelo Agilent 4500 na lista e no padrão; laudos já feitos mantêm o seu
+    const T='modelo NICOLET iS10 da marca Thermo Scientific',A='modelo 4500 da marca Agilent Technologies';
+    if(Array.isArray(c.espectrometros)){c.espectrometros=c.espectrometros.map(x=>x===T?A:x).filter((x,i,a)=>a.indexOf(x)===i);if(!c.espectrometros.includes(A))c.espectrometros.push(A)}
+    if(c.espectrometro===T)c.espectrometro=A}
+  c.catalogoV=7;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
@@ -2509,7 +2513,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<6)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<7)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
