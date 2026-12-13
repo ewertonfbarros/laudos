@@ -727,12 +727,18 @@ function montarLaudo(c){
   P('Trata-se de:',{align:'left'});
   const lacresL=mats.map(m=>splitLacres(m.lacre));
   const lacres=lacresL.map(a=>a.join(', '));
-  const lacreUnico=lacres.length&&lacres.every(l=>l&&l===lacres[0])?lacres[0]:'';
   const sigla=c.lacreSigla||(ehComp(c)?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla||'')||'________';
+  const fitasL=mats.map(m=>/senasp/i.test(sigla)?splitLacres(m.fitaLacre):[]); // SENASP: nº do envelope + nº da fita lacre
+  const chave=lacres.map((l,i)=>l+'|'+fitasL[i].join(', '));
+  const lacreUnico=lacres.length&&lacres.every((l,i)=>l&&chave[i]===chave[0])?lacres[0]:'';
   if(sigla==='________'&&lacres.some(Boolean))W.push('Escolha a sigla do lacre de origem (PJC, PM…), no início dos itens periciados.');
   // "envelope plástico …, lacrado e identificado pelo nº X" / "envelopes plásticos …, lacrados e identificados pelos nºs X e Y"
-  const envLacres=arr=>{const pl=arr.length>1,r=[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `)];
-    arr.forEach((l,k,a)=>{if(k)r.push(T(k===a.length-1?' e ':', '));r.push(Bd(l))});return r};
+  const lista=arr=>{const r=[];arr.forEach((l,k,a)=>{if(k)r.push(T(k===a.length-1?' e ':', '));r.push(Bd(l))});return r};
+  const envLacres=(arr,fitas=[])=>{const pl=arr.length>1;
+    if(fitas.length){const pf=fitas.length>1; // "…identificado pelo nº X, lacrado com fita lacre de segurança nº Y"
+      return[T(pl?`envelopes plásticos de segurança da ${sigla}, identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, identificado pelo nº `),...lista(arr),
+        T(pl?(pf?', lacrados com fitas lacre de segurança nºs ':', lacrados com fita lacre de segurança nº '):(pf?', lacrado com fitas lacre de segurança nºs ':', lacrado com fita lacre de segurança nº ')),...lista(fitas)]}
+    return[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),...lista(arr)]};
   let fig=0;
   const refFig=(a,z)=>a===z?`Figura ${a}`:z===a+1?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
   // fotos do lacre de entrada: cada foto ganha nº de figura na 1ª vez em que o seu lacre é citado
@@ -745,7 +751,7 @@ function montarLaudo(c){
   const imgLacre=(f,n)=>({t:'img',src:f.src,w:f.w,h:f.h,caption:(()=>{const l=lfF(f);return`Figura ${n}: Envelope de segurança como recebido${l.length?`, lacre${l.length>1?'s':''} nº ${juntar(l)}`:''}.`})()});
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
-    if(!lacreUnico&&lacres[i])runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i]),T('.'));
+    if(!lacreUnico&&lacres[i])runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i],fitasL[i]),T('.'));
     // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
     const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
     if(nf){const a=fig+1,z=fig+nf,ref=refFig(a,z);
@@ -758,7 +764,7 @@ function montarLaudo(c){
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
     // lacre de entrada: formato livre (SENASP e outros órgãos usam outros padrões, inclusive com letras); só falta é pendência
   });
-  if(lacreUnico){B.push({t:'gap'});const lf=lacFig(lacresL[0],fig,true);P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0]),T(lf.ref?` (${lf.ref}).`:'.')]);
+  if(lacreUnico){B.push({t:'gap'});const lf=lacFig(lacresL[0],fig,true);P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0],fitasL[0]),T(lf.ref?` (${lf.ref}).`:'.')]);
     lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}
   else{const sob=FL.filter(f=>!numFig.has(f));if(sob.length){const a=fig+1,z=fig+sob.length; // fotos sem lacre indicado
     P([Bd('Obs.: '),T(sob.length>1?`Os envelopes de segurança, como recebidos, estão ilustrados nas ${refFig(a,z)}.`:`O envelope de segurança, como recebido, está ilustrado na ${refFig(a,z)}.`)]);
@@ -1310,7 +1316,8 @@ function itemHTML(m,i){
      <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
      <div class="grid">
        <div class="sec">Descrição</div>${desc}${emb}
-       <div class="c12"><label>Lacre de entrada nº</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
+       <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${senasp()?'':'inputmode="decimal"'} autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
+         ${senasp()?`<label style="margin-top:6px">Nº da fita lacre de segurança (opcional)</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="fitaLacre" value="${esc(m.fitaLacre||'')}" placeholder="nº da fita lacre" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="fita" data-mi="${i}" title="Ler o código de barras da fita com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>`:''}
          ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
          <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
@@ -1400,6 +1407,7 @@ function onEdit(e){
     caso.protPreliminar=p.num?`${p.num}/${p.ano}`:'';alterado();return}
   if(el.dataset.ik){const x=infosDe(caso)[+el.dataset.ii];if(x){x[el.dataset.ik]=v;el.classList.remove('falta');alterado()}return}
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
+    if(el.dataset.k==='lacreSigla'&&e.type==='change')renderItens(); // SENASP: abre o campo da fita lacre
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
     if(el.dataset.k==='lacreEncComp'){const av=$('#lavEnc');if(av)av.textContent=avisoLacre(v)}
@@ -1448,6 +1456,7 @@ function onEdit(e){
     if(k==='massa'||k==='massaDev'){
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
       const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
+    if(k==='fitaLacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="fitaLacre"]`);if(f)f.value=x.fitaLacre||''}})}
     if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=''})}
     alterado();
   }
@@ -1456,7 +1465,8 @@ F.addEventListener('input',onEdit);F.addEventListener('change',onEdit);
 F.addEventListener('click',async e=>{
   const b=e.target.closest('[data-scan]');if(!b||b.disabled)return;e.preventDefault();e.stopPropagation();
   const cod=await lerCodigoBarras();if(!cod)return;
-  if(b.dataset.scan==='enc'){const f=$('[data-k="lacreEncComp"]');if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
+  if(b.dataset.scan==='fita'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="fitaLacre"]`);if(!f)return;const atual=splitLacres(f.value);if(!atual.includes(cod)){f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}}
+  else if(b.dataset.scan==='enc'){const f=$('[data-k="lacreEncComp"]');if(!f)return;f.value=cod;onEdit({target:f,type:'change'})}
   else if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;const atual=splitLacres(f.value);
     if(atual.includes(cod)){aviso('Esse lacre já está informado neste material.');return}
     f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
@@ -1800,7 +1810,7 @@ async function lerCodigoImagem(file){
     const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);const rd=new ZXing.BrowserMultiFormatReader(hints);
     for(const cv of versoes){try{const r=await rd.decodeFromImageUrl(cv.toDataURL('image/jpeg',0.92));const v=escolher([r.getText()]);if(v)return v}catch(e){}}}catch(e){}
   return null}
-function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(i===0)m.lacreIgual=false;if(m.lacreIgual)m.lacre=M[i-1].lacre||''})}
+function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(i===0)m.lacreIgual=false;if(m.lacreIgual){m.lacre=M[i-1].lacre||'';m.fitaLacre=M[i-1].fitaLacre||''}})}
 // Celular: um único botão de foto abre a escolha entre câmera e galeria
 function escolherFoto(i){
   const ov=document.createElement('div');ov.id='fotoOv';
