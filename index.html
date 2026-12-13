@@ -239,7 +239,7 @@ aside{background:#f8faff}
   <aside>
     <div class="tools">
       <button id="bNovo" class="pri">+ Novo laudo</button>
-      <input id="busca" placeholder="Buscar nº, investigado…">
+      <input id="busca" placeholder="Buscar: nº, protocolo, nome, lacre, data (09/12/2026)…" title="Procura por nº do laudo, protocolo, investigado, autoridade, órgão, nº da requisição/TCO/BO, lacres e datas (requisição, recebimento, encerramento). Vários termos: todos precisam bater.">
     </div>
     <div id="selBar" hidden></div>
     <div id="lista"></div>
@@ -498,7 +498,7 @@ async function gravarCaso(){
   if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado
   caso.atualizadoEm=Date.now();carimbarCaso(caso,cfg);
   try{await DB.set('caso:'+caso.id,caso);
-    const e={id:caso.id,numero:caso.numero,protocolo:caso.protocolo,investigados:caso.investigados,criadoEm:caso.criadoEm,atualizadoEm:caso.atualizadoEm};
+    const e=entradaIndice(caso);
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
@@ -1571,8 +1571,22 @@ const rotuloLaudo=x=>{const p=String(x.protocolo||'').trim(),n=String(x.numero||
 const dataLaudo=x=>x.criadoEm||x.atualizadoEm||0;
 function ordemLaudos(){return [...indice].sort((a,b)=>dataLaudo(b)-dataLaudo(a))}
 let selecao=null; // Set com os ids marcados quando o modo de seleção (toque longo) está ativo
-function laudosVisiveis(){const q=($('#busca').value||'').toLowerCase();
-  return ordemLaudos().filter(x=>!q||(x.numero||'').toLowerCase().includes(q)||(x.protocolo||'').toLowerCase().includes(q)||(x.investigados||'').toLowerCase().includes(q))}
+/* Busca da aba Laudos: nº, protocolo, nomes, órgão, autoridade, requisição/TCO/BO, lacres (entrada, fita, devolução, complementar) e datas */
+const normBusca=x=>semAcento(String(x||'')).toLowerCase();
+const dataBR=v=>{if(!v)return'';if(typeof v==='number'){const d=new Date(v);return`${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()}`}
+  const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:''};
+function textoBusca(c){const M=c.materiais||[];
+  return normBusca([c.numero,c.protocolo,c.protPreliminar,c.investigados,c.vitimas,c.autoridade,c.orgao,c.docNumero,c.lacreDevolucao,c.lacreEncComp,c.protComp,
+    ...(c.infos||[]).map(i=>i.numero),...M.map(m=>m.lacre),...M.map(m=>m.fitaLacre),
+    ...[c.docData,c.recebData,c.encData,c.criadoEm,c.atualizadoEm].map(dataBR)].filter(Boolean).join(' | '))}
+const entradaIndice=c=>({id:c.id,numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm,busca:textoBusca(c)});
+function casaBusca(x,q){const b=x.busca||normBusca([x.numero,x.protocolo,x.investigados].join(' ')),bd=b.replace(/[^0-9a-z]/g,'');
+  return q.split(/\s+/).filter(Boolean).every(t=>{
+    let m;if((m=t.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/))){ // data: 9/12, 09/12/2026, 9-12-26
+      const d=`${pad2(+m[1])}/${pad2(+m[2])}`+(m[3]?'/'+(m[3].length===2?'20'+m[3]:m[3]):'');return b.includes(d)}
+    if(b.includes(t))return true;const td=t.replace(/[^0-9a-z]/g,'');return td.length>=3&&bd.includes(td)})} // lacre/protocolo sem pontos e barras
+function laudosVisiveis(){const q=normBusca($('#busca').value).trim();
+  return ordemLaudos().filter(x=>!q||casaBusca(x,q))}
 function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
@@ -1762,7 +1776,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     // e mesmo ele nunca troca o nome, o cargo e a matrícula do perito deste aparelho.
     if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; laudos com o mesmo identificador serão substituídos.\n\nAs configurações deste aparelho (perito, matrícula, cabeçalho etc.) não serão alteradas.`:'Aplicar as configurações deste arquivo (cabeçalho, logo, listas e modelos)?\n\nO nome, o cargo e a matrícula do perito deste aparelho serão mantidos.'))return;
     const trocarCfg=!!d.cfg&&!d.casos.length;
-    for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
+    for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2=entradaIndice(c);const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
     await DB.set('indice',indice);if(trocarCfg){const id={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero};cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg,id),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert(trocarCfg?'Configurações aplicadas (perito deste aparelho mantido).':'Backup restaurado. As configurações deste aparelho foram mantidas.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
@@ -2839,7 +2853,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<10)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
-  (async()=>{let m=0;for(const x of indice){if('protocolo' in x)continue;const c=await DB.get('caso:'+x.id);x.protocolo=c&&c.protocolo||'';m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta o protocolo
+  (async()=>{let m=0;for(const x of indice){if('busca' in x)continue;const c=await DB.get('caso:'+x.id);if(c)Object.assign(x,entradaIndice(c));else x.busca='';m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta protocolo e texto de busca
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
   if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
   const at=await DB.get('atual');
