@@ -1185,7 +1185,7 @@ function renderForm(){
   <div class="card"><h2>Salvar ou compartilhar o laudo</h2>
     <div class="fim-bts"><button class="pri" data-act="docSalvar">💾 Salvar Word</button><button class="pri" data-act="pdfSalvar">💾 Salvar PDF</button>
     <button data-act="docComp">📤 Compartilhar Word</button><button data-act="pdfComp">📤 Compartilhar PDF</button><button data-act="imprimir">🖨️ Imprimir</button></div>
-    <p class="hint" style="margin:6px 0 0">"Salvar" grava o arquivo no aparelho (pasta Downloads). "Compartilhar" abre WhatsApp, e-mail, Drive etc. No Android, o Word não pode ser compartilhado direto pelo navegador: ele é salvo em Downloads (o PDF compartilha normalmente).</p></div>`;
+    ${ajudaSalvarHTML()}</div>`;
   renderItens();
 }
 
@@ -1221,6 +1221,17 @@ function encCompHTML(){
     <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="00000000" inputmode="numeric" autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div>
       <div class="hint lacre-av" id="lavEnc">${avisoLacre(c.lacreEncComp)}</div></div>
     ${(()=>{const pc=partesPC(c.protComp);return `<div class="c6"><label>Protocolo do exame complementar nº</label><div class="num-row"><input data-pc="num" value="${esc(pc.num)}" placeholder="pode ser informado depois" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pc="ano">${opt(anosOpcoes(pc.ano),pc.ano)}</select></div></div>`})()}`}
+/* Explicação de Salvar/Compartilhar, conforme o aparelho e a opção escolhida em Configurações */
+function ajudaSalvarHTML(){
+  const li=t=>`<li style="margin:2px 0">${t}</li>`;
+  const salvar=IOS?li('<b>💾 Salvar</b>: abre as opções do iPhone; toque em <b>Salvar em Arquivos</b> e escolha a pasta (o iOS sugere a última usada).')
+    :li(`<b>💾 Salvar</b>: grava conforme a opção em <b>Configurações → Salvar Word/PDF</b> — hoje: <b id="ajSvModo">…</b>.<br><small>Opções: <b>Downloads</b> (padrão do navegador); <b>pasta padrão</b> (grava direto, em subpastas ano/mês/dia pela data do laudo; se já existir arquivo com o mesmo nome, pergunta se substitui); <b>perguntar onde salvar</b> (abre o "Salvar como" na pasta padrão).</small>`);
+  const comp=li('<b>📤 Compartilhar</b>: abre WhatsApp, e-mail, Drive etc.'+(IOS?' Com vários laudos selecionados, o app pergunta se envia <b>separados</b> ou num único <b>.zip</b> (o Gmail do iPhone anexa só o primeiro arquivo).':' No Android, o Word não pode ser compartilhado direto pelo navegador: ele é salvo no aparelho (o PDF compartilha normalmente).'));
+  const nome=li('<b>Nome do arquivo</b>: o nº do laudo; sem nº, "Protocolo 12345-2026".');
+  const bk=li('<b>Backup</b> (botão abaixo da lista de laudos): '+(IOS?'abre as opções do iPhone ("Salvar em Arquivos").':'sempre pergunta onde salvar ("Salvar como").'));
+  if(!IOS)setTimeout(async()=>{const e=$('#ajSvModo');if(!e)return;const m=await modoSalvar(),r=await pastaPadrao();
+    e.textContent=m==='pasta'?`pasta padrão${r?` "${r.name}"`:''}`:m==='perguntar'?'perguntar onde salvar':'pasta Downloads'},0);
+  return`<ul class="hint" style="margin:8px 0 0;padding-left:18px">${salvar}${comp}${nome}${bk}</ul>`}
 function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()+encCompHTML()}
 function objCamposHTML(m,i){const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
   const mk=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-mi="${i}" data-mk="${k}" value="${esc(m[k])}" ${attrs}></div>`;
