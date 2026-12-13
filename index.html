@@ -98,6 +98,7 @@ dialog::backdrop{background:#0006}
 .rowed{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
 .filled{background:#ecfdf3!important;transition:background 1.5s}
 .falta{background:#fff7d6!important;border-color:#e0a800!important}
+.chips.falta{border:1px solid #e0a800;border-radius:8px;padding:4px}
 .massa-erro{background:#fdecec!important;border-color:#c0262d!important}
 .foto-bts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 .fim-bts{display:flex;gap:8px;flex-wrap:wrap}.fim-bts button{flex:1 1 140px}
@@ -1003,9 +1004,38 @@ function blockHTML(b){
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null;
+/* Destaca em amarelo (classe "falta") os campos pendentes, a partir das pendências do laudo e dos campos que sairiam em branco */
+function marcarPendencias(d){try{
+  const F=$('#form');if(!F)return;F.querySelectorAll('[data-pf]').forEach(e=>{e.classList.remove('falta');delete e.dataset.pf});
+  const sel=new Set(),M=caso.materiais||[],idx=l=>M.findIndex((_,i)=>letra(i)===l);
+  const mat=(l,k)=>{const i=idx(l);if(i>=0)sel.add(`[data-mi="${i}"][data-mk="${k}"]`)};
+  (d.warnings||[]).forEach(w=>{let m;
+    if(/nº do laudo/.test(w))sel.add('[data-num="seq"]');
+    else if(/^Autoridade requisitante/.test(w))sel.add('[data-k="autoridade"]');
+    else if(/^Documento solicitante/.test(w))sel.add('[data-k="docNumero"]');
+    else if(/sigla do lacre de origem/.test(w))sel.add('[data-k="lacreSigla"]');
+    else if(/balança usada nas massas em quilogramas/.test(w))sel.add('[data-k="balancaKg"]');
+    else if((m=w.match(/^Material (\w+): (?:lacre de entrada|confira o lacre)/)))mat(m[1],'lacre');
+    else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
+    else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
+    else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
+    else if((m=w.match(/^Material (\w+): descreva o objeto/))){mat(m[1],'objOutro');mat(m[1],'descLivre')}
+    else if((m=w.match(/^Alíquota ([A-Z]+)(\d*): massa/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-mi="${i}"][data-ai="${m[2]?+m[2]-1:0}"][data-af="massa"]`)}
+    else if(/lacre de devolução|Devolução em envelopes/.test(w))sel.add('[data-k="lacreDevolucao"]');
+    else if(/encaminhamento/.test(w))sel.add('[data-k="lacreEncComp"]');
+    else if(/Protocolo do exame complementar/.test(w))sel.add('[data-pc="num"]');
+    else if(/encerramento/.test(w)){if(!caso.encData)sel.add('[data-k="encData"]');if(!caso.encHora)sel.add('[data-k="encHora"]')}});
+  // campos do Histórico que sairiam em branco ("________")
+  if(!String(caso.protocolo||'').trim())sel.add('[data-prot="num"]');
+  if(!String(caso.autoridade||'').trim())sel.add('[data-k="autoridade"]');
+  if(!String(caso.orgao||'').trim()){['delegaciaTipo','municipio','orgao'].forEach(k=>{if(!String(caso[k]||'').trim())sel.add(`[data-k="${k}"]`)})}
+  if(!caso.docData)sel.add('[data-k="docData"]');
+  if(!caso.recebData)sel.add('[data-k="recebData"]');
+  sel.forEach(q=>F.querySelectorAll(q).forEach(e=>{if(e.disabled)return;e.classList.add('falta');e.dataset.pf='1'}));
+}catch(e){}}
 function atualizarPreviewAgora(){
   if(!caso)return;
-  const d=montarLaudo(caso);ultimoDoc=d;
+  const d=montarLaudo(caso);ultimoDoc=d;marcarPendencias(d);
   const pv=$('#preview');pv.style.setProperty('--hc',cfg.cor);
   // Prévia paginada em folhas A4, com cabeçalho e rodapé em cada folha (aproximação; o Word/PDF fazem a paginação final)
   pv.innerHTML='';const paginas=[];let corpo=null;
