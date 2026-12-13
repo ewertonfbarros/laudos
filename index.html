@@ -1519,13 +1519,27 @@ async function gerarVarios(tipo,acao){
 async function entregarVarios(files,acao,datas=[]){
   const n=files.length,nomes=files.map(f=>f.name);
   const aoPdf=()=>gerarVarios('pdf','compartilhar').catch(e=>alert('Erro ao gerar os PDFs: '+e.message));
+  if(acao==='compartilhar'&&IOS&&n>1&&navigator.canShare&&navigator.canShare({files})){escolhaIOS(files);return true} // iPhone: separados ou um .zip
   if(acao==='compartilhar'){
     if(navigator.canShare&&navigator.canShare({files})){
-      try{await navigator.share({files,title:n===1?nomes[0]:`${n} laudos`});setStatus(n===1?'Laudo compartilhado.':`${n} laudos compartilhados.`);return true}
+      try{await navigator.share(IOS?{files}:{files,title:n===1?nomes[0]:`${n} laudos`});setStatus(n===1?'Laudo compartilhado.':`${n} laudos compartilhados.`);return true}
       catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
         if(e.name==='NotAllowedError'){botaoCompartilhar(files);return true}}}
     await baixarVarios(files);avisoSemCompartilhar(nomes,aoPdf);return true}
   return salvarArquivos(files.map((file,k)=>({file,data:datas[k]})))}
+/* iPhone, vários laudos: alguns apps de e-mail (ex.: Gmail) aproveitam só o 1º arquivo do compartilhamento.
+   O perito escolhe: arquivos separados ou tudo num único .zip (um anexo só). O toque no botão libera o compartilhamento. */
+function zipDeArquivos(files){return Promise.all(files.map(async f=>({name:f.name,data:new Uint8Array(await f.arrayBuffer())}))).then(fs=>zip(fs,'application/zip'))}
+function escolhaIOS(files){
+  let d=$('#dlgIOS');if(!d){d=document.createElement('dialog');d.id='dlgIOS';document.body.appendChild(d)}
+  const n=files.length,hoje=new Date().toISOString().slice(0,10);
+  d.innerHTML=`<div class="dlg-h"><h3>Compartilhar ${n} laudos</h3><button class="ghost" data-close>✕</button></div><div class="dlg-b"><p style="margin-top:0">Alguns apps de e-mail do iPhone (como o Gmail) anexam só o primeiro arquivo quando recebem vários. Para garantir que todos cheguem, envie num único arquivo <b>.zip</b>.</p></div>
+    <div class="dlg-f"><button id="iosSep">Arquivos separados</button><button class="pri" id="iosZip">📦 Um arquivo .zip</button></div>`;
+  d.showModal();
+  const fim=ok=>{d.close();if(ok)setStatus(ok)};
+  d.querySelector('#iosSep').onclick=async()=>{try{await navigator.share({files});fim(`${n} laudos compartilhados.`)}catch(e){fim(e.name==='AbortError'?'Compartilhamento cancelado.':'')}};
+  d.querySelector('#iosZip').onclick=async()=>{const f=new File([await zipDeArquivos(files)],`laudos-${hoje}.zip`,{type:'application/zip'});
+    try{await navigator.share({files:[f]});fim(`${n} laudos compartilhados em "${f.name}".`)}catch(e){if(e.name==='NotAllowedError'){d.close();botaoCompartilhar(f)}else fim(e.name==='AbortError'?'Compartilhamento cancelado.':'')}}}
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
@@ -1575,7 +1589,7 @@ async function salvarArquivos(itens){
   const files=itens.map(x=>x.file),n=files.length,nomes=files.map(f=>f.name);
   if(IOS){ // iPhone: folha de compartilhamento → "Salvar em Arquivos"
     if(navigator.canShare&&navigator.canShare({files})){
-      try{await navigator.share({files,title:n===1?nomes[0]:`${n} laudos`});setStatus(n===1?`"${nomes[0]}" salvo/compartilhado.`:`${n} laudos salvos/compartilhados.`);return true}
+      try{await navigator.share({files});setStatus(n===1?`"${nomes[0]}" salvo/compartilhado.`:`${n} laudos salvos/compartilhados.`);return true}
       catch(e){if(e.name==='AbortError'){setStatus('Salvamento cancelado.');return false}
         if(e.name==='NotAllowedError'){botaoCompartilhar(files);return true}}}
     await baixarVarios(files);setStatus(n===1?`"${nomes[0]}" baixado.`:`${n} arquivos baixados.`);return true}
