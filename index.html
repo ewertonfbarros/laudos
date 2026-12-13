@@ -360,7 +360,7 @@ const DEFAULT_CFG={
   missaoTitulo:'MISSÃO:',
   missaoTexto:'',
   cor:'#3b6fd4', logo:'', logoW:0, logoH:0,
-  perito:'', cargo:'Perito Oficial Criminal', matricula:'',
+  perito:'', cargo:'Perito Oficial Criminal', matricula:'', peritoGenero:'', // peritoGenero: '' = pelo nome; 'M' ou 'F'
   diretoriaIntro:'Diretoria de Laboratório Forense', diretoriaGuarda:'Diretoria de Laboratório Forense',
   balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC', lacreSiglaComp:'POLITEC',
   natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
@@ -715,7 +715,7 @@ function montarLaudo(c){
   lab('Nome(s) da(s) Vítima(s)',ponto(c.vitimas)||'Não consta no documento.');
   if(!ehComp(c))lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
   B.push({t:'gap'});
-  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, o signatário do presente Laudo, ${[cfg.cargo,cfg.perito].map(x=>String(x||'').trim()).filter(Boolean).join(' ')}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
+  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, ${peritoFem()?'a signatária':'o signatário'} do presente Laudo, ${[cargoPerito(),cfg.perito].map(x=>String(x||'').trim()).filter(Boolean).join(' ')}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
 
   // 2. Descrição
   H(2,'DESCRIÇÃO DO MATERIAL RECEBIDO');
@@ -903,9 +903,9 @@ function montarLaudo(c){
     if(!prot)W.push('Protocolo do exame complementar ainda não informado (adicione quando estiver disponível).')}
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
-  P(`Nada mais havendo a lavrar é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'} que, relatado pelo signatário, vai devidamente assinado digitalmente pelo mesmo.`,{ind:'first'});
+  P(`Nada mais havendo a lavrar é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'} que, relatado ${peritoFem()?'pela signatária, vai devidamente assinado digitalmente pela mesma':'pelo signatário, vai devidamente assinado digitalmente pelo mesmo'}.`,{ind:'first'});
   B.push({t:'gap'});
-  B.push({t:'sig',nome:cfg.perito,cargo:cfg.cargo,mat:cfg.matricula});
+  B.push({t:'sig',nome:cfg.perito,cargo:cargoPerito(),mat:cfg.matricula});
 
   // 9. Referências
   H(9,'REFERÊNCIAS BIBLIOGRÁFICAS',{pageBreak:true});
@@ -1066,7 +1066,7 @@ function renderForm(){
   <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
     ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
     ${inp('autoridade','Autoridade requisitante (digite para buscar)','c7','list="dlDel" autocomplete="off"')}
-    ${dl('dlCargo',['Delegado de Polícia','Delegada de Polícia','Delegado de Polícia Judiciária Civil','Delegada de Polícia Judiciária Civil','Comandante','Capitão PM','Tenente PM','Major PM','Promotor de Justiça','Juiz de Direito'])}${inp('autoridadeCargo','Cargo da autoridade','c5','list="dlCargo" autocomplete="off" placeholder="ex.: Delegado de Polícia"')}
+    ${dl('dlCargo',['Delegado de Polícia','Delegada de Polícia','Delegado(a) de Polícia','Delegado de Polícia Judiciária Civil','Delegada de Polícia Judiciária Civil','Comandante','Capitão PM','Tenente PM','Major PM','Promotor de Justiça','Juiz de Direito'])}${inp('autoridadeCargo','Cargo da autoridade','c5','list="dlCargo" autocomplete="off" placeholder="ex.: Delegado de Polícia"')}
     ${dl('dlDelTipo',[...new Set([...cfg.delegacias,...UNIDADES_PM])])}
     ${inp('delegaciaTipo','Delegacia / Batalhão / Unidade (escolha ou digite)','c6','list="dlDelTipo" autocomplete="off" placeholder="Digite se não estiver na lista"')}
     ${inp('municipio','Município','c6','list="dlMun" autocomplete="off"')}
@@ -1317,7 +1317,8 @@ function onEdit(e){
     if(el.dataset.k==='docSemNum'){const n=$('[data-k="docNumero"]');if(n){if(v){caso.docNumero='';n.value=''}n.disabled=!!v}}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
       aprenderAutoridade(caso.autoridade,caso.autoridadeCargo,false);
-      const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim()){caso.autoridadeCargo=cg;const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=cg}} // cargo já conhecido da autoridade
+      const cg=(cfg.cargoAut||{})[caso.autoridade];if(cg&&!String(caso.autoridadeCargo||'').trim())caso.autoridadeCargo=cg; // cargo já conhecido da autoridade
+      if(caso.autoridadeCargo){caso.autoridadeCargo=ajustarCargo(caso.autoridadeCargo,caso.autoridade);const ec=$('[data-k="autoridadeCargo"]');if(ec)ec.value=caso.autoridadeCargo}}
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&e.type==='change')aprenderUnidade(el.dataset.k==='delegaciaTipo'?v:null,el.dataset.k==='municipio'?v:null,false);
     if(el.dataset.k==='autoridadeCargo'&&e.type==='change'&&caso.autoridade&&v.trim()){cfg.cargoAut=cfg.cargoAut||{};const k=(cfg.delegados||[]).find(x=>semAcento(x)===semAcento(caso.autoridade));if(k){cfg.cargoAut[k]=v.trim();salvarCfg()}}
     if(el.dataset.k==='modo'&&e.type==='change'){ // sigla do lacre de recebimento: POLITEC no exame complementar, padrão da instituição no laudo padrão (só troca se o perito não tiver escolhido outra)
@@ -1619,7 +1620,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; laudos com o mesmo identificador serão substituídos.\n\nAs configurações deste aparelho (perito, matrícula, cabeçalho etc.) não serão alteradas.`:'Aplicar as configurações deste arquivo (cabeçalho, logo, listas e modelos)?\n\nO nome, o cargo e a matrícula do perito deste aparelho serão mantidos.'))return;
     const trocarCfg=!!d.cfg&&!d.casos.length;
     for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
-    await DB.set('indice',indice);if(trocarCfg){const id={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula};cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg,id),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert(trocarCfg?'Configurações aplicadas (perito deste aparelho mantido).':'Backup restaurado. As configurações deste aparelho foram mantidas.')}
+    await DB.set('indice',indice);if(trocarCfg){const id={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero};cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg,id),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert(trocarCfg?'Configurações aplicadas (perito deste aparelho mantido).':'Backup restaurado. As configurações deste aparelho foram mantidas.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
 /* ================= Requisição (Atena) ================= */
@@ -1844,6 +1845,32 @@ function pareceNome(l){l=String(l||'').replace(/^(?:Dr[aª]?\.?|Bel[aª]?\.?|Sr[
   if(w.some(x=>{const k=semAcento(x);return NAO_NOME.has(k)||(k.length>6&&k.endsWith('mente'))}))return''; // palavra comum, não é nome de pessoa
   if(w.filter(x=>x.length>2&&!MINUSC.has(x.toLowerCase())).some(x=>x[0]!==x[0].toLocaleUpperCase('pt-BR')))return''; // todas as palavras com inicial maiúscula
   return l}
+/* ---- Tratamento feminino/masculino ----
+   generoNome: 'F', 'M' ou '' (não dá para saber) pelo primeiro nome. */
+const NOME_F=new Set('raquel isabel mabel ester esther rute ruth beatriz lais laís ines inês ingrid carmen miriam liz elizabeth rachel abigail noemi noemy nair dalva rosimeire rosimery sueli suely deise iris íris marli marly yasmin jasmin kelly keli sheila'.split(' '));
+const NOME_M=new Set('luca josua jonata jônata nicola mustafa akira joshua gianluca ilya garcia jose josé andre andré felipe filipe jorge henrique alexandre vicente clemente duarte rene renê dante luiz luis davi levi rui rai raí noe noé'.split(' '));
+const NOME_AMB=new Set('andrea andréa darci darcy juraci elis dominique ariel alison allison'.split(' '));
+function generoNome(nome){
+  const w=String(nome||'').trim().split(/\s+/).map(x=>x.toLowerCase().replace(/[^a-zà-ú]/g,'')).filter(x=>x&&!/^(dr|dra|sr|sra|del|cap|ten|sgt|cel|maj)$/.test(x));
+  const n=w[0]||'';if(n.length<2)return'';
+  if(NOME_AMB.has(n))return'';if(NOME_F.has(n))return'F';if(NOME_M.has(n))return'M';
+  const k=n.normalize('NFD').replace(/[\u0300-\u036f]/g,''); // sufixos sem acento
+  if(/a$/.test(k))return'F';
+  if(/(ane|ani|any|iany|eny|ely|elly|elle|ele|ice|ise|ine|ene|ete|ette|ide|one|ange|aine|ose|ith|triz|ys|ah|en)$/.test(k))return'F';
+  if(/(o|os|son|el|or|er|ir|ur|us|ao|im|an|on|il|ul|au|eu|iu|ei|ue|ius|es|as|ns|ton|ney|dy)$/.test(k))return'M';
+  return''}
+// cargo conforme o nome da autoridade: feminino → "Delegada"; masculino → "Delegado"; sem como saber → "Delegado(a)".
+// Uma forma feminina já escrita (ex.: veio "Delegada" na requisição) é mantida.
+const CARGOS_GEN=[[/^Delegad[oa](?:\s*\(a\))?/i,'Delegado','Delegada','Delegado(a)'],[/^Escriv[ãa]o?(?:\s*\(ã\))?/i,'Escrivão','Escrivã','Escrivão(ã)'],[/^Investigador(?:a|\s*\(a\))?/i,'Investigador','Investigadora','Investigador(a)'],
+  [/^Promotor(?:a|\s*\(a\))?/i,'Promotor','Promotora','Promotor(a)'],[/^Ju[ií]z(?:a|\s*\(a\))?/i,'Juiz','Juíza','Juiz(a)'],[/^Diretor(?:a|\s*\(a\))?/i,'Diretor','Diretora','Diretor(a)'],[/^Coordenador(?:a|\s*\(a\))?/i,'Coordenador','Coordenadora','Coordenador(a)']];
+function ajustarCargo(cargo,nome){const c=String(cargo||'').trim();if(!c)return c;
+  for(const[re,m,f,a]of CARGOS_GEN){const x=c.match(re);if(!x)continue;
+    if(x[0].toLowerCase()===f.toLowerCase())return c; // feminino explícito: mantém
+    const g=generoNome(nome);return(g==='F'?f:g==='M'?m:a)+c.slice(x[0].length)}
+  return c}
+// perito: tratamento escolhido nas Configurações (sem escolha: sugerido pelo nome; na dúvida, masculino)
+const peritoFem=()=>(cfg.peritoGenero||generoNome(cfg.perito)||'M')==='F';
+const cargoPerito=()=>{const c=String(cfg.cargo||'').trim();return peritoFem()?c.replace(/^Perito\b/,'Perita'):c.replace(/^Perita\b/,'Perito')};
 // cargo da autoridade, tolerante a erros do OCR (sem acento, 0 no lugar de o, 1 no lugar de l…)
 const CARGOS=['delegad','comandante','subcomandante','capitao','tenente','major','coronel','sargento','subtenente','escrivao','escriva','investigador','agente de policia','promotor','juiz','juiza','oficial de','chefe de','diretor','superintendente','coordenador','plantonista','cmt '];
 const normOCR=l=>semAcento(l).replace(/0/g,'o').replace(/1/g,'l').replace(/[^a-z ]+/g,' ').replace(/\s+/g,' ').trim();
@@ -2226,6 +2253,7 @@ $('#reqGo').onclick=()=>{
   if(r.docNumero)caso.docSemNum=false;
   else if($('#reqTxt').value.trim()&&!String(caso.docNumero||'').trim()){caso.docSemNum=true;ok.push('Requisição sem número')}
   if(r.autoridade&&!r.autoridadeCargo){const cg=(cfg.cargoAut||{})[r.autoridade];if(cg){caso.autoridadeCargo=cg}}
+  if(caso.autoridadeCargo&&caso.autoridade)caso.autoridadeCargo=ajustarCargo(caso.autoridadeCargo,caso.autoridade); // Delegado/Delegada/Delegado(a) pelo nome
   const novaAut=r.autoridade?aprenderAutoridade(r.autoridade,r.autoridadeCargo||caso.autoridadeCargo,true):false;
   if(novaAut)ok.push(`nova autoridade adicionada à lista (${r.autoridade})`);
   const [novaUni,novoMun]=aprenderUnidade(r.delegaciaTipo||null,r.municipio||null,true);
@@ -2258,7 +2286,7 @@ function abrirCfg(){
   const c=cfg;const f=(k,lab,cls,ta)=>`<div class="${cls}"><label>${lab}</label>${ta?`<textarea data-cfg="${k}" rows="${ta}">${esc(c[k])}</textarea>`:`<input data-cfg="${k}" value="${esc(c[k])}">`}</div>`;
   $('#cfgBody').innerHTML=`
   <div class="grid">
-   <div class="sec">Perito</div>${f('perito','Nome','c6')}${f('cargo','Cargo','c4')}${f('matricula','Matrícula','c2')}
+   <div class="sec">Perito</div>${f('perito','Nome','c6')}${f('cargo','Cargo','c4')}${f('matricula','Matrícula','c2')}<div class="c4"><label>Tratamento no laudo</label><select data-cfg="peritoGenero">${opt([['','Automático pelo nome'+(generoNome(c.perito)?` (${generoNome(c.perito)==='F'?'feminino':'masculino'})`:'')],['M','Masculino (o signatário, Perito)'],['F','Feminino (a signatária, Perita)']],c.peritoGenero||'')}</select></div>
    <div class="sec">Cabeçalho e rodapé</div>
    <div class="c12"><button class="sm" id="cfgModelo" title="Preenche cabeçalho, endereço, rodapé, cor e brasão conforme o 'Modelo de folha para Laudo'">Aplicar modelo POLITEC (cabeçalho, rodapé e brasão)</button></div>
    ${f('orgLinhas','Linhas do órgão (uma por linha)','c6',4)}${f('endLinhas','Endereço (uma por linha)','c6',4)}
@@ -2311,7 +2339,7 @@ function abrirCfg(){
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
   $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
-  $('#cfgReset').onclick=()=>{if(!confirm('Restaurar substâncias, protocolos e textos fixos para o padrão? Perito, logo e modelos rápidos são mantidos.'))return;const keep={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,logo:cfg.logo,logoW:cfg.logoW,logoH:cfg.logoH,modelos:cfg.modelos};cfg=Object.assign(clone(DEFAULT_CFG),keep);abrirCfg()};
+  $('#cfgReset').onclick=()=>{if(!confirm('Restaurar substâncias, protocolos e textos fixos para o padrão? Perito, logo e modelos rápidos são mantidos.'))return;const keep={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero,logo:cfg.logo,logoW:cfg.logoW,logoH:cfg.logoH,modelos:cfg.modelos};cfg=Object.assign(clone(DEFAULT_CFG),keep);abrirCfg()};
   $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){rm.closest('.rowed').remove()}};
   if(!$('#dlgCfg').open)$('#dlgCfg').showModal();
 }
