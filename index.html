@@ -876,7 +876,10 @@ function montarLaudo(c){
   if(dev.length&&sem.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(', e o restante '+desc(sem)),...itens(sem),T(' ficarão armazenados'+guarda)],{ind:'first'});
   else if(dev.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(' ficará armazenada'+guarda)],{ind:'first'});
   else if(sem.length)P([T('O restante '+desc(sem)),...itens(sem),T(' ficará armazenado'+guarda)],{ind:'first'});
-  if(dev.length||objs.length){
+  // objeto que serviu de suporte a resquício: o resquício é consumido, o objeto é devolvido
+  const rso=mats.map((m,i)=>!ehObj(m)&&resquicio(m)&&m.resqSup==='obj'?L[i]:'').filter(Boolean);
+  const supRuns=()=>rso.length?[T(rso.length>1?'os objetos que serviram de suporte aos resquícios dos Materiais ':'o objeto que serviu de suporte ao resquício do Material '),...listaRuns(rso)]:[];
+  if(dev.length||objs.length||rso.length){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
     const DEV={um:'é devolvido com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
       sao:'são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
@@ -885,9 +888,14 @@ function montarLaudo(c){
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
     const envTxt=c.devTipo==='envelopes'?'em envelopes plásticos de segurança, lacrados e identificados por ':'em envelope plástico de segurança, lacrado e identificado por ';
     const po=objs.length>1;
-    if(!objs.length)P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
-    else if(dev.length)P([T('O restante do material, conforme Tabela 1, bem como '+(po?'os Materiais ':'o Material ')),...listaRuns(objs),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    else P([T(po?'Os Materiais ':'O Material '),...listaRuns(objs),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    const objRuns=objs.length?[T(po?'os Materiais ':'o Material '),...listaRuns(objs)]:[];
+    const cap=r=>r.length?[T(r[0].text.charAt(0).toUpperCase()+r[0].text.slice(1)),...r.slice(1)]:r;
+    if(dev.length&&!objs.length&&!rso.length)P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
+    else if(dev.length){const extra=objRuns.length&&rso.length?[...objRuns,T(' e '),...supRuns()]:[...objRuns,...supRuns()];
+      P([T('O restante do material, conforme Tabela 1, bem como '),...extra,T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
+    else if(objs.length&&rso.length)P([...cap(objRuns),T(', bem como '),...supRuns(),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else if(objs.length)P([...cap(objRuns),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else P([...cap(supRuns()),T((rso.length>1?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
     mats.forEach((m,i)=>{if(!ehObj(m)||(m.override&&m.textoManual.trim()))return;if(objModo(m)==='livre'?!String(m.descLivre||'').trim():(m.objNome==='outro'||!OBJETOS.some(x=>x[0]===m.objNome))&&!String(m.objOutro||'').trim())W.push(`Material ${L[i]}: descreva o objeto.`)});
