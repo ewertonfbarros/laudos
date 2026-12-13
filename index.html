@@ -613,6 +613,11 @@ const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():e
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
 const ehLiq=m=>!!m&&m.tipo==='liquido';
 const ehObj=m=>!!m&&m.tipo==='objeto'; // objeto sem exame: só descrição e devolução
+// Amostragem hipergeométrica (UNODC/ENFSI, 95% de confiança, k = 0,5, 0 negativos): nº de alíquotas pelo nº de unidades N.
+// N = 1 → 1; 1–10 → 3; 11–60 → 4; acima de 60 → 5. O perito pode informar outro número no material (campo "Alíq.").
+const nAmostraHiper=N=>N<=1?1:N<=10?3:N<=60?4:5;
+const nAliqAuto=m=>nAmostraHiper(Math.max(1,parseInt(m.qtd)||1));
+const nAliqDe=m=>{const v=parseInt(m.nAliq);return v>=1?v:nAliqAuto(m)};
 const resquicio=m=>!ehComp()&&!ehLiq(m)&&m.tipoMassa==='Resquício';
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
@@ -765,9 +770,15 @@ function montarLaudo(c){
   // 4. Exames
   H(4,'EXAMES REALIZADOS');
   const gE=[];mats.forEach((m,i)=>{if(ehObj(m))return;const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
-  const nAl=l=>comp?l.reduce((a,x)=>a+aliqsDe(mats[L.indexOf(x)]).length,0):l.length;
+  const nAl=l=>l.reduce((a,x)=>{const m=mats[L.indexOf(x)];return a+(comp?aliqsDe(m).length:nAliqDe(m))},0);
   const sujeito=l=>{const pa=nAl(l)>1,pm=l.length>1;return{pa,runs:[T((pa?'As alíquotas ':'A alíquota ')+(pm?'dos Materiais ':'do Material ')),...listaRuns(l)]}};
-  gE.forEach(g=>{const sj=sujeito(g.l);P([...sj.runs,T(sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
+  // modo padrão: informa o nº de alíquotas de cada material (amostragem hipergeométrica)
+  const sujeitoNum=l=>{const r=[];l.forEach((x,k)=>{const n=nAliqDe(mats[L.indexOf(x)]);
+      if(k)r.push(T(k===l.length-1?' e ':', '));
+      const t=n>1?`as ${pad2(n)} (${extenso(n,true)}) alíquotas do Material `:'a alíquota do Material ';
+      r.push(T(k?t:t.charAt(0).toUpperCase()+t.slice(1)),...listaRuns([x]))});
+    return{pa:nAl(l)>1,runs:r}};
+  gE.forEach(g=>{const sj=comp?sujeito(g.l):sujeitoNum(g.l);P([...sj.runs,T(sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
    if(oj.length){const pl=oj.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(oj),T(pl?' não foram submetidos a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.':' não foi submetido a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.')],{ind:'first'})}
    else if(!gE.length)P('Não foram realizados exames químicos.',{ind:'first'})}
@@ -838,7 +849,8 @@ function montarLaudo(c){
   // 8. Considerações finais
   H(8,'DAS CONSIDERAÇÕES FINAIS');
   const nEx=exm.length;
-  if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
+  const nAlEx=exm.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
+  if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nAlEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
   const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m))return;(resquicio(m)?resq:comp||semDev(m)?sem:dev).push(L[i])});
   if(resq.length)P([T(resq.length>1?'Os Materiais ':'O Material '),...listaRuns(resq),T(resq.length>1?', por se tratarem de resquícios, foram integralmente consumidos nos exames.':', por se tratar de resquício, foi integralmente consumido nos exames.')],{ind:'first'});
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
@@ -1193,7 +1205,7 @@ function itemHTML(m,i){
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['comprimido','Comprimido / cápsula'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['livre','Descrição livre']],m.tipo)}</select>
-     ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">`}
+     ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">Qtd</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">${ehObj(m)?'':`<label style="margin:0" title="Alíquotas retiradas (amostragem hipergeométrica, k = 0,5). Vazio = automático pela tabela.">Alíq.</label><input id="nal${i}" data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="${nAliqAuto(m)}" title="Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)" style="width:56px">`}`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
      <button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
@@ -1311,6 +1323,7 @@ function onEdit(e){
       alterado();return}
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     m[k]=v;
+    if(k==='qtd'){const f=$('#nal'+i);if(f){f.placeholder=nAliqAuto(m);f.title=`Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)`}}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
