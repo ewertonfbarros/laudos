@@ -84,7 +84,8 @@ function estLinhasDoCaso(c) {
       tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', liquido: 'Líquido' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
       // exames realizados = alíquotas examinadas: modo padrão pela amostragem hipergeométrica (ou o nº informado no material);
       // exames complementares: um por tubo recebido
-      exames: comp ? Math.max(1, (m.aliq || []).length) : nAliqDe(m),
+      exames: comp ? Math.max(1, (m.aliq || []).length) : m.semExame ? 0 : nAliqDe(m),
+      semExame: !comp && !!m.semExame, // encaminhado ao complementar sem exame no plantão
       massaG, volML, tipoMassa: liq ? 'Volume' : (m.tipoMassa || ''),
       positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo),
       controladaPos: pos.filter(s => s.controlada).map(s => s.rotulo),
@@ -241,9 +242,9 @@ function estCSV() {
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
-  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
+  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
   const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes, r.exames,
-    num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.tecnicas.join(' + '), r.livre]);
+    num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.semExame ? 'Sim' : '', r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
   // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários;
   // com laudos de vários peritos, o arquivo é marcado como consolidado.

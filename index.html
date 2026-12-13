@@ -623,7 +623,8 @@ function textoObjetoCampos(m,n){const o=OBJETOS.find(x=>x[0]===m.objNome);
   const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}`];
   if(cor)p.push(`de cor predominante ${cor}`);if(marca)p.push(`da marca ${marca}`);if(m.objEstado)p.push(`em ${m.objEstado} estado de conservação`);if(comp)p.push(comp);
   return p.join(', ')+'.'}
-const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
+const textoMaterial=m=>{if(m.override&&m.textoManual.trim())return m.textoManual.trim();const t=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
+  const ind=semEx(m)?String(m.indicacao||'').trim().replace(/[."“”]+$/,'').replace(/^["“]/,''):'';return ind?t.replace(/\.?$/,`. Consta na embalagem a inscrição “${ind}”.`):t};
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
 const ehLiq=m=>!!m&&m.tipo==='liquido';
@@ -659,7 +660,9 @@ const podePrelim=s=>!!s&&!!s.controlada; // inclui o cloreto de etila (controlad
 const ehPrelim=(m,s)=>podePrelim(s)&&!ehComp()&&!!(m.prelim&&m.prelim[s.id])&&!!(m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
 const temPrelim=m=>!ehObj(m)&&cfg.subs.some(s=>ehPrelim(m,s));
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P'&&!ehPrelim(m,s)); // só positivo definitivo conta
-const encComp=m=>temPrelim(m)||(!!m.encComp&&semPositivo(m));
+// material sem exame no plantão (sem técnica de triagem): vai inteiro ou em alíquotas para exame complementar
+const semEx=m=>!ehComp()&&!ehObj(m)&&!!m.semExame;
+const encComp=m=>semEx(m)||temPrelim(m)||(!!m.encComp&&semPositivo(m));
 // Exames montados a partir dos resultados: cada substância marcada (positivo ou negativo) traz o seu exame.
 // Partes repetidas (como o FTIR) entram uma vez só. Laudos antigos com "Texto livre" mantêm o texto digitado.
 function textoExame(m){
@@ -786,7 +789,7 @@ function montarLaudo(c){
 
   // 4. Exames
   H(4,'EXAMES REALIZADOS');
-  const gE=[];mats.forEach((m,i)=>{if(ehObj(m))return;const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
+  const gE=[];mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
   const nAl=l=>l.reduce((a,x)=>{const m=mats[L.indexOf(x)];return a+(comp?aliqsDe(m).length:nAliqDe(m))},0);
   const sujeito=l=>{const pa=nAl(l)>1,pm=l.length>1;return{pa,runs:[T((pa?'As alíquotas ':'A alíquota ')+(pm?'dos Materiais ':'do Material ')),...listaRuns(l)]}};
   // modo padrão: informa o nº de alíquotas de cada material (amostragem hipergeométrica)
@@ -796,17 +799,20 @@ function montarLaudo(c){
       r.push(T(k?t:t.charAt(0).toUpperCase()+t.slice(1)),...listaRuns([x]))});
     return{pa:nAl(l)>1,runs:r}};
   gE.forEach(g=>{const sj=comp?sujeito(g.l):sujeitoNum(g.l);P([...sj.runs,T(sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
+  mats.forEach((m,i)=>{if(!semEx(m))return;const n=nAliqDe(m);
+    P([T('O Material '),...listaRuns([L[i]]),T(' não foi submetido a exames preliminares, uma vez que não há técnica de triagem aplicável ao tipo de material questionado, '+(m.encTodo?'tendo sido integralmente encaminhado para exame complementar.':n>1?`tendo sido separadas ${pad2(n)} (${extenso(n,true)}) alíquotas para exame complementar.`:'tendo sido separada alíquota para exame complementar.'))],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
    if(oj.length){const pl=oj.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(oj),T(pl?' não foram submetidos a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.':' não foi submetido a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.')],{ind:'first'})}
-   else if(!gE.length)P('Não foram realizados exames químicos.',{ind:'first'})}
+   else if(!gE.length&&!mats.some(semEx))P('Não foram realizados exames químicos.',{ind:'first'})}
 
   // 5. Resultados
   H(5,'RESULTADOS OBTIDOS');
+  const se=mats.map((m,i)=>semEx(m)?L[i]:'').filter(Boolean),exq=exm.filter(i=>!semEx(mats[i])); // exq: materiais efetivamente examinados
   if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});
-  else P('Após a realização dos exames verificou-se que:',{ind:'first'});
+  else if(exq.length)P('Após a realização dos exames verificou-se que:',{ind:'first'});
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
-  mats.forEach((m,i)=>{if(ehObj(m))return;
+  mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;
     const marc=v=>cfg.subs.filter(s=>m.res&&m.res[s.id]===v);
     const pos=marc('P').filter(s=>!ehPrelim(m,s)),neg=marc('N').filter(s=>!ehPrelim(m,s));
     const pPos=marc('P').filter(s=>ehPrelim(m,s)),pNeg=marc('N').filter(s=>ehPrelim(m,s));
@@ -825,6 +831,7 @@ function montarLaudo(c){
   });
   const rr=[];gR.forEach((g,k)=>{const sj=sujeito(g.l);if(k)rr.push(T(' '));rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
   if(rr.length)P(rr,{ind:'first'});
+  if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
 
   // 6. Discussão
   H(6,'DISCUSSÃO E CONSIDERAÇÕES');
@@ -837,6 +844,9 @@ function montarLaudo(c){
     P([T(pl?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pre),
       T(pl?', a rotina analítica empregada não permitiu identificar inequivocamente as substâncias questionadas, conforme os critérios acima descritos, razão pela qual os resultados indicados como preliminares no item 5 não são conclusivos. Alíquotas desses materiais foram encaminhadas para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.'
         :', a rotina analítica empregada não permitiu identificar inequivocamente a substância questionada, conforme os critérios acima descritos, razão pela qual o resultado indicado como preliminar no item 5 não é conclusivo. Uma alíquota desse material foi encaminhada para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.')],{ind:'first'})}}
+  if(se.length){const pl=se.length>1;
+    P([T(pl?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(se),T(pl?', a identificação das substâncias questionadas depende de técnicas confirmatórias, como a cromatografia gasosa acoplada à espectrometria de massas (GC-MS) e a cromatografia líquida acoplada à espectrometria de massas em tandem (LC-MS/MS), não realizadas no regime de plantão, razão pela qual os materiais foram encaminhados para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.'
+      :', a identificação da substância questionada depende de técnicas confirmatórias, como a cromatografia gasosa acoplada à espectrometria de massas (GC-MS) e a cromatografia líquida acoplada à espectrometria de massas em tandem (LC-MS/MS), não realizadas no regime de plantão, razão pela qual o material foi encaminhado para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.')],{ind:'first'})}
   const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
   const ctrl=subsPos.filter(s=>s.controlada&&(LISTAS_344[s.id]||(!s.solvente&&s.disc.trim())));
@@ -865,10 +875,10 @@ function montarLaudo(c){
 
   // 8. Considerações finais
   H(8,'DAS CONSIDERAÇÕES FINAIS');
-  const nEx=exm.length;
-  const nAlEx=exm.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
+  const nEx=exq.length;
+  const nAlEx=exq.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
   if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nAlEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
-  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m))return;(resquicio(m)?resq:comp||semDev(m)?sem:dev).push(L[i])});
+  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m)||(semEx(m)&&m.encTodo))return;(resquicio(m)?resq:comp||semDev(m)?sem:dev).push(L[i])}); // encaminhado por inteiro: nada fica nem volta
   if(resq.length)P([T(resq.length>1?'Os Materiais ':'O Material '),...listaRuns(resq),T(resq.length>1?', por se tratarem de resquícios, foram integralmente consumidos nos exames.':', por se tratar de resquício, foi integralmente consumido nos exames.')],{ind:'first'});
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
   const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
@@ -903,7 +913,15 @@ function montarLaudo(c){
   const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
   if(encL.length){
     const pl=encL.length>1,lac=String(c.lacreEncComp||'').trim(),prot=String(c.protComp||'').trim();
-    P([T(pl?'Alíquotas dos Materiais ':'Uma alíquota do Material '),...listaRuns(encL),T(pl?' foram encaminhadas':' foi encaminhada'),
+    const sx=encL.some(l=>semEx(mats[L.indexOf(l)]));
+    // com material sem exame: sujeito por material ("o Material “A”", "03 (três) alíquotas do Material “B”", "uma alíquota do Material “C”")
+    const suj=[];let nS=0,masc=false;encL.forEach((l,k)=>{const m=mats[L.indexOf(l)],n=semEx(m)?nAliqDe(m):1;if(k)suj.push(T(k===encL.length-1?' e ':', '));
+      if(semEx(m)&&m.encTodo){suj.push(T('o Material '),...listaRuns([l]));nS++;masc=true}
+      else{suj.push(T(n>1?`${pad2(n)} (${extenso(n,true)}) alíquotas do Material `:'uma alíquota do Material '),...listaRuns([l]));nS+=n}});
+    if(sx){suj[0]=T(suj[0].text.charAt(0).toUpperCase()+suj[0].text.slice(1));const plS=nS>1;
+      const vb=plS?(masc?' foram encaminhados':' foram encaminhadas'):(masc?' foi integralmente encaminhado':' foi encaminhada');
+      P([...suj,T(vb),T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado por `),Bd(lac||'________'),T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'})}
+    else P([T(pl?'Alíquotas dos Materiais ':'Uma alíquota do Material '),...listaRuns(encL),T(pl?' foram encaminhadas':' foi encaminhada'),
       T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado por `),Bd(lac||'________'),
       T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'});
     if(!lac)W.push('Informe o lacre do envelope de encaminhamento para exame complementar.');
@@ -1254,13 +1272,20 @@ function itemHTML(m,i){
        <div class="c12 hint">Este objeto aparece só na descrição (item 2) e na devolução (item 8). Não entra em massas, resultados nem discussão.</div>
        <div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="objJust" data-rr ${m.objJust!==false?'checked':''}> informar no item 4 que não foi examinado (sem vestígios suficientes para exame ou coleta)</label></div>`:`
        <div class="sec">Resultado</div>
+       ${comp?'':`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semExame" data-rr ${m.semExame?'checked':''}> 🔬 Sem exame no plantão → exame complementar <small style="font-weight:400">(sem técnica de triagem para este material)</small></label></div>`}
+       ${semEx(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
+         <label class="chk"><input type="checkbox" data-mi="${i}" data-mk="encTodo" data-rr ${m.encTodo?'checked':''}> encaminhar todo o material</label>
+         <div class="hint">${m.encTodo?'O material inteiro vai para o exame complementar (nada fica armazenado nem é devolvido).':`Encaminhada só uma parte: informe no campo <b>Alíq.</b> (ao lado de Qtd) quantas unidades/alíquotas foram encaminhadas — hoje: ${nAliqDe(m)}.`}</div>
+         <label style="margin-top:6px">Indicação na embalagem (opcional)</label><input data-mi="${i}" data-mk="indicacao" value="${esc(m.indicacao||'')}" placeholder="ex.: Clonazepam 2 mg (sai: Consta na embalagem a inscrição “…”.)">
+         <div class="hint">Se algum exame for feito no material, desmarque esta opção e marque o resultado (ex.: negativo) com "encaminhar para exame complementar".</div>
+         <div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div></div>`:`
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
        ${semPositivo(m)&&!temPrelim(m)&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
          <label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
-         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}`}
+         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}`}`}
      </div></div></div>`;
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
@@ -1354,6 +1379,8 @@ function onEdit(e){
     m[k]=v;
     if(k==='qtd'){const f=$('#nal'+i);if(f){f.placeholder=nAliqAuto(m);f.title=`Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)`}}
     if(k==='medida'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid=v==='massa'?'g':'mL';m.tipoMassa=massaPadrao()}
+    if(k==='semExame'&&v){m.res={};m.prelim={};m.encComp=false;m.subIdent=''}
+    if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
