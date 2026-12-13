@@ -1207,10 +1207,12 @@ function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
   const sd=m=>semDev(m)||resquicio(m);
-  const todos=M.length>0&&M.every(sd),algum=M.some(m=>!sd(m));
-  const chips=M.map((m,i)=>resquicio(m)?`<span class="chip" title="Resquício: consumido nos exames">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
+  // itens sem exame (objetos e material encaminhado por inteiro ao complementar) não entram na escolha de "sem devolução"
+  const fora=m=>ehObj(m)||(semEx(m)&&m.encTodo),E=M.filter(m=>!fora(m));
+  const todos=E.length>0&&E.every(sd),algum=M.some(m=>ehObj(m))||E.some(m=>!sd(m));
+  const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="Resquício: consumido nos exames">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
-      <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${M.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
+      <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${E.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
     <div class="c4"><label>Lacre(s) de devolução</label><div class="lacre-row"><input data-k="lacreDevolucao" value="${esc(c.lacreDevolucao)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"><button class="sm" data-scan="dev" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
       <div class="hint lacre-av" id="lavDev">${(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}</div></div>`:''}`}
@@ -1507,7 +1509,7 @@ F.addEventListener('click',async e=>{
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
-    case 'semdevTodos':{const on=b.checked;M.forEach(m=>{normDev(m);m.semDevolucao=on});break}
+    case 'semdevTodos':{const on=b.checked;M.forEach(m=>{if(ehObj(m)||(semEx(m)&&m.encTodo))return;normDev(m);m.semDevolucao=on});break}
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
     case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
     case 'req':abrirReq();return;
