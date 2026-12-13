@@ -1014,7 +1014,7 @@ function atualizarListasForm(){
   set('dlDelTipo',[...new Set([...(cfg.delegacias||[]),...UNIDADES_PM])]);set('dlMun',cfg.municipios||[]);set('dlDel',cfg.delegados||[])}
 
 /* ---- Informações complementares (lista repetível, como os itens) ---- */
-const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão'];
+const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão','Laudo de Constatação Preliminar'];
 const UNIDADES_PM=[...Array.from({length:30},(_,i)=>`${i+1}º Batalhão de Polícia Militar`),...Array.from({length:10},(_,i)=>`${i+1}ª Companhia Independente de Polícia Militar`),'Batalhão de Polícia Militar','Companhia Independente de Polícia Militar','Força Tática da Polícia Militar','Batalhão de Rondas Ostensivas Tático Móvel (ROTAM)','Polícia Rodoviária Federal','Polícia Federal','Grupo Especial de Fronteira (GEFRON)'];
 function infosDe(c){ // migra laudos antigos (bo / procedimento / texto livre) para a lista
   if(!Array.isArray(c.infos)){const l=[];
