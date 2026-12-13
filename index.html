@@ -496,7 +496,7 @@ async function gravarCaso(){
   if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado
   caso.atualizadoEm=Date.now();carimbarCaso(caso,cfg);
   try{await DB.set('caso:'+caso.id,caso);
-    const e={id:caso.id,numero:caso.numero,investigados:caso.investigados,criadoEm:caso.criadoEm,atualizadoEm:caso.atualizadoEm};
+    const e={id:caso.id,numero:caso.numero,protocolo:caso.protocolo,investigados:caso.investigados,criadoEm:caso.criadoEm,atualizadoEm:caso.atualizadoEm};
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
@@ -1439,15 +1439,17 @@ document.addEventListener('paste',e=>{if($('dialog[open]'))return;const fs=[...(
 
 /* ================= Lista de laudos ================= */
 // Ordem da lista: sempre do laudo mais recente (criado por último) para o mais antigo
+// rótulo do laudo na lista: nº do laudo; sem nº, o protocolo
+const rotuloLaudo=x=>String(x.numero||'').trim()||(String(x.protocolo||'').trim()?'Protocolo '+String(x.protocolo).trim():'(sem número)');
 const dataLaudo=x=>x.criadoEm||x.atualizadoEm||0;
 function ordemLaudos(){return [...indice].sort((a,b)=>dataLaudo(b)-dataLaudo(a))}
 let selecao=null; // Set com os ids marcados quando o modo de seleção (toque longo) está ativo
 function laudosVisiveis(){const q=($('#busca').value||'').toLowerCase();
-  return ordemLaudos().filter(x=>!q||(x.numero||'').toLowerCase().includes(q)||(x.investigados||'').toLowerCase().includes(q))}
+  return ordemLaudos().filter(x=>!q||(x.numero||'').toLowerCase().includes(q)||(x.protocolo||'').toLowerCase().includes(q)||(x.investigados||'').toLowerCase().includes(q))}
 function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
-  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(x.numero||'(sem número)')}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
   renderSelBar();
 }
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
@@ -1475,7 +1477,7 @@ $('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-
 $('#selBar').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b||!selecao)return;const a=b.dataset.sel;
   if(a==='sair')return sairSelecao();
   if(a==='excluir'){const ids=ordemLaudos().filter(x=>selecao.has(x.id));if(!ids.length)return;
-    const lista=ids.slice(0,15).map(x=>'• '+(x.numero||'(sem número)')).join('\n')+(ids.length>15?`\n… e mais ${ids.length-15}`:'');
+    const lista=ids.slice(0,15).map(x=>'• '+rotuloLaudo(x)).join('\n')+(ids.length>15?`\n… e mais ${ids.length-15}`:'');
     if(!confirm(`Excluir definitivamente ${ids.length===1?'este laudo':`estes ${ids.length} laudos`} deste aparelho?\n\n${lista}\n\nEsta ação não pode ser desfeita. Se quiser guardar uma cópia, faça antes um Backup.`))return;
     excluirLaudos(ids.map(x=>x.id)).then(sairSelecao).catch(er=>alert('Erro ao excluir: '+er.message));return}
   if(a==='todos'){const vis=laudosVisiveis();if(vis.length&&vis.every(x=>selecao.has(x.id)))vis.forEach(x=>selecao.delete(x.id));else vis.forEach(x=>selecao.add(x.id));return renderLista()}
@@ -1496,7 +1498,7 @@ async function gerarVarios(tipo,acao){
       caso=c; // as funções que montam o texto usam o laudo "atual"; volta ao laudo aberto logo em seguida
       try{
         let nome=nomeArquivo(tipo);const base=nome.replace(/\.[^.]+$/,'');let k=2;while(usados.has(nome.toLowerCase()))nome=`${base} (${k++}).${tipo}`;
-        const rot=c.numero||'(sem número)';
+        const rot=rotuloLaudo(c);
         if((c.materiais||[]).some(devInvalida)){bloq.push(rot);continue}
         const d=montarLaudo(c);if(d.warnings.length)pend.push(`${rot}: ${d.warnings.length} pendência(s)`);
         usados.add(nome.toLowerCase());docs.push({d,nome,data:estDataRef(c)});
@@ -1530,7 +1532,7 @@ $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();al
 function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
 async function excluirLaudoAberto(){
   if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
-  if(!confirm(`Excluir definitivamente o laudo "${caso.numero||'(sem número)'}" deste aparelho? Esta ação não pode ser desfeita.`))return;
+  if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
   await excluirLaudos([caso.id])}
 /* Exclui um ou vários laudos; se o laudo aberto for excluído, abre o mais recente que sobrou (ou um em branco) */
 async function excluirLaudos(ids){const del=new Set(ids);
@@ -1619,7 +1621,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     // e mesmo ele nunca troca o nome, o cargo e a matrícula do perito deste aparelho.
     if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; laudos com o mesmo identificador serão substituídos.\n\nAs configurações deste aparelho (perito, matrícula, cabeçalho etc.) não serão alteradas.`:'Aplicar as configurações deste arquivo (cabeçalho, logo, listas e modelos)?\n\nO nome, o cargo e a matrícula do perito deste aparelho serão mantidos.'))return;
     const trocarCfg=!!d.cfg&&!d.casos.length;
-    for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
+    for(const c of d.casos){carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);const e2={id:c.id,numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm};const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
     await DB.set('indice',indice);if(trocarCfg){const id={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero};cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg,id),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();alert(trocarCfg?'Configurações aplicadas (perito deste aparelho mantido).':'Backup restaurado. As configurações deste aparelho foram mantidas.')}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
 
@@ -2437,7 +2439,8 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   media.forEach(m=>files.push(m));
   return zip(files,'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }
-const nomeArquivo=ext=>`${(String(caso.numero||'').trim()||'sem numero').replace(/[\\/:*?"<>|]/g,'-')}.${ext}`; // nome do arquivo = só o nº do laudo
+// nome do arquivo = só o nº do laudo; sem nº ainda: "Protocolo 12345-2026"
+const nomeArquivo=ext=>{const n=String(caso.numero||'').trim(),p=String(caso.protocolo||'').trim();return`${(n||(p?'Protocolo '+p:'sem numero')).replace(/[\\/:*?"<>|]/g,'-')}.${ext}`};
 $('#bDocx').onclick=()=>gerarDocx().catch(e=>alert('Erro ao gerar o Word: '+e.message));
 
 /* ================= PDF (impressão do navegador) ================= */
@@ -2671,6 +2674,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<9)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
+  (async()=>{let m=0;for(const x of indice){if('protocolo' in x)continue;const c=await DB.get('caso:'+x.id);x.protocolo=c&&c.protocolo||'';m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta o protocolo
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
   if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
   const at=await DB.get('atual');
