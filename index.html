@@ -1439,8 +1439,8 @@ document.addEventListener('paste',e=>{if($('dialog[open]'))return;const fs=[...(
 
 /* ================= Lista de laudos ================= */
 // Ordem da lista: sempre do laudo mais recente (criado por último) para o mais antigo
-// rótulo do laudo na lista: nº do laudo; sem nº, o protocolo
-const rotuloLaudo=x=>String(x.numero||'').trim()||(String(x.protocolo||'').trim()?'Protocolo '+String(x.protocolo).trim():'(sem número)');
+// rótulo do laudo na lista: o protocolo; sem protocolo, o nº do laudo
+const rotuloLaudo=x=>{const p=String(x.protocolo||'').trim(),n=String(x.numero||'').trim();return p?'Protocolo '+p:n?'Laudo '+n:'(sem protocolo)'};
 const dataLaudo=x=>x.criadoEm||x.atualizadoEm||0;
 function ordemLaudos(){return [...indice].sort((a,b)=>dataLaudo(b)-dataLaudo(a))}
 let selecao=null; // Set com os ids marcados quando o modo de seleção (toque longo) está ativo
