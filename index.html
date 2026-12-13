@@ -369,7 +369,7 @@ const DEFAULT_CFG={
   delegados:[],
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
   municipios:(window.LISTAS_DOCM||{}).municipios||['Cuiabá','Várzea Grande'],
-  balancas:['Marte AL 500','Toledo 9094','AMIRA'],
+  balancas:['Marte AL 500','Toledo 9094','AMIRA TCS 150 kg'],
   espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent Technologies'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
@@ -400,7 +400,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:8,
+  catalogoV:9,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -442,7 +442,11 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   if(v<8){ // líquidos: cloreto de etila (com exame preliminar próprio) e clorofórmio
     DEFAULT_CFG.exames.filter(e=>e.id==='clet').forEach(e=>{if(!c.exames.some(x=>x.id===e.id)){const k=c.exames.findIndex(x=>x.id==='solv');c.exames.splice(k<0?c.exames.length:k,0,clone(e))}});
     DEFAULT_CFG.subs.filter(s=>s.id==='clf'||s.id==='clet').forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))})}
-  c.catalogoV=8;return c}
+  if(v<9){ // balança AMIRA passa a ter o modelo na descrição
+    const ok=b=>/^\s*amira\s*$/i.test(b||'');
+    if(Array.isArray(c.balancas))c.balancas=c.balancas.map(b=>ok(b)?'AMIRA TCS 150 kg':b).filter((x,i,a)=>a.indexOf(x)===i);
+    if(ok(c.balanca))c.balanca='AMIRA TCS 150 kg'}
+  c.catalogoV=9;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
@@ -641,10 +645,11 @@ const devInvalida=m=>{if(ehComp()||resquicio(m)||semDev(m))return false;const mi
 /* Balança: Marte para massas em gramas (automático); Toledo ou AMIRA para quilogramas (o perito escolhe) */
 const ehBalKg=b=>/toledo|amira/i.test(b||'');
 function balancaG(){return [cfg.balanca,...(cfg.balancas||[])].find(b=>/marte/i.test(b||''))||[cfg.balanca,...(cfg.balancas||[])].find(b=>b&&!ehBalKg(b))||'Marte AL 500'}
-function balancasKg(){const l=[...new Set([...(cfg.balancas||[]),cfg.balanca].filter(ehBalKg))];return l.length?l:['Toledo 9094','AMIRA']}
+function balancasKg(){const l=[...new Set([...(cfg.balancas||[]),cfg.balanca].filter(ehBalKg))];return l.length?l:['Toledo 9094','AMIRA TCS 150 kg']}
 function unidadesDe(c){const ms=(c.materiais||[]).filter(m=>!liqVol(m)&&!ehObj(m)); // líquidos medidos em volume não são pesados
   return{g:ms.some(m=>m.unid!=='kg'),kg:ms.some(m=>m.unid==='kg')}}
-const balancaKgDe=c=>c.balancaKg||(ehBalKg(c.balanca)?c.balanca:''); // laudos antigos: aproveita a balança escolhida antes
+const BAL_AMIRA='AMIRA TCS 150 kg'; // marca AMIRA, modelo TCS 150 kg (antes só "AMIRA")
+const balancaKgDe=c=>{const b=c.balancaKg||(ehBalKg(c.balanca)?c.balanca:'');return /^\s*amira\s*$/i.test(b)?BAL_AMIRA:b}; // laudos antigos: aproveita a balança escolhida antes
 const msgDev=m=>liqVol(m)?'maior que o volume inicial':m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
 function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(i):'').filter(Boolean);
   if(L.length){alert(`A massa (ou volume) de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
@@ -2635,7 +2640,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<8)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<9)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
