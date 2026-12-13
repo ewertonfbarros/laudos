@@ -1315,13 +1315,15 @@ function itemHTML(m,i){
      <button class="sm" data-act="dupitem" data-mi="${i}">Duplicar</button>
      <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></div>
    <div class="item-b">
-     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
-     <div class="grid">
-       <div class="sec">Descrição</div>${desc}${emb}
+     <div class="grid" style="grid-column:1/-1;margin-bottom:4px"><div class="sec">Lacre de entrada <span style="font-weight:400;text-transform:none">· antes de abrir: nº e foto do envelope</span></div>
        <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${senasp()?'':'inputmode="decimal"'} autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
          ${senasp()?`<label style="margin-top:6px">Nº da fita lacre de segurança (opcional)</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="fitaLacre" value="${esc(m.fitaLacre||'')}" placeholder="nº da fita lacre" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="fita" data-mi="${i}" title="Ler o código de barras da fita com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>`:''}
          ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
          <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
+     </div>
+     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
+     <div class="grid">
+       <div class="sec">Descrição</div>${desc}${emb}
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
          <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
          ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
