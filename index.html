@@ -756,7 +756,7 @@ function montarLaudo(c){
     if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
     if(!lacreUnico)lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))});
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
-    if(lacres[i]&&(i===0||lacres[i]!==lacres[i-1]))lacresL[i].filter(l=>!lacreOk(l)).forEach(l=>W.push(`Material ${L[i]}: confira o lacre ${l} (os lacres têm 8 dígitos e começam com 0).`));
+    // lacre de entrada: formato livre (SENASP e outros órgãos usam outros padrões, inclusive com letras); só falta é pendência
   });
   if(lacreUnico){B.push({t:'gap'});const lf=lacFig(lacresL[0],fig,true);P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0]),T(lf.ref?` (${lf.ref}).`:'.')]);
     lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}
@@ -1015,12 +1015,13 @@ function marcarPendencias(d){try{
     else if(/^Documento solicitante/.test(w))sel.add('[data-k="docNumero"]');
     else if(/sigla do lacre de origem/.test(w))sel.add('[data-k="lacreSigla"]');
     else if(/balança usada nas massas em quilogramas/.test(w))sel.add('[data-k="balancaKg"]');
-    else if((m=w.match(/^Material (\w+): (?:lacre de entrada|confira o lacre)/)))mat(m[1],'lacre');
+    else if((m=w.match(/^Material (\w+): lacre de entrada/)))mat(m[1],'lacre');
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
     else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
     else if((m=w.match(/^Material (\w+): descreva o objeto/))){mat(m[1],'objOutro');mat(m[1],'descLivre')}
     else if((m=w.match(/^Alíquota ([A-Z]+)(\d*): massa/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-mi="${i}"][data-ai="${m[2]?+m[2]-1:0}"][data-af="massa"]`)}
+    else if(/^Confira/.test(w))return; // formato do nº: só aviso, sem destaque (destaque só quando o campo está vazio)
     else if(/lacre de devolução|Devolução em envelopes/.test(w))sel.add('[data-k="lacreDevolucao"]');
     else if(/encaminhamento/.test(w))sel.add('[data-k="lacreEncComp"]');
     else if(/Protocolo do exame complementar/.test(w))sel.add('[data-pc="num"]');
@@ -1311,7 +1312,7 @@ function itemHTML(m,i){
        <div class="sec">Descrição</div>${desc}${emb}
        <div class="c12"><label>Lacre de entrada nº</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
          ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
-         <div class="hint lacre-av" id="lav${i}">${avisoLacres(m.lacre)}</div>${fotosLacreHTML(m,i)}</div>
+         <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
          <label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr ${m.override?'checked':''}> editar texto manualmente</label>
          ${m.override?`<textarea data-mi="${i}" data-mk="textoManual" style="margin-top:4px">${esc(m.textoManual)}</textarea>`:''}</div>
@@ -1447,7 +1448,7 @@ function onEdit(e){
     if(k==='massa'||k==='massaDev'){
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
       const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
-    if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=avisoLacres(x.lacre)})}
+    if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=''})}
     alterado();
   }
 }
@@ -1528,7 +1529,7 @@ async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWi
   for(const f of imgs){try{const o=await carregarImagem(f);
       if(lac){o.mat=m.id;
         if(!splitLacres(m.lacre).length){setStatus('Procurando o código de barras na foto…');const cod=await lerCodigoImagem(f).catch(()=>null); // campo vazio: tenta ler o nº na foto
-          if(cod&&lacreOk(cod)){m.lacre=cod;aviso(`Lacre ${cod} lido na foto. Confira o número.`)}
+          if(cod&&cod.length>=5){m.lacre=cod;aviso(`Lacre ${cod} lido na foto. Confira o número.`)}
           else aviso('Não consegui ler o código de barras na foto. Use "📷 Ler" (câmera ao vivo) ou digite o número do lacre.',true)}}
       dest.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
   itemAtivo=idx;renderItens();alterado()}
@@ -1760,6 +1761,7 @@ const lacreOk=v=>/^0\d{7}$/.test(String(v||'').replace(/\s/g,''));
 const avisoLacre=v=>{v=String(v||'').trim();return v&&!lacreOk(v)?'⚠ Confira: os lacres têm 8 dígitos e começam com 0.':''};
 // Lista de lacres num campo: "01234567, 01234568" (aceita vírgula, ponto e vírgula ou " e ").
 const splitLacres=v=>String(v||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
+const senasp=()=>/senasp/i.test((caso&&caso.lacreSigla)||''); // lacres da SENASP: outro padrão (com letras); não completa com zero
 const avisoLacres=v=>splitLacres(v).some(l=>!lacreOk(l))?avisoLacre('x'):'';
 const ZXING_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 function lerCodigoBarras(){return new Promise(async resolve=>{
@@ -1768,7 +1770,7 @@ function lerCodigoBarras(){return new Promise(async resolve=>{
   document.body.appendChild(ov);
   const video=ov.querySelector('video');let fim=false,stream=null,timer=0,reader=null;
   const fechar=v=>{if(fim)return;fim=true;clearTimeout(timer);try{reader&&reader.reset()}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());ov.remove();resolve(v)};
-  const achou=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v))v='0'+v;if(!v)return;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}fechar(v)};
+  const achou=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v)&&!senasp())v='0'+v;if(!v)return;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}fechar(v)};
   ov.querySelector('button').onclick=()=>fechar(null);
   try{
     let fmts=[];if('BarcodeDetector' in window){try{fmts=await BarcodeDetector.getSupportedFormats()}catch(e){}}
@@ -1787,7 +1789,7 @@ function lerCodigoBarras(){return new Promise(async resolve=>{
 })}
 /* Código de barras numa FOTO (foto do lacre de entrada): leitor nativo (Android/Chrome) ou ZXing (iPhone). null se não achar. */
 async function lerCodigoImagem(file){
-  const norm=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v))v='0'+v;return v};
+  const norm=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v)&&!senasp())v='0'+v;return v};
   const escolher=vs=>{vs=vs.map(norm).filter(Boolean);return vs.find(lacreOk)||vs[0]||null};
   let base;try{base=await abrirFoto(file)}catch(e){return null} // respeita a rotação da câmera
   const versoes=[base,reduzir(base,1600),girar(base,90),girar(reduzir(base,1600),90)];
