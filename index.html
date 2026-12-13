@@ -1777,7 +1777,7 @@ function parseGenerico(txt){
   Object.keys(r).forEach(k=>{if(!r[k]||(Array.isArray(r[k])&&!r[k].length))delete r[k]});
   return r;
 }
-const NOMES={numero:'Nº do laudo',protocolo:'Protocolo',protPreliminar:'Protocolo preliminar',autoridade:'Autoridade',autoridadeCargo:'Cargo',orgao:'Órgão',docNumero:'Requisição nº',docData:'Data da requisição',recebData:'Data do recebimento',recebHora:'Hora do recebimento',bo:'BO',procTipo:'Tipo de procedimento',procNumero:'Nº do procedimento',investigados:'Investigado(s)',vitimas:'Vítima(s)'};
+const NOMES={numero:'Nº do laudo',protocolo:'Protocolo',protPreliminar:'Protocolo preliminar',autoridade:'Autoridade',autoridadeCargo:'Cargo',orgao:'Órgão',docNumero:'Requisição nº',docData:'Data da requisição',recebData:'Data do recebimento',recebHora:'Hora do recebimento',bo:'BO',procTipo:'Tipo de procedimento',procNumero:'Nº do procedimento',investigados:'Investigado(s)',vitimas:'Vítima(s)',destino:'Destino do laudo'};
 /* ---- Leitor específico da requisição do Atena/PJC-MT (com o genérico como reserva) ---- */
 const MINUSC=new Set(['de','da','do','das','dos','e','a','o','em','na','no']);
 function nomeProprio(s){return String(s||'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ').trim().split(' ').map((w,i)=>i>0&&MINUSC.has(w)?w:w.charAt(0).toLocaleUpperCase('pt-BR')+w.slice(1)).join(' ')}
@@ -2101,6 +2101,21 @@ function parsePJC(t){
     else r.orgao=org;
     const mm=r.orgao.match(/^(.+) de ([^\/]+)\/[A-Z]{2}$/);if(mm&&(cfg.municipios||[]).some(x=>semAcento(x)===semAcento(mm[2]))){r.delegaciaTipo=mm[1];r.municipio=mm[2]}else{r.delegaciaTipo=r.orgao;if(cidData)r.municipio=cidData}}
   return r}
+/* ---- Destino do laudo indicado na requisição (ex.: "Destino do laudo: Delegacia …", "o laudo deverá ser encaminhado à …").
+   Sem indicação, ou quando indica o próprio solicitante, fica o destino padrão das Configurações. */
+const FEM_UNIDADE=/^(\d+\s*ª\s+)?(Delegacia|Central|Vara|Promotoria|Pol[íi]cia|Companhia|Diretoria|Ger[êe]ncia|Superintend[êe]ncia|Coordenadoria|Secretaria|Corregedoria|Unidade|Base|Divis[ãa]o|Se[çc][ãa]o|Assessoria|Comarca|Defensoria|Procuradoria|Ag[êe]ncia|For[çc]a)\b/i;
+function destinoDe(t,orgaoOrigem,uf){
+  const L=t.split('\n').map(l=>l.trim()).filter(Boolean),um=L.join(' ');let v='',m;
+  v=valorRotulo(L,/^.{0,4}?(?:Destino(?:\s+do\s+(?:laudo|resultado|documento))?|Destinat[áa]rio(?:\s+do\s+laudo)?|(?:Encaminhar|Remeter|Enviar)\s+(?:o\s+)?(?:laudo|resultado)(?:\s+(?:para|[àa]o?))?)\s*[:\-–]\s*(.+)$/i,true);
+  if(!v&&(m=um.match(/\b(?:laudo|resultado)s?\b[^.;]{0,60}?\b(?:dever[áa]\s+ser|deve\s+ser|seja|ser)\s+(?:encaminhad|remetid|enviad|entregu)[oae]s?\s+(?:diretamente\s+)?(?:para\s+(?:a|o)\s+|[àa]\s+|ao\s+|para\s+)([^.;]{4,160})/i)))v=m[1];
+  if(!v&&(m=um.match(/\b(?:encaminhar|remeter|enviar)\s+o\s+(?:respectivo\s+)?(?:laudo|resultado)\s+(?:diretamente\s+)?(?:para\s+(?:a|o)\s+|[àa]\s+|ao\s+|para\s+)([^.;]{4,160})/i)))v=m[1];
+  if(!v)return'';
+  v=v.replace(/[|_~*"“”]+/g,' ').replace(/\s+/g,' ').split(/\s*[,;]\s*|\s+(?:no prazo|com urg[êe]ncia|at[ée]\s|para fins|a fim|para instru|para juntada|para os devidos|conforme|sob\s|referente)\b/i)[0]
+    .replace(/^(?:para\s+)?(?:a|o|à|ao)\s+/i,'').replace(/[.:\-–]+$/,'').trim();
+  if(v.length<4||/solicitante|requisitante|de origem|esta (?:autoridade|unidade|delegacia)|este [óo]rg[ãa]o|signat[áa]ri|subscrit/i.test(v))return'';
+  let org=/DELEGACIA|CENTRAL\s+DE/i.test(v)?orgaoDe(v.toUpperCase(),uf):v===v.toUpperCase()?unidadeBonita(v):v;
+  if(orgaoOrigem&&semAcento(org)===semAcento(orgaoOrigem))return''; // é o próprio solicitante: mantém o padrão
+  return`Para ${FEM_UNIDADE.test(org)?'a':'o'} ${org}`}
 function parseRequisicao(txt){
   const r=parseGenerico(txt);
   const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
@@ -2171,6 +2186,7 @@ function parseRequisicao(txt){
     const pm=parsePM(t);['docNumero','investigados','autoridade','autoridadeCargo','delegaciaTipo','municipio','orgao','_orgaoRaw','docData','recebData','infos','_avisos'].forEach(k=>{if(pm[k])r[k]=pm[k];else delete r[k]});
     delete r.vitimas;delete r.bo;delete r.procNumero;delete r.procTipo;r.docTipo='Requisição'}
   if(r.autoridade)r.autoridade=canonico(r.autoridade,cfg.delegados); // grafia oficial da lista de delegados
+  {const d=destinoDe(t,r.orgao,uf);if(d)r.destino=d}
   Object.keys(r).forEach(k=>{if(r[k]===''||r[k]==null)delete r[k]});
   return r}
 function mostrarResumoReq(){
