@@ -731,19 +731,34 @@ function montarLaudo(c){
   const envLacres=arr=>{const pl=arr.length>1,r=[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `)];
     arr.forEach((l,k,a)=>{if(k)r.push(T(k===a.length-1?' e ':', '));r.push(Bd(l))});return r};
   let fig=0;
+  const refFig=(a,z)=>a===z?`Figura ${a}`:z===a+1?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
+  // fotos do lacre de entrada: cada foto ganha nº de figura na 1ª vez em que o seu lacre é citado
+  const FL=cfg.incluirFotos?(c.fotosLacre||[]):[],numFig=new Map();
+  const lacFig=(ls,base,todas)=>{const fs=FL.filter(f=>todas||(f.lacre&&ls.includes(f.lacre)));const novas=fs.filter(f=>!numFig.has(f));let n=base;novas.forEach(f=>numFig.set(f,++n));
+    const ns=fs.map(f=>numFig.get(f)).sort((a,b)=>a-b);let ref='';
+    if(ns.length){const seq=ns.every((x,k)=>!k||x===ns[k-1]+1);ref=seq?refFig(ns[0],ns[ns.length-1]):'Figuras '+juntar(ns.map(String))}
+    return{ref,novas}};
+  const imgLacre=(f,n)=>({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${n}: Envelope de segurança como recebido${f.lacre?`, lacre nº ${f.lacre}`:''}.`});
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
     if(!lacreUnico&&lacres[i])runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i]),T('.'));
     // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
     const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
-    if(nf){const a=fig+1,z=fig+nf,ref=nf===1?`Figura ${a}`:nf===2?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
-      const u=runs[runs.length-1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'');runs.push(T(` (${ref}).`))}
+    if(nf){const a=fig+1,z=fig+nf,ref=refFig(a,z);
+      const u=runs[1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (${ref}).`} // logo após a descrição do material
+    const lf=lacreUnico?{ref:'',novas:[]}:lacFig(lacresL[i],fig+nf); // fotos do lacre deste material (só quando os envelopes são diferentes)
+    if(!lacreUnico&&lacres[i]&&lf.ref){const u=runs[runs.length-1];u.text=u.text.replace(/\.$/,'')+` (${lf.ref}).`}
     P(runs,{ind:'mat'});
     if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
+    if(!lacreUnico)lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))});
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
     if(lacres[i]&&(i===0||lacres[i]!==lacres[i-1]))lacresL[i].filter(l=>!lacreOk(l)).forEach(l=>W.push(`Material ${L[i]}: confira o lacre ${l} (os lacres têm 8 dígitos e começam com 0).`));
   });
-  if(lacreUnico){B.push({t:'gap'});P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0]),T('.')])}
+  if(lacreUnico){B.push({t:'gap'});const lf=lacFig(lacresL[0],fig,true);P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0]),T(lf.ref?` (${lf.ref}).`:'.')]);
+    lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}
+  else{const sob=FL.filter(f=>!numFig.has(f));if(sob.length){const a=fig+1,z=fig+sob.length; // fotos sem lacre indicado
+    P([Bd('Obs.: '),T(sob.length>1?`Os envelopes de segurança, como recebidos, estão ilustrados nas ${refFig(a,z)}.`:`O envelope de segurança, como recebido, está ilustrado na ${refFig(a,z)}.`)]);
+    sob.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}}
 
   // 3. Massas
   const exm=mats.map((m,i)=>i).filter(i=>!ehObj(mats[i])),objs=mats.map((m,i)=>ehObj(m)?L[i]:'').filter(Boolean); // índices examinados; letras dos objetos sem exame
@@ -1118,6 +1133,7 @@ function renderForm(){
       <div class="c5"><label>Espectrômetro (FTIR)</label><select data-k="espectrometro">${opt([...new Set([...cfg.espectrometros,c.espectrometro].filter(Boolean))],c.espectrometro||cfg.espectrometro)}</select></div>
       <div class="c3"><label>Lacre de origem (sigla)</label><select data-k="lacreSigla">${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],c.lacreSigla||(ehComp()?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla))}</select></div>
     </div>
+    <div id="lacFotos"></div>
     <div id="itens"></div>
     <div class="addbar"><button class="pri" data-act="add">+ Item em branco</button>
       <select id="addModelo"><option value="">+ Item a partir de modelo rápido…</option>${cfg.modelos.map(m=>`<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select>
@@ -1294,7 +1310,16 @@ function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).
     const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
-function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal()}
+function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderLacFotos();renderEnc();renderBal()}
+/* Fotos dos lacres de entrada (envelope de segurança como chegou): referenciadas no item 2, onde o envelope é citado */
+const lacresDoCaso=()=>[...new Set((caso.materiais||[]).flatMap(m=>splitLacres(m.lacre)))];
+function renderLacFotos(){const el=$('#lacFotos');if(!el)return;const F=caso.fotosLacre=caso.fotosLacre||[],ls=lacresDoCaso();
+  const th=F.map((f,k)=>`<div style="display:flex;flex-direction:column;gap:4px"><div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="dellac" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button></div>
+    ${ls.length>1?`<select data-lf="${k}" title="Lacre que aparece na foto" style="max-width:160px">${opt([['','Lacre: (todos/geral)'],...ls.map(l=>[l,'Lacre '+l])],f.lacre||'')}</select>`:''}</div>`).join('');
+  el.innerHTML=`<details class="lacbox" ${F.length?'open':''} style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:600">🔒 Fotos do lacre de entrada (envelope como recebido) ${F.length?`· ${F.length}`:'· opcional'}</summary>
+    <div class="fotos" style="margin-top:8px">${th}<div class="drop" data-drop="L">${TOQUE?'📷 Toque para fotografar o lacre/envelope':'📷 Clique, arraste ou cole a foto do lacre/envelope'}</div><input type="file" accept="image/*" multiple hidden data-file="L"><input type="file" accept="image/*" capture="environment" hidden data-cam="L"></div>
+    <div class="hint">A foto entra no item 2, onde o envelope de segurança é citado ("… identificado pelo nº X (Figura N).").${ls.length>1?' Com vários lacres, escolha em cada foto qual lacre ela mostra.':''}</div></details>`}
+
 function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
   if(!u.g&&!u.kg)return `<label>Balança</label><div class="bal-auto">🧪 Sem pesagem <small>(itens líquidos: volume medido em proveta)</small></div>`;
   if(!u.kg)return `<label>Balança</label><div class="bal-auto" title="Massas em gramas: balança escolhida automaticamente">⚖️ ${esc(balancaG())} <small>(automática: massas em gramas)</small></div>`;
@@ -1434,6 +1459,8 @@ F.addEventListener('click',async e=>{
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
     case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
     case 'girarfoto':girarFoto(i,+b.dataset.k);return;
+    case 'girarlac':girarFoto('L',+b.dataset.k);return;
+    case 'dellac':(caso.fotosLacre||[]).splice(+b.dataset.k,1);break;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
@@ -1459,17 +1486,19 @@ function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
 // gira a foto do material 90° no sentido horário (cada toque gira mais 90°)
-function girarFoto(i,k){const f=(caso.materiais[i]?.fotos||[])[k];if(!f)return;const img=new Image();
+function girarFoto(i,k){const f=i==='L'?(caso.fotosLacre||[])[k]:(caso.materiais[i]?.fotos||[])[k];if(!f)return;const img=new Image();
   img.onload=()=>{const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);
     const g=girar(cv,90);f.src=g.toDataURL('image/jpeg',0.92);f.w=g.width;f.h=g.height;renderItens();alterado()};
   img.src=f.src}
 async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
-  for(const f of imgs){try{caso.materiais[i].fotos.push(await carregarImagem(f))}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
-  itemAtivo=i;renderItens();alterado()}
-F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){addFotos(+(d.file??d.cam),e.target.files);e.target.value=''}});
+  const lac=String(i)==='L',dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):caso.materiais[+i].fotos,ls=lac?lacresDoCaso():[];
+  for(const f of imgs){try{const o=await carregarImagem(f);if(lac&&ls.length===1)o.lacre=ls[0];dest.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
+  if(!lac)itemAtivo=+i;renderItens();alterado()}
+F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){addFotos(d.file??d.cam,e.target.files);e.target.value=''}
+  if(d.lf!==undefined){const f=(caso.fotosLacre||[])[+d.lf];if(f){f.lacre=e.target.value;alterado()}}});
 F.addEventListener('dragover',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.add('over')}});
 F.addEventListener('dragleave',e=>{const d=e.target.closest('[data-drop]');if(d)d.classList.remove('over')});
-F.addEventListener('drop',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.remove('over');addFotos(+d.dataset.drop,e.dataTransfer.files)}});
+F.addEventListener('drop',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.remove('over');addFotos(d.dataset.drop,e.dataTransfer.files)}});
 document.addEventListener('paste',e=>{if($('dialog[open]'))return;const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(fs.length&&caso.materiais[itemAtivo]){e.preventDefault();addFotos(itemAtivo,fs)}});
 
 /* ================= Lista de laudos ================= */
@@ -1578,7 +1607,7 @@ function escolhaIOS(files){
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
-function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.fotosLacre=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
 async function excluirLaudoAberto(){
   if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
@@ -1724,7 +1753,7 @@ function escolherFoto(i){
   const ov=document.createElement('div');ov.id='fotoOv';
   ov.style.cssText='position:fixed;inset:0;z-index:210;background:#0008;display:flex;align-items:flex-end;justify-content:center';
   ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px">
-    <b style="text-align:center;color:var(--c)">Foto do item ${letra(+i)}</b>
+    <b style="text-align:center;color:var(--c)">${i==='L'?'Foto do lacre de entrada':'Foto do item '+letra(+i)}</b>
     <button type="button" data-o="cam" style="font-size:17px;padding:14px">📷 Tirar foto com a câmera</button>
     <button type="button" data-o="gal" style="font-size:17px;padding:14px">🖼️ Escolher da galeria</button>
     <button type="button" data-o="x" class="sec2" style="font-size:16px;padding:12px;background:#eef1f7;color:#333">Cancelar</button></div>`;
