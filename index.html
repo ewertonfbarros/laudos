@@ -1312,6 +1312,11 @@ function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
 function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderLacFotos();renderEnc();renderBal()}
 /* Fotos dos lacres de entrada (envelope de segurança como chegou): referenciadas no item 2, onde o envelope é citado */
+// lacre lido na foto: associa a foto; se nenhum material tem lacre ainda, preenche em todos (envelope único). Nunca troca um lacre já digitado.
+function lacreDaFoto(o,cod){if(!cod||!lacreOk(cod))return;const ls=lacresDoCaso(),M=caso.materiais;
+  if(ls.includes(cod)){o.lacre=cod;aviso(`Lacre ${cod} lido na foto e associado.`);return}
+  if(!ls.length&&M.length){M.forEach((m,i)=>{m.lacre=cod;m.lacreIgual=i>0});o.lacre=cod;aviso(`Lacre ${cod} lido na foto e preenchido ${M.length>1?'nos materiais':'no material'}. Confira.`);return}
+  aviso(`A foto mostra o lacre ${cod}, que não está em nenhum material. Confira os lacres de entrada.`,true)}
 const lacresDoCaso=()=>[...new Set((caso.materiais||[]).flatMap(m=>splitLacres(m.lacre)))];
 function renderLacFotos(){const el=$('#lacFotos');if(!el)return;const F=caso.fotosLacre=caso.fotosLacre||[],ls=lacresDoCaso();
   const th=F.map((f,k)=>`<div style="display:flex;flex-direction:column;gap:4px"><div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="dellac" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button></div>
@@ -1492,7 +1497,9 @@ function girarFoto(i,k){const f=i==='L'?(caso.fotosLacre||[])[k]:(caso.materiais
   img.src=f.src}
 async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
   const lac=String(i)==='L',dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):caso.materiais[+i].fotos,ls=lac?lacresDoCaso():[];
-  for(const f of imgs){try{const o=await carregarImagem(f);if(lac&&ls.length===1)o.lacre=ls[0];dest.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
+  for(const f of imgs){try{const o=await carregarImagem(f);if(lac&&ls.length===1)o.lacre=ls[0];
+      if(lac){const cod=await lerCodigoImagem(f).catch(()=>null);lacreDaFoto(o,cod)}
+      dest.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
   if(!lac)itemAtivo=+i;renderItens();alterado()}
 F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){addFotos(d.file??d.cam,e.target.files);e.target.value=''}
   if(d.lf!==undefined){const f=(caso.fotosLacre||[])[+d.lf];if(f){f.lacre=e.target.value;alterado()}}});
@@ -1747,6 +1754,16 @@ function lerCodigoBarras(){return new Promise(async resolve=>{
     }
   }catch(e){fechar(null);aviso(e&&e.name==='NotAllowedError'?'Permita o uso da câmera nas configurações do navegador.':'Não foi possível abrir o leitor. Abra o app com internet uma vez e tente de novo, ou digite o número.',true)}
 })}
+/* Código de barras numa FOTO (foto do lacre de entrada): leitor nativo (Android/Chrome) ou ZXing (iPhone). null se não achar. */
+async function lerCodigoImagem(file){
+  const norm=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v))v='0'+v;return v};
+  const escolher=vs=>{vs=vs.map(norm).filter(Boolean);return vs.find(lacreOk)||vs[0]||null};
+  try{if('BarcodeDetector' in window){const fmts=await BarcodeDetector.getSupportedFormats();
+      const want=['code_128','code_39','code_93','codabar','itf','ean_13','ean_8','upc_a','upc_e','qr_code','data_matrix'].filter(f=>fmts.includes(f));
+      if(want.length){const bmp=await createImageBitmap(file);const r=await new BarcodeDetector({formats:want}).detect(bmp);return escolher(r.map(x=>x.rawValue))}}}catch(e){}
+  try{if(!window.ZXing)await carregarScript(ZXING_URL);const url=URL.createObjectURL(file);
+    try{const r=await new ZXing.BrowserMultiFormatReader().decodeFromImageUrl(url);return escolher([r.getText()])}finally{URL.revokeObjectURL(url)}}catch(e){}
+  return null}
 function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(i===0)m.lacreIgual=false;if(m.lacreIgual)m.lacre=M[i-1].lacre||''})}
 // Celular: um único botão de foto abre a escolha entre câmera e galeria
 function escolherFoto(i){
