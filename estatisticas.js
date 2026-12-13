@@ -82,6 +82,9 @@ function estLinhasDoCaso(c) {
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
       tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', liquido: 'Líquido' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
+      // exames realizados = alíquotas examinadas: modo padrão pela amostragem hipergeométrica (ou o nº informado no material);
+      // exames complementares: um por tubo recebido
+      exames: comp ? Math.max(1, (m.aliq || []).length) : nAliqDe(m),
       massaG, volML, tipoMassa: liq ? 'Volume' : (m.tipoMassa || ''),
       positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo),
       controladaPos: pos.filter(s => s.controlada).map(s => s.rotulo),
@@ -133,6 +136,7 @@ function estRender() {
   const comControl = L.filter(r => r.controladaPos.length);
   const massaControl = comControl.reduce((a, r) => a + (isNaN(r.massaG) ? 0 : r.massaG), 0);
   const porcoes = L.reduce((a, r) => a + r.porcoes, 0);
+  const exames = L.reduce((a, r) => a + (r.exames || 0), 0); // alíquotas examinadas (amostragem hipergeométrica)
   const volTotal = L.reduce((a, r) => a + (isNaN(r.volML) ? 0 : r.volML), 0);
 
   // Por substância (positivos definitivos)
@@ -191,6 +195,7 @@ function estRender() {
     ${kpi(estN(laudos.length), 'laudos')}
     ${kpi(estN(L.length), 'materiais examinados')}
     ${kpi(estN(porcoes), 'porções')}
+    ${kpi(estN(exames), 'exames realizados')}
     ${kpi(estMassa(massaControl), 'massa com substância controlada')}
     ${kpi(estPct(comControl.length, L.length), 'materiais positivos p/ controlada')}
     ${volTotal ? kpi(estN(volTotal, 0) + ' mL', 'líquidos (volume)') : ''}
@@ -236,8 +241,8 @@ function estCSV() {
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
-  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
-  const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes,
+  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Técnicas', 'Exame (texto livre)'];
+  const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes, r.exames,
     num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
   // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários;
