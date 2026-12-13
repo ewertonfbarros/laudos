@@ -362,7 +362,7 @@ const DEFAULT_CFG={
   cor:'#3b6fd4', logo:'', logoW:0, logoH:0,
   perito:'', cargo:'Perito Oficial Criminal', matricula:'', peritoGenero:'', // peritoGenero: '' = pelo nome; 'M' ou 'F'
   diretoriaIntro:'Diretoria de Laboratório Forense', diretoriaGuarda:'Diretoria de Laboratório Forense',
-  balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'PJC', lacreSiglaComp:'POLITEC',
+  balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'', lacreSiglaComp:'POLITEC', // lacreSigla vazio: o perito escolhe a sigla em cada laudo
   natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
   incluirFotos:true, orgaoMap:{}, uf:'MT',
   gdAtivo:false, gdClientId:'', gdPasta:'Laudos', // Google Drive
@@ -400,7 +400,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:9,
+  catalogoV:10,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -446,7 +446,8 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     const ok=b=>/^\s*amira\s*$/i.test(b||'');
     if(Array.isArray(c.balancas))c.balancas=c.balancas.map(b=>ok(b)?'AMIRA TCS 150 kg':b).filter((x,i,a)=>a.indexOf(x)===i);
     if(ok(c.balanca))c.balanca='AMIRA TCS 150 kg'}
-  c.catalogoV=9;return c}
+  if(v<10){if(c.lacreSigla==='PJC')c.lacreSigla=''} // sigla do lacre de origem deixa de ter padrão (PJC)
+  c.catalogoV=10;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
@@ -726,7 +727,8 @@ function montarLaudo(c){
   const lacresL=mats.map(m=>splitLacres(m.lacre));
   const lacres=lacresL.map(a=>a.join(', '));
   const lacreUnico=lacres.length&&lacres.every(l=>l&&l===lacres[0])?lacres[0]:'';
-  const sigla=c.lacreSigla||(ehComp(c)?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla||'PJC');
+  const sigla=c.lacreSigla||(ehComp(c)?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla||'')||'________';
+  if(sigla==='________'&&lacres.some(Boolean))W.push('Escolha a sigla do lacre de origem (PJC, PM…), no início dos itens periciados.');
   // "envelope plástico …, lacrado e identificado pelo nº X" / "envelopes plásticos …, lacrados e identificados pelos nºs X e Y"
   const envLacres=arr=>{const pl=arr.length>1,r=[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `)];
     arr.forEach((l,k,a)=>{if(k)r.push(T(k===a.length-1?' e ':', '));r.push(Bd(l))});return r};
@@ -1132,7 +1134,7 @@ function renderForm(){
     <div class="grid" style="margin-bottom:10px">
       <div class="c4" id="balBox">${balBoxHTML()}</div>
       <div class="c5"><label>Espectrômetro (FTIR)</label><select data-k="espectrometro">${opt([...new Set([...cfg.espectrometros,c.espectrometro].filter(Boolean))],c.espectrometro||cfg.espectrometro)}</select></div>
-      <div class="c3"><label>Lacre de origem (sigla)</label><select data-k="lacreSigla">${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],c.lacreSigla||(ehComp()?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla))}</select></div>
+      <div class="c3"><label>Lacre de origem (sigla)</label>${(()=>{const v=c.lacreSigla||(ehComp()?cfg.lacreSiglaComp||'POLITEC':cfg.lacreSigla||'');return`<select data-k="lacreSigla" class="${v?'':'falta'}">${v?'':'<option value="" selected>Escolha a sigla…</option>'}${opt([...new Set([...(cfg.siglasLacre||[]),c.lacreSigla].filter(Boolean))],v)}</select>`})()}</div>
     </div>
     <div id="itens"></div>
     <div class="addbar"><button class="pri" data-act="add">+ Item em branco</button>
@@ -1380,7 +1382,7 @@ function onEdit(e){
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&e.type==='change')aprenderUnidade(el.dataset.k==='delegaciaTipo'?v:null,el.dataset.k==='municipio'?v:null,false);
     if(el.dataset.k==='autoridadeCargo'&&e.type==='change'&&caso.autoridade&&v.trim()){cfg.cargoAut=cfg.cargoAut||{};const k=(cfg.delegados||[]).find(x=>semAcento(x)===semAcento(caso.autoridade));if(k){cfg.cargoAut[k]=v.trim();salvarCfg()}}
     if(el.dataset.k==='modo'&&e.type==='change'){ // sigla do lacre de recebimento: POLITEC no exame complementar, padrão da instituição no laudo padrão (só troca se o perito não tiver escolhido outra)
-      const sP=cfg.lacreSigla||'PJC',sC=cfg.lacreSiglaComp||'POLITEC';
+      const sP=cfg.lacreSigla||'',sC=cfg.lacreSiglaComp||'POLITEC';
       if(v==='complementar'&&(!caso.lacreSigla||caso.lacreSigla===sP))caso.lacreSigla=sC;
       else if(v!=='complementar'&&(!caso.lacreSigla||caso.lacreSigla===sC))caso.lacreSigla=sP;
       caso.materiais.forEach(m=>{aliqsDe(m);if(v==='complementar'&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'});renderForm()}
@@ -2768,7 +2770,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<9)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<10)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   (async()=>{let m=0;for(const x of indice){if('protocolo' in x)continue;const c=await DB.get('caso:'+x.id);x.protocolo=c&&c.protocolo||'';m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta o protocolo
