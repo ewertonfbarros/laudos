@@ -628,7 +628,7 @@ function textoObjetoCampos(m,n){const o=OBJETOS.find(x=>x[0]===m.objNome);
 const textoMaterial=m=>{if(m.override&&m.textoManual.trim())return m.textoManual.trim();const t=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
   const ind=semEx(m)?String(m.indicacao||'').trim().replace(/[."“”]+$/,'').replace(/^["“]/,''):'';return ind?t.replace(/\.?$/,`. Consta na embalagem a inscrição “${ind}”.`):t};
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
-// Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
+// Resquício: sem massa inicial e sem devolução; a contraprova fica armazenada (como os itens sem devolução)
 const ehLiq=m=>!!m&&m.tipo==='liquido';
 const liqVol=m=>ehLiq(m)&&m.medida!=='massa'; // líquido medido em proveta (volume); com medida='massa' segue as regras dos sólidos
 const ehObj=m=>!!m&&m.tipo==='objeto'; // objeto sem exame: só descrição e devolução
@@ -903,8 +903,7 @@ function montarLaudo(c){
   const nEx=exq.length;
   const nAlEx=exq.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
   if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nAlEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
-  const dev=[],sem=[],resq=[];mats.forEach((m,i)=>{if(ehObj(m)||(semEx(m)&&m.encTodo))return;(resquicio(m)?resq:comp||semDev(m)?sem:dev).push(L[i])}); // encaminhado por inteiro: nada fica nem volta
-  if(resq.length)P([T(resq.length>1?'Os Materiais ':'O Material '),...listaRuns(resq),T(resq.length>1?', por se tratarem de resquícios, foram integralmente consumidos nos exames.':', por se tratar de resquício, foi integralmente consumido nos exames.')],{ind:'first'});
+  const dev=[],sem=[];mats.forEach((m,i)=>{if(ehObj(m)||(semEx(m)&&m.encTodo))return;(comp||semDev(m)||resquicio(m)?sem:dev).push(L[i])}); // encaminhado por inteiro: nada fica nem volta
   const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
   const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
   const guarda=`, de forma apropriada, na ${cfg.diretoriaGuarda} para a eventualidade de uma nova perícia.`;
@@ -1210,7 +1209,7 @@ function encDevHTML(){
   // itens sem exame (objetos e material encaminhado por inteiro ao complementar) não entram na escolha de "sem devolução"
   const fora=m=>ehObj(m)||(semEx(m)&&m.encTodo),E=M.filter(m=>!fora(m));
   const todos=E.length>0&&E.every(sd),algum=M.some(m=>ehObj(m))||E.some(m=>!sd(m));
-  const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="Resquício: consumido nos exames">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
+  const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="Resquício: sem devolução; a contraprova fica armazenada">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${E.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
@@ -1291,7 +1290,7 @@ function itemHTML(m,i){
        ${ehLiq(m)&&!comp?sel('medida','Medir por','c3',[['volume','Volume (proveta)'],['massa','Massa (balança)']]):''}
        ${sel('unid','Unidade','c3',[['g','Gramas (g)'],['kg','Quilogramas (kg)']])}
        ${m.tipoMassa==='Resquício'?`${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
-       <div class="c9 hint" style="align-self:end">Resquício: todo o material é consumido nos exames. Não há massa inicial nem massa de devolução.</div>`
+       <div class="c9 hint" style="align-self:end">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
        :`${mk('massa','Massa inicial','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
        ${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
        ${m.semDevolucao?'':mk('massaDev','Massa de devolução','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"${devInvalida(m)?' class="massa-erro"':''}`)}
