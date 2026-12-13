@@ -379,6 +379,7 @@ const DEFAULT_CFG={
     {id:'acb',rotulo:'Ácido Bórico: FTIR + Tiocianato + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'},
     {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol'},
     {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'},
+    {id:'clet',rotulo:'Cloreto de etila (preliminar): Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de íons cloreto, por meio da formação de precipitado de cloreto de prata'},
     {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
   ],
   subs:[
@@ -393,10 +394,13 @@ const DEFAULT_CFG={
     // solventes: aparecem só nos itens líquidos; cada um tem parágrafo próprio na discussão
     {id:'etanol',rotulo:'Etanol',pos:'etanol (álcool etílico)',neg:'etanol (álcool etílico)',controlada:false,solvente:true,disc:'O etanol (álcool etílico) não é substância entorpecente ou psicotrópica, não se encontrando relacionado nas listas da Portaria SVS/MS nº 344/1998, nem entre os produtos químicos sujeitos a controle e fiscalização pela Polícia Federal relacionados no Anexo I da Portaria MJSP nº 204/2022. Trata-se de solvente de amplo uso doméstico, industrial e como combustível. Quando destinado à limpeza e desinfecção de superfícies e à antissepsia da pele, sua comercialização é regulada pela Agência Nacional de Vigilância Sanitária (Anvisa), por meio da RDC nº 691/2022, que determina que o álcool etílico com graduação superior a 54 °GL (cinquenta e quatro graus Gay-Lussac), a 20 °C, seja comercializado exclusivamente na forma de gel desnaturado, ressalvadas as exceções previstas na própria norma.'},
     {id:'dcm',rotulo:'Diclorometano',pos:'diclorometano (cloreto de metileno)',neg:'diclorometano (cloreto de metileno)',controlada:false,solvente:true,disc:'O diclorometano (cloreto de metileno) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça), juntamente com outros solventes de uso comum, como a acetona. No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
+    {id:'clf',rotulo:'Clorofórmio',pos:'clorofórmio (triclorometano)',neg:'clorofórmio (triclorometano)',controlada:false,solvente:true,disc:'O clorofórmio (triclorometano) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
     {id:'acetona',rotulo:'Acetona',pos:'acetona (propanona)',neg:'acetona (propanona)',controlada:false,solvente:true,disc:'A acetona (propanona) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos, sendo isentas de controle as soluções à base de solventes orgânicos cuja concentração total de substâncias controladas não ultrapasse 60% (sessenta por cento). Dessa forma, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
-    {id:'eter',rotulo:'Éter etílico',pos:'éter etílico (éter dietílico)',neg:'éter etílico (éter dietílico)',controlada:false,solvente:true,disc:'O éter etílico (éter dietílico) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. São isentas de controle as soluções de éter etílico fabricadas para uso médico-hospitalar, a exemplo do éter alcoolizado, cuja concentração total de substância controlada não ultrapasse 60% (sessenta por cento) e que sejam destinadas ao varejo em embalagens de até 500 mL. Fora dessas hipóteses, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'}
+    {id:'eter',rotulo:'Éter etílico',pos:'éter etílico (éter dietílico)',neg:'éter etílico (éter dietílico)',controlada:false,solvente:true,disc:'O éter etílico (éter dietílico) não é substância entorpecente ou psicotrópica. Integra, contudo, a Lista D2 da Portaria SVS/MS nº 344/1998 (insumos químicos utilizados para fabricação e síntese de entorpecentes e/ou psicotrópicos, sujeitos a controle do Ministério da Justiça). No âmbito do Ministério da Justiça, seu controle e fiscalização competem à Polícia Federal, nos termos da Lei nº 10.357/2001, regulamentada pelo Decreto nº 4.262/2002. O produto consta na Lista II (solventes capazes de serem empregados na preparação de drogas) do Anexo I da Portaria MJSP nº 204/2022, sujeito a controle a partir de 1 g ou 1 mL, inclusive em misturas e resíduos. São isentas de controle as soluções de éter etílico fabricadas para uso médico-hospitalar, a exemplo do éter alcoolizado, cuja concentração total de substância controlada não ultrapasse 60% (sessenta por cento) e que sejam destinadas ao varejo em embalagens de até 500 mL. Fora dessas hipóteses, sua produção, comercialização, aquisição, armazenamento, transporte e utilização dependem de cadastro e licença junto à Polícia Federal.'},
+    // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
+    {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:7,
+  catalogoV:8,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -435,14 +439,21 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     const T='modelo NICOLET iS10 da marca Thermo Scientific',A='modelo 4500 da marca Agilent Technologies';
     if(Array.isArray(c.espectrometros)){c.espectrometros=c.espectrometros.map(x=>x===T?A:x).filter((x,i,a)=>a.indexOf(x)===i);if(!c.espectrometros.includes(A))c.espectrometros.push(A)}
     if(c.espectrometro===T)c.espectrometro=A}
-  c.catalogoV=7;return c}
+  if(v<8){ // líquidos: cloreto de etila (com exame preliminar próprio) e clorofórmio
+    DEFAULT_CFG.exames.filter(e=>e.id==='clet').forEach(e=>{if(!c.exames.some(x=>x.id===e.id)){const k=c.exames.findIndex(x=>x.id==='solv');c.exames.splice(k<0?c.exames.length:k,0,clone(e))}});
+    DEFAULT_CFG.subs.filter(s=>s.id==='clf'||s.id==='clet').forEach(s=>{if(!c.subs.some(x=>x.id===s.id))c.subs.push(clone(s))})}
+  c.catalogoV=8;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam',l:'E'}],
   mac:[{a:'o',n:'Tetrahidrocanabinol (THC)',l:'F2'},{a:'a',n:'Cannabis sativa Lineu (MACONHA)',l:'E'}],
   mdma:[{a:'o',n:'MDMA (3,4-metilenodioximetanfetamina)',l:'F2'}],
-  mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}]};
-const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',F2:'de substâncias psicotrópicas de uso proscrito no Brasil',F3:'de substâncias precursoras de uso proscrito no Brasil',E:'de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'};
+  mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}],
+  clet:[{a:'o',n:'CLORETO DE ETILA',l:'B1'}]};
+// Substâncias marcadas como preliminares automaticamente (sem exame confirmatório no plantão) e frase técnica extra na discussão
+const PRELIM_AUTO=new Set(['clet']);
+const DISC_PRELIM={clet:'O teste com nitrato de prata indica a presença de compostos clorados no material, não permitindo, isoladamente, distinguir o cloreto de etila de outros solventes clorados, como o clorofórmio e o diclorometano.'};
+const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',F2:'de substâncias psicotrópicas de uso proscrito no Brasil',F3:'de substâncias precursoras de uso proscrito no Brasil',E:'de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas',B1:'de substâncias psicotrópicas'};
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
@@ -639,7 +650,7 @@ function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(
   if(L.length){alert(`A massa (ou volume) de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
 // Resultado preliminar (casos raros): positivo/negativo de substância controlada que não pôde ser confirmado
 // inequivocamente. O resultado definitivo fica para o exame complementar, e uma alíquota é encaminhada.
-const podePrelim=s=>!!s&&!!s.controlada&&!s.solvente;
+const podePrelim=s=>!!s&&!!s.controlada; // inclui o cloreto de etila (controlado, só em líquidos)
 const ehPrelim=(m,s)=>podePrelim(s)&&!ehComp()&&!!(m.prelim&&m.prelim[s.id])&&!!(m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
 const temPrelim=m=>!ehObj(m)&&cfg.subs.some(s=>ehPrelim(m,s));
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P'&&!ehPrelim(m,s)); // só positivo definitivo conta
@@ -823,7 +834,7 @@ function montarLaudo(c){
         :', a rotina analítica empregada não permitiu identificar inequivocamente a substância questionada, conforme os critérios acima descritos, razão pela qual o resultado indicado como preliminar no item 5 não é conclusivo. Uma alíquota desse material foi encaminhada para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.')],{ind:'first'})}}
   const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
-  const ctrl=subsPos.filter(s=>s.controlada&&!s.solvente&&(LISTAS_344[s.id]||s.disc.trim()));
+  const ctrl=subsPos.filter(s=>s.controlada&&(LISTAS_344[s.id]||(!s.solvente&&s.disc.trim())));
   if(ctrl.length){
     // agrupa por lista: "o THC, o MDMA e o MDA estão incluídos na lista F2 …"
     const grupos={},extras=[];
@@ -838,7 +849,7 @@ function montarLaudo(c){
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
       :`A substância ${nomes} não se encontra relacionada nas listas da portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
   naoCtrl.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
-  subsPos.filter(s=>s.solvente&&s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'})); // solventes (itens líquidos): parágrafo próprio
+  subsPos.filter(s=>s.solvente&&s.disc.trim()).forEach(s=>P(s.disc.trim()+(DISC_PRELIM[s.id]&&mats.some(m=>ehPrelim(m,s))?' '+DISC_PRELIM[s.id]:''),{ind:'first'})); // solventes (itens líquidos): parágrafo próprio
   }
 
   // 7. Quesitos
@@ -1366,6 +1377,7 @@ F.addEventListener('click',async e=>{
     if(m.prelim[sid])delete m.prelim[sid];else m.prelim[sid]=true;renderItens();alterado();return}
   if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
     if(!m.res[sid]&&m.prelim)delete m.prelim[sid]; // desmarcou a substância: some também o "preliminar"
+    if(v===''&&m.res[sid]==='P'&&PRELIM_AUTO.has(sid)&&!ehComp()){m.prelim=m.prelim||{};m.prelim[sid]=true} // só teste preliminar no plantão
     // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
     renderItens();alterado();return}
   const drop=e.target.closest('[data-drop]');if(drop){if(TOQUE)escolherFoto(drop.dataset.drop);else $(`[data-file="${drop.dataset.drop}"]`).click();return}
@@ -2623,7 +2635,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<7)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<8)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push('AMIRA');salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
