@@ -64,7 +64,7 @@ function estLinhasDoCaso(c) {
   const out = [];
   (c.materiais || []).forEach((m, i) => {
     if (m.tipo === 'objeto') return; // objeto sem exame
-    const liq = m.tipo === 'liquido';
+    const liq = m.tipo === 'liquido' && m.medida !== 'massa'; // líquido pesado entra como massa
     const prelim = s => !!s.controlada && !s.solvente && !comp && !!(m.prelim && m.prelim[s.id]);
     const pos = subs.filter(s => m.res && m.res[s.id] === 'P' && !prelim(s));
     const neg = subs.filter(s => m.res && m.res[s.id] === 'N' && !prelim(s));
