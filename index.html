@@ -446,7 +446,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objCor','objMarca','objEstado','objComp','objJust','tipo','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compFormato','compMarca','compSulco','compConteudo'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objCor','objMarca','objEstado','objComp','objJust','tipo','medida','tonalidade','forma','estado','constituicao','emb','embCor','fech','fechCor','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compFormato','compMarca','compSulco','compConteudo'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -612,28 +612,29 @@ const textoMaterial=m=>(m.override&&m.textoManual.trim())?m.textoManual.trim():e
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: todo o material é consumido no exame (sem massa inicial, sem devolução, nada fica armazenado)
 const ehLiq=m=>!!m&&m.tipo==='liquido';
+const liqVol=m=>ehLiq(m)&&m.medida!=='massa'; // líquido medido em proveta (volume); com medida='massa' segue as regras dos sólidos
 const ehObj=m=>!!m&&m.tipo==='objeto'; // objeto sem exame: só descrição e devolução
 // Amostragem hipergeométrica (UNODC/ENFSI, 95% de confiança, k = 0,5, 0 negativos): nº de alíquotas pelo nº de unidades N.
 // N = 1 → 1; 1–10 → 3; 11–60 → 4; acima de 60 → 5. O perito pode informar outro número no material (campo "Alíq.").
 const nAmostraHiper=N=>N<=1?1:N<=10?3:N<=60?4:5;
 const nAliqAuto=m=>nAmostraHiper(Math.max(1,parseInt(m.qtd)||1));
 const nAliqDe=m=>{const v=parseInt(m.nAliq);return v>=1?v:nAliqAuto(m)};
-const resquicio=m=>!ehComp()&&!ehLiq(m)&&m.tipoMassa==='Resquício';
+const resquicio=m=>!ehComp()&&!liqVol(m)&&m.tipoMassa==='Resquício';
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
 // devolução igual a zero vale como "sem devolução" em qualquer caminho (inclusive laudos antigos e geração em lote)
 const devZero=m=>String(m.massaDev??'').trim()!==''&&parseNum(m.massaDev)===0;
 const semDev=m=>!!m.semDevolucao||devZero(m);
 function normDev(m){if(devZero(m)){m.massaDev='';m.semDevolucao=true}}
-const devInvalida=m=>{if(ehComp()||resquicio(m)||semDev(m))return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return (m.unid==='kg'||ehLiq(m))?md>mi:md>=mi};
+const devInvalida=m=>{if(ehComp()||resquicio(m)||semDev(m))return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return (m.unid==='kg'||liqVol(m))?md>mi:md>=mi};
 /* Balança: Marte para massas em gramas (automático); Toledo ou AMIRA para quilogramas (o perito escolhe) */
 const ehBalKg=b=>/toledo|amira/i.test(b||'');
 function balancaG(){return [cfg.balanca,...(cfg.balancas||[])].find(b=>/marte/i.test(b||''))||[cfg.balanca,...(cfg.balancas||[])].find(b=>b&&!ehBalKg(b))||'Marte AL 500'}
 function balancasKg(){const l=[...new Set([...(cfg.balancas||[]),cfg.balanca].filter(ehBalKg))];return l.length?l:['Toledo 9094','AMIRA']}
-function unidadesDe(c){const ms=(c.materiais||[]).filter(m=>!ehLiq(m)&&!ehObj(m)); // líquidos não são pesados
+function unidadesDe(c){const ms=(c.materiais||[]).filter(m=>!liqVol(m)&&!ehObj(m)); // líquidos medidos em volume não são pesados
   return{g:ms.some(m=>m.unid!=='kg'),kg:ms.some(m=>m.unid==='kg')}}
 const balancaKgDe=c=>c.balancaKg||(ehBalKg(c.balanca)?c.balanca:''); // laudos antigos: aproveita a balança escolhida antes
-const msgDev=m=>ehLiq(m)?'maior que o volume inicial':m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
+const msgDev=m=>liqVol(m)?'maior que o volume inicial':m.unid==='kg'?'maior que a massa inicial':'maior ou igual à massa inicial';
 function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(i):'').filter(Boolean);
   if(L.length){alert(`A massa (ou volume) de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
 // Resultado preliminar (casos raros): positivo/negativo de substância controlada que não pôde ser confirmado
@@ -727,7 +728,7 @@ function montarLaudo(c){
 
   // 3. Massas
   const exm=mats.map((m,i)=>i).filter(i=>!ehObj(mats[i])),objs=mats.map((m,i)=>ehObj(m)?L[i]:'').filter(Boolean); // índices examinados; letras dos objetos sem exame
-  const temLiq=!ehComp(c)&&mats.some(ehLiq),temSol=mats.some(m=>!ehLiq(m)&&!ehObj(m));
+  const temLiq=!ehComp(c)&&mats.some(liqVol),temSol=mats.some(m=>!liqVol(m)&&!ehObj(m));
   const tit3=!temLiq?'AFERIÇÃO DE MASSA DOS MATERIAIS QUESTIONADOS':temSol?'AFERIÇÃO DE MASSA E VOLUME DOS MATERIAIS QUESTIONADOS':'AFERIÇÃO DE VOLUME DOS MATERIAIS QUESTIONADOS';
   H(3,tit3);
   if(!temSol&&!temLiq)P(mats.length>1?'Não se aplica, uma vez que os materiais não foram submetidos a exames.':'Não se aplica, uma vez que o material não foi submetido a exames.',{ind:'first'});
@@ -747,7 +748,7 @@ function montarLaudo(c){
     else B.push({t:'table',cols:[1800,5000,2800],header:['Material','Massa recebida','Tipo de massa'],rows:rows.map(x=>[x[0],x[2],x[3]])});
   }else{
   const rows=mats.map((m,i)=>{
-    if(ehLiq(m)||ehObj(m))return null; // líquidos vão na tabela de volume; objetos não são pesados
+    if(liqVol(m)||ehObj(m))return null; // líquidos medidos em volume vão na tabela de volume; objetos não são pesados
     const mi=parseNum(m.massa),md=parseNum(m.massaDev);
     const u=m.unid==='kg'?'kg':'g';
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
@@ -758,7 +759,7 @@ function montarLaudo(c){
   }).filter(Boolean);
   if(rows.length)B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
   if(temLiq){ // itens líquidos: volume medido em proveta
-    const vr=mats.map((m,i)=>{if(!ehLiq(m))return null;const vi=parseNum(m.massa),vd=parseNum(m.massaDev),u=uVol(m);
+    const vr=mats.map((m,i)=>{if(!liqVol(m))return null;const vi=parseNum(m.massa),vd=parseNum(m.massaDev),u=uVol(m);
       if(isNaN(vi))W.push(`Material ${L[i]}: volume inicial não informado.`);
       if(!semDev(m)&&isNaN(vd))W.push(`Material ${L[i]}: informe o volume de devolução ou marque "sem devolução".`);
       if(devInvalida(m))W.push(`Material ${L[i]}: volume de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
@@ -1179,7 +1180,8 @@ function itemHTML(m,i){
        <div class="c4"><button class="sm" data-act="addaliq" data-mi="${i}">+ Alíquota</button></div>
        ${sel('tipoMassa','Tipo de massa','c4',['Líquida','Bruta','Resquício'],false)}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
-   :ehLiq(m)?`<div class="sec">Volume (${uVol(m)}) · medido em proveta</div>
+   :liqVol(m)?`<div class="sec">Volume (${uVol(m)}) · medido em proveta</div>
+       ${ehLiq(m)&&!comp?sel('medida','Medir por','c3',[['volume','Volume (proveta)'],['massa','Massa (balança)']]):''}
        ${sel('unid','Unidade','c3',[['mL','Mililitros (mL)'],['L','Litros (L)']])}
        ${mk('massa','Volume inicial','c3',`inputmode="decimal" placeholder="${uVol(m)==='L'?'0,000':'0'}"`)}
        ${m.semDevolucao?'':mk('massaDev','Volume de devolução','c3',`inputmode="decimal" placeholder="${uVol(m)==='L'?'0,000':'0'}"${devInvalida(m)?' class="massa-erro"':''}`)}
@@ -1187,6 +1189,7 @@ function itemHTML(m,i){
        ${uVol(m)==='L'?'<div class="c12 hint">Em litros, use 3 casas decimais: a parte depois da vírgula são os mililitros (ex.: 1,250 = 1 L e 250 mL).</div>':''}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
    :`<div class="sec">Massa (${m.unid==='kg'?'kg':'g'})</div>
+       ${ehLiq(m)&&!comp?sel('medida','Medir por','c3',[['volume','Volume (proveta)'],['massa','Massa (balança)']]):''}
        ${sel('unid','Unidade','c3',[['g','Gramas (g)'],['kg','Quilogramas (kg)']])}
        ${m.tipoMassa==='Resquício'?`${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
        <div class="c9 hint" style="align-self:end">Resquício: todo o material é consumido nos exames. Não há massa inicial nem massa de devolução.</div>`
@@ -1238,7 +1241,7 @@ function itemHTML(m,i){
 }
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   if(resquicio(m))return'';
-  if(ehLiq(m)){if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ O volume de devolução não pode ser ${msgDev(m)}.</span>`;
+  if(liqVol(m)){if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ O volume de devolução não pode ser ${msgDev(m)}.</span>`;
     const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
@@ -1251,12 +1254,13 @@ let _balSig='';
 function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),sig=`${caso.id}|${u.g}|${u.kg}`;if(sig===_balSig&&b.innerHTML)return;_balSig=sig;b.innerHTML=balBoxHTML()}
 
 function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});if(!c.constituicao)m.constituicao=CONSTIT;
-  if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'}
+  if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
+  if(ehLiq(m))m.unid=m.medida==='massa'?(['g','kg'].includes(m.unid)?m.unid:'g'):(['mL','L'].includes(m.unid)?m.unid:'mL')}
 const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
 function aoMudarTipo(m){
   if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa=massaPadrao();m.override=false;if(m.objJust===undefined)m.objJust=true;
     if(!m.objModo){m.objModo='campos';m.objNome=m.objNome||'balanca';m.objCor=m.objCor||'';m.objMat=m.objMat||''}return}
-  if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.tipoMassa=massaPadrao();
+  if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.medida='volume';m.tipoMassa=massaPadrao();
     if(!['frasco','garrafa','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
   if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};
@@ -1315,15 +1319,16 @@ function onEdit(e){
     if((k==='massa'||k==='massaDev')&&e.type==='change'){ // ao sair do campo: confere a regra devolução < inicial
       m[k]=v;
       if(k==='massaDev'&&String(v).trim()!==''&&parseNum(v)===0){ // devolução 0 = sem devolução
-        m.massaDev='';m.semDevolucao=true;renderItens();alterado();aviso((ehLiq(m)?'Volume':'Massa')+' de devolução 0: item marcado como "sem devolução".');return}
-      if(k==='massaDev'&&devInvalida(m)){m.massaDev='';el.value='';aviso((ehLiq(m)?'O volume':'A massa')+' de devolução não pode ser '+msgDev(m)+'. Digite novamente.',true);setTimeout(()=>el.focus(),50)}
-      else if(k==='massa'&&devInvalida(m))aviso((ehLiq(m)?'O volume':'A massa')+' de devolução ficou '+msgDev(m)+'. Corrija um dos dois valores.',true);
+        m.massaDev='';m.semDevolucao=true;renderItens();alterado();aviso((liqVol(m)?'Volume':'Massa')+' de devolução 0: item marcado como "sem devolução".');return}
+      if(k==='massaDev'&&devInvalida(m)){m.massaDev='';el.value='';aviso((liqVol(m)?'O volume':'A massa')+' de devolução não pode ser '+msgDev(m)+'. Digite novamente.',true);setTimeout(()=>el.focus(),50)}
+      else if(k==='massa'&&devInvalida(m))aviso((liqVol(m)?'O volume':'A massa')+' de devolução ficou '+msgDev(m)+'. Corrija um dos dois valores.',true);
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
       const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m);const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);
       alterado();return}
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     m[k]=v;
     if(k==='qtd'){const f=$('#nal'+i);if(f){f.placeholder=nAliqAuto(m);f.title=`Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)`}}
+    if(k==='medida'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid=v==='massa'?'g':'mL';m.tipoMassa=massaPadrao()}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
