@@ -66,8 +66,15 @@ function estLinhasDoCaso(c) {
     if (m.tipo === 'objeto') return; // objeto sem exame
     const liq = m.tipo === 'liquido' && m.medida !== 'massa'; // líquido pesado entra como massa
     const prelim = s => !!s.controlada && !s.solvente && !comp && !!(m.prelim && m.prelim[s.id]);
-    const pos = subs.filter(s => m.res && m.res[s.id] === 'P' && !prelim(s));
-    const neg = subs.filter(s => m.res && m.res[s.id] === 'N' && !prelim(s));
+    // resultados divergentes entre alíquotas (exames complementares): positivo se deu positivo em alguma alíquota
+    const divA = comp && !!m.divAliq && (m.aliq || []).length > 1;
+    const vals = s => { const v = m.res && m.res[s.id]; if (!v) return []; return divA ? m.aliq.map(a => (a.res && a.res[s.id]) || v) : [v]; };
+    const pos = subs.filter(s => vals(s).includes('P') && !prelim(s));
+    const neg = subs.filter(s => vals(s).length && !vals(s).includes('P') && !prelim(s));
+    const porAliq = divA ? subs.filter(s => vals(s).length).map(s => {
+      const vs = vals(s), rot = k => letra(i) + (k + 1), parte = v => vs.map((x, k) => x === v ? rot(k) : '').filter(Boolean).join(', ');
+      return `${s.rotulo}: ` + [['P', 'positivo'], ['N', 'negativo']].filter(([v]) => vs.includes(v)).map(([v, n]) => `${parte(v)} ${n}`).join('; ');
+    }).join(' | ') : '';
     const pre = subs.filter(s => m.res && (m.res[s.id] === 'P' || m.res[s.id] === 'N') && prelim(s));
     let v;
     if (comp) v = (m.aliq || []).map(a => parseNum(a.massa)).filter(x => !isNaN(x)).reduce((a, b) => a + b, 0) || NaN;
@@ -87,7 +94,7 @@ function estLinhasDoCaso(c) {
       exames: comp ? Math.max(1, (m.aliq || []).length) : m.semExame ? 0 : nAliqDe(m),
       semExame: !comp && !!m.semExame, // encaminhado ao complementar sem exame no plantão
       massaG, volML, tipoMassa: liq ? 'Volume' : (m.tipoMassa || ''),
-      positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo),
+      positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo), porAliq,
       controladaPos: pos.filter(s => s.controlada).map(s => s.rotulo),
       livre: m.exame === 'livre' ? String(m.exameLivre || '').trim() : '',
       tecnicas: estTecnicas(m),
@@ -242,9 +249,9 @@ function estCSV() {
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
-  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
+  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Resultados por alíquota', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
   const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes, r.exames,
-    num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.semExame ? 'Sim' : '', r.tecnicas.join(' + '), r.livre]);
+    num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.porAliq || '', r.semExame ? 'Sim' : '', r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
   // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários;
   // com laudos de vários peritos, o arquivo é marcado como consolidado.
