@@ -726,6 +726,19 @@ const corrigeTxt=t=>GRAFIA.reduce((x,[re,v])=>x.replace(re,v),t);
 function corrigirGrafia(o){
   if(Array.isArray(o)){o.forEach((v,i)=>{if(typeof v==='string')o[i]=corrigeTxt(v);else if(v&&typeof v==='object')corrigirGrafia(v)});return}
   for(const k in o){if(k==='src')continue;const v=o[k];if(typeof v==='string')o[k]=corrigeTxt(v);else if(v&&typeof v==='object')corrigirGrafia(v)}}
+/* Conferências de coerência (datas e lacres): só pendências; não impedem a geração (o aviso aparece ao gerar) */
+function conferenciasCoerencia(c,mats,L,W){
+  const hoje=(()=>{const d=new Date();return`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`})();
+  const doc=c.docData,rec=c.recebData,enc=c.encData,ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
+  if(ok(enc)&&ok(rec)&&enc<rec)W.push(`Datas: o encerramento (${fmtData(enc)}) está antes do recebimento (${fmtData(rec)}). Confira.`);
+  if(ok(rec)&&ok(doc)&&rec<doc)W.push(`Datas: o recebimento (${fmtData(rec)}) está antes da data do documento solicitante (${fmtData(doc)}). Confira.`);
+  [['a data do documento solicitante',doc],['a data de recebimento',rec],['a data de encerramento',enc]].forEach(([n,d])=>{if(ok(d)&&d>hoje)W.push(`Datas: ${n} (${fmtData(d)}) está no futuro. Confira.`)});
+  if(ok(enc)&&enc===rec&&c.encHora&&c.recebHora&&c.encHora<c.recebHora)W.push(`Datas: no mesmo dia, a hora de encerramento (${fmtHora(c.encHora)}) está antes da hora de recebimento (${fmtHora(c.recebHora)}). Confira.`);
+  const norm=x=>String(x||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
+  const ent=[];mats.forEach((m,i)=>splitLacres(m.lacre).forEach(l=>{const k=norm(l);if(k)ent.push([k,L[i]])}));
+  splitLacres(c.lacreDevolucao).forEach(l=>{const k=norm(l);if(!k)return;const its=[...new Set(ent.filter(e=>e[0]===k).map(e=>e[1]))];
+    if(its.length)W.push(`O lacre de devolução ${l} é igual ao lacre de entrada ${its.length>1?'dos Materiais':'do Material'} ${its.length>1?its.slice(0,-1).join(', ')+' e '+its[its.length-1]:its[0]}. Confira.`)});
+}
 function montarLaudo(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
@@ -1015,6 +1028,7 @@ function montarLaudo(c){
     if(!prot)W.push('Protocolo do exame complementar ainda não informado (adicione quando estiver disponível).')}
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
+  conferenciasCoerencia(c,mats,L,W);
   P(`Nada mais havendo a lavrar é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'} que, relatado ${peritoFem()?'pela signatária, vai devidamente assinado digitalmente pela mesma':'pelo signatário, vai devidamente assinado digitalmente pelo mesmo'}.`,{ind:'first'});
   B.push({t:'gap'});
   B.push({t:'sig',nome:cfg.perito,cargo:cargoPerito(),mat:cfg.matricula});
@@ -1082,6 +1096,12 @@ function marcarPendencias(d){try{
   const mat=(l,k)=>{const i=idx(l);if(i>=0)sel.add(`[data-mi="${i}"][data-mk="${k}"]`)};
   pendSel=[];
   (d.warnings||[]).forEach((w,wi)=>{let m;sel=new Set();pendSel[wi]=sel;
+    if(/^Datas:/.test(w)){ // conferências de datas: destaca os campos citados
+      if(/hora de encerramento/.test(w))sel.add('[data-k="encHora"]');else if(/encerramento/.test(w))sel.add('[data-k="encData"]');
+      if(/hora de recebimento/.test(w))sel.add('[data-k="recebHora"]');else if(/recebimento/.test(w))sel.add('[data-k="recebData"]');
+      if(/documento solicitante/.test(w))sel.add('[data-k="docData"]');
+      sel.forEach(q=>todos.add(q));return}
+    if((m=w.match(/^O lacre de devolução .* (?:do Material|dos Materiais) (.+)\. Confira\.$/))){sel.add('[data-k="lacreDevolucao"]');m[1].split(/, | e /).forEach(l=>mat(l,'lacre'));sel.forEach(q=>todos.add(q));return}
     if(/nº do laudo/.test(w))sel.add('[data-num="seq"]');
     else if(/^Autoridade requisitante/.test(w))sel.add('[data-k="autoridade"]');
     else if(/^Documento solicitante/.test(w))sel.add('[data-k="docNumero"]');
