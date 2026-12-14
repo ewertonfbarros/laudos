@@ -704,12 +704,16 @@ const semEx=m=>!ehComp()&&!ehObj(m)&&!!m.semExame;
 const encComp=m=>semEx(m)||temPrelim(m)||(!!m.encComp&&semPositivo(m));
 // Exames montados a partir dos resultados: cada substância marcada (positivo ou negativo) traz o seu exame.
 // Partes repetidas (como o FTIR) entram uma vez só. Laudos antigos com "Texto livre" mantêm o texto digitado.
+// Complexidade da técnica, para a ordem no item 4: 1 = testes simples (colorimétricos, chama, nitrato de prata, solubilidade);
+// 2 = FTIR e CCD; 3 = técnicas hifenadas com espectrometria de massas (GC-MS, LC-MS/MS)
+const nivelExame=t=>/espectrometria de massas|gc-?ms|lc-?ms/i.test(t)?3:/infravermelho|ftir|camada delgada|\bccd\b/i.test(t)?2:1;
 function textoExame(m){
   if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
   const ids=[...new Set(cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N')).map(s=>SUB_EXAME[s.id]||(s.solvente&&!cfg.exames.some(e=>e.id===s.id)?'solv':s.id)))];
   const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
   const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
+  partes.sort((x,y)=>nivelExame(x)-nivelExame(y)); // da técnica menos complexa para a mais complexa (ordem estável no mesmo nível)
   const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
   return txt.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro);
 }
