@@ -1336,12 +1336,11 @@ function encCompHTML(){
 function ajudaSalvarHTML(){
   const li=t=>`<li style="margin:2px 0">${t}</li>`;
   const salvar=IOS?li('<b>💾 Salvar</b>: abre as opções do iPhone; toque em <b>Salvar em Arquivos</b> e escolha a pasta (o iOS sugere a última usada).')
-    :li(`<b>💾 Salvar</b>: grava conforme a opção em <b>Configurações → Salvar Word/PDF</b> — hoje: <b id="ajSvModo">…</b>.<br><small>Opções: <b>Downloads</b> (padrão do navegador); <b>pasta padrão</b> (grava direto, em subpastas ano/mês/dia pela data do laudo; se já existir arquivo com o mesmo nome, pergunta se substitui); <b>perguntar onde salvar</b> (abre o "Salvar como" na pasta padrão).</small>`);
-  const comp=li('<b>📤 Compartilhar</b>: abre WhatsApp, e-mail, Drive etc.'+(IOS?' Com vários laudos selecionados, o app pergunta se envia <b>separados</b> ou num único <b>.zip</b> (o Gmail do iPhone anexa só o primeiro arquivo).':' No Android, o Word não pode ser compartilhado direto pelo navegador: ele é salvo no aparelho (o PDF compartilha normalmente).'));
+    :li(FS_SAVE?'<b>💾 Salvar</b>: sempre pergunta onde salvar ("Salvar como"); o navegador sugere a última pasta usada. Com vários laudos, você escolhe a pasta uma vez. O app não cria pastas sozinho.'
+      :'<b>💾 Salvar</b>: este navegador não permite escolher a pasta; o arquivo vai para <b>Downloads</b> (ou o navegador pergunta, conforme as configurações dele).');
+  const comp=li('<b>📤 Compartilhar</b>: abre WhatsApp, e-mail, Drive etc.'+(IOS?' Com vários laudos selecionados, o app pergunta se envia <b>separados</b> ou num único <b>.zip</b> (o Gmail do iPhone anexa só o primeiro arquivo).':' No Android, o Word não pode ser compartilhado direto pelo navegador: o app pergunta onde salvá-lo (o PDF compartilha normalmente).'));
   const nome=li('<b>Nome do arquivo</b>: o nº do laudo; sem nº, "Protocolo 12345-2026".');
   const bk=li('<b>Backup</b> (botão abaixo da lista de laudos): '+(IOS?'abre as opções do iPhone ("Salvar em Arquivos").':'sempre pergunta onde salvar ("Salvar como").'));
-  if(!IOS)setTimeout(async()=>{const e=$('#ajSvModo');if(!e)return;const m=await modoSalvar(),r=await pastaPadrao();
-    e.textContent=m==='pasta'?`pasta padrão${r?` "${r.name}"`:''}`:m==='perguntar'?'perguntar onde salvar':'pasta Downloads'},0);
   return`<ul class="hint" style="margin:8px 0 0;padding-left:18px">${salvar}${comp}${nome}${bk}</ul>`}
 function renderEnc(){const e=$('#encDev');if(e)e.innerHTML=encDevHTML()+encCompHTML()}
 function objCamposHTML(m,i){const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
@@ -1774,7 +1773,7 @@ async function gerarVarios(tipo,acao){
         const rot=rotuloLaudo(c);
         if((c.materiais||[]).some(devInvalida)){bloq.push(rot);continue}
         const d=montarLaudo(c);if(d.warnings.length)pend.push(`${rot}: ${d.warnings.length} pendência(s)`);
-        usados.add(nome.toLowerCase());docs.push({d,nome,data:estDataRef(c),id:c.id});
+        usados.add(nome.toLowerCase());docs.push({d,nome,id:c.id});
       }finally{caso=atual}
     }
   }finally{caso=atual}
@@ -1787,9 +1786,9 @@ async function gerarVarios(tipo,acao){
   const files=[];
   for(const [k,x] of docs.entries()){setStatus(`Gerando ${TIPO} ${k+1} de ${docs.length}…`);
     const blob=tipo==='pdf'?await montarPdf(x.d):docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
-  if(await entregarVarios(files,acao,docs.map(x=>x.data))){await marcarGerado(docs.map(x=>x.id));files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
+  if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id));files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
 }
-async function entregarVarios(files,acao,datas=[]){
+async function entregarVarios(files,acao){
   const n=files.length,nomes=files.map(f=>f.name);
   const aoPdf=()=>gerarVarios('pdf','compartilhar').catch(e=>alert('Erro ao gerar os PDFs: '+e.message));
   if(acao==='compartilhar'&&IOS&&n>1&&navigator.canShare&&navigator.canShare({files})){escolhaIOS(files);return true} // iPhone: separados ou um .zip
@@ -1798,8 +1797,8 @@ async function entregarVarios(files,acao,datas=[]){
       try{await navigator.share(IOS?{files}:{files,title:n===1?nomes[0]:`${n} laudos`});setStatus(n===1?'Laudo compartilhado.':`${n} laudos compartilhados.`);return true}
       catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
         if(e.name==='NotAllowedError'){botaoCompartilhar(files);return true}}}
-    await baixarVarios(files);avisoSemCompartilhar(nomes,aoPdf);return true}
-  return salvarArquivos(files.map((file,k)=>({file,data:datas[k]})))}
+    const r=await salvarArquivos(files);if(r==='escolhida'||r==='downloads')avisoSemCompartilhar(nomes,aoPdf,r);return!!r}
+  return!!await salvarArquivos(files)}
 /* iPhone, vários laudos: alguns apps de e-mail (ex.: Gmail) aproveitam só o 1º arquivo do compartilhamento.
    O perito escolhe: arquivos separados ou tudo num único .zip (um anexo só). O toque no botão libera o compartilhamento. */
 function zipDeArquivos(files){return Promise.all(files.map(async f=>({name:f.name,data:new Uint8Array(await f.arrayBuffer())}))).then(fs=>zip(fs,'application/zip'))}
@@ -1831,22 +1830,12 @@ async function excluirLaudos(ids){const del=new Set(ids);
 
 
 /* ================= Onde salvar Word/PDF e backup =================
-   Computador e Android (Chrome/Edge): File System Access API. Modos (por aparelho, fora do backup):
-   'pasta' = grava direto na pasta padrão, em subpastas ano/mês/dia (data do laudo);
-   'perguntar' = "Salvar como", abrindo na pasta padrão; 'downloads' = como antes.
+   Computador e Android (Chrome/Edge): sempre "Salvar como" — o perito escolhe a pasta a cada vez
+   (o navegador sugere a última usada). O app não cria pastas sozinho.
+   Navegadores sem "Salvar como" (ex.: Firefox): pasta Downloads.
    iPhone/iPad: o Safari não grava em pastas; Salvar abre a folha de compartilhamento ("Salvar em Arquivos"). */
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const FS_SAVE=!IOS&&'showSaveFilePicker' in window, FS_DIR=!IOS&&'showDirectoryPicker' in window;
-const MESES_PASTA=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
-async function modoSalvar(){let m='downloads';try{m=await DB.get('salvarModo')||'downloads'}catch(e){}
-  if(m==='pasta'&&!FS_DIR)m=FS_SAVE?'perguntar':'downloads';if(m==='perguntar'&&!FS_SAVE)m='downloads';return m}
-async function pastaPadrao(){if(!FS_DIR)return null;try{return await DB.get('pastaSalvar')||null}catch(e){return null}}
-async function temPermissao(h){try{return await h.queryPermission({mode:'readwrite'})==='granted'}catch(e){return false}}
-async function pedirPermissao(h){if(await temPermissao(h))return true;return await h.requestPermission({mode:'readwrite'})==='granted'}
-function isoData(d){return /^\d{4}-\d{2}-\d{2}$/.test(d||'')?d:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10)}
-async function subpastaData(raiz,data){const [y,m,d]=isoData(data).split('-');
-  let h=await raiz.getDirectoryHandle(y,{create:true});h=await h.getDirectoryHandle(`${m}-${MESES_PASTA[+m-1]}`,{create:true});
-  return{dir:await h.getDirectoryHandle(d,{create:true}),cam:`${raiz.name}/${y}/${m}-${MESES_PASTA[+m-1]}/${d}`}}
 async function existeArq(dir,nome){try{await dir.getFileHandle(nome);return true}catch(e){return false}}
 async function gravarArq(dir,file){ // mesmo nome: pergunta se substitui; se não, salva como "nome (2)"…
   let nome=file.name;
@@ -1857,35 +1846,27 @@ const erroToque=e=>e&&(e.name==='SecurityError'||e.name==='NotAllowedError'); //
 function botaoAcao(rotulo,fn){let b=$('#acaoNow');if(!b){b=document.createElement('button');b.id='acaoNow';b.className='pri';b.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99;padding:12px 20px;box-shadow:0 2px 10px #0004';document.body.appendChild(b)}
   b.textContent=rotulo;b.onclick=async()=>{b.remove();try{await fn()}catch(e){if(e.name!=='AbortError')alert('Erro ao salvar: '+e.message)}}}
 const tiposArq=f=>{const ext=(f.name.match(/\.[^.]+$/)||['.bin'])[0].toLowerCase();return[{description:ext==='.pdf'?'PDF':ext==='.docx'?'Documento do Word':ext==='.json'?'Backup do app':'Arquivo',accept:{[f.type||'application/octet-stream']:[ext]}}]};
-/* Salva laudos gerados. itens: [{file, data:'AAAA-MM-DD' (data do laudo)}]. Devolve false se o perito cancelou. */
-async function salvarArquivos(itens){
-  const files=itens.map(x=>x.file),n=files.length,nomes=files.map(f=>f.name);
+/* Salva laudos gerados (lista de File). Sempre pergunta onde salvar; não cria pastas.
+   Devolve false se o perito cancelou; 'escolhida' (pasta escolhida), 'downloads' ou 'botao' (aguarda novo toque). */
+async function salvarArquivos(files){
+  const n=files.length,nomes=files.map(f=>f.name);
   if(IOS){ // iPhone: folha de compartilhamento → "Salvar em Arquivos"
     if(navigator.canShare&&navigator.canShare({files})){
-      try{await navigator.share({files});setStatus(n===1?`"${nomes[0]}" salvo/compartilhado.`:`${n} laudos salvos/compartilhados.`);return true}
+      try{await navigator.share({files});setStatus(n===1?`"${nomes[0]}" salvo/compartilhado.`:`${n} laudos salvos/compartilhados.`);return 'escolhida'}
       catch(e){if(e.name==='AbortError'){setStatus('Salvamento cancelado.');return false}
-        if(e.name==='NotAllowedError'){botaoCompartilhar(files);return true}}}
-    await baixarVarios(files);setStatus(n===1?`"${nomes[0]}" baixado.`:`${n} arquivos baixados.`);return true}
-  const modo=await modoSalvar(),raiz=await pastaPadrao();
+        if(e.name==='NotAllowedError'){botaoCompartilhar(files);return 'botao'}}}
+    await baixarVarios(files);setStatus(n===1?`"${nomes[0]}" baixado.`:`${n} arquivos baixados.`);return 'downloads'}
   try{
-    if(modo==='pasta'&&raiz){
-      if(!await pedirPermissao(raiz)){aviso(`Sem permissão para gravar na pasta "${raiz.name}". Salvando em Downloads.`,true);throw{downloads:1}}
-      const ok=[];for(const x of itens){const{dir,cam}=await subpastaData(raiz,x.data);ok.push(`${cam}/${await gravarArq(dir,x.file)}`)}
-      setStatus(n===1?`Salvo em ${ok[0]}`:`${n} arquivos salvos em "${raiz.name}" (subpastas por data).`);return true}
-    if(modo==='perguntar'){
-      let ini=raiz||undefined;
-      if(raiz&&await temPermissao(raiz))try{ini=(await subpastaData(raiz,itens[0].data)).dir}catch(e){}
-      if(n===1){const h=await showSaveFilePicker({suggestedName:files[0].name,types:tiposArq(files[0]),...(ini?{startIn:ini}:{id:'laudos'})});
-        const w=await h.createWritable();await w.write(files[0]);await w.close();setStatus(`"${h.name}" salvo.`);return true}
-      if(!FS_DIR){await baixarVarios(files);setStatus(`${n} arquivos salvos em Downloads.`);return true}
-      const dir=await showDirectoryPicker({mode:'readwrite',...(ini?{startIn:ini}:{id:'laudos'})}); // vários: escolhe a pasta uma vez
-      for(const f of files)await gravarArq(dir,f);setStatus(`${n} arquivos salvos em "${dir.name}".`);return true}
+    if(FS_SAVE&&n===1){const h=await showSaveFilePicker({suggestedName:files[0].name,types:tiposArq(files[0]),id:'laudos'});
+      const w=await h.createWritable();await w.write(files[0]);await w.close();setStatus(`"${h.name}" salvo.`);return 'escolhida'}
+    if(FS_DIR&&n>1){const dir=await showDirectoryPicker({mode:'readwrite',id:'laudos'}); // vários: escolhe a pasta uma vez
+      for(const f of files)await gravarArq(dir,f);setStatus(`${n} arquivos salvos em "${dir.name}".`);return 'escolhida'}
   }catch(e){
     if(e&&e.name==='AbortError'){setStatus('Salvamento cancelado.');return false}
-    if(erroToque(e)){botaoAcao(n===1?`💾 Toque para salvar "${nomes[0]}"`:`💾 Toque para salvar ${n} laudos`,()=>salvarArquivos(itens));return true}
-    if(!(e&&e.downloads))aviso('Não foi possível gravar na pasta escolhida ('+(e&&e.message||e)+'). Salvando em Downloads.',true)}
+    if(erroToque(e)){botaoAcao(n===1?`💾 Toque para salvar "${nomes[0]}"`:`💾 Toque para salvar ${n} laudos`,()=>salvarArquivos(files));return 'botao'}
+    aviso('Não foi possível gravar na pasta escolhida ('+(e&&e.message||e)+'). Salvando em Downloads.',true)}
   await baixarVarios(files);
-  setStatus(n===1?`"${nomes[0]}" salvo no aparelho (pasta Downloads).`:`${n} arquivos salvos no aparelho (pasta Downloads). Se o navegador perguntar, permita baixar vários arquivos.`);return true}
+  setStatus(n===1?`"${nomes[0]}" salvo no aparelho (pasta Downloads).`:`${n} arquivos salvos no aparelho (pasta Downloads). Se o navegador perguntar, permita baixar vários arquivos.`);return 'downloads'}
 /* Backup: sempre "Salvar como" (escolhe a pasta a cada vez). O seletor abre antes de montar o arquivo (o navegador exige o toque). */
 async function salvarComoBackup(nome,montar){ // devolve true quando o arquivo foi salvo/compartilhado (false se cancelado)
   if(IOS){const f=new File([await montar()],nome,{type:'application/json'});
@@ -2743,9 +2724,7 @@ function abrirCfg(){
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
    <div class="sec">Salvar Word/PDF neste aparelho</div>
    ${IOS?'<div class="c12 hint">No iPhone, o botão Salvar abre as opções do iOS: toque em <b>Salvar em Arquivos</b> e escolha a pasta (o iOS sugere a última usada). O Backup funciona do mesmo jeito.</div>'
-   :`<div class="c6"><label>Ao salvar o Word/PDF</label><select id="svModo">${opt([['downloads','Salvar em Downloads (padrão do navegador)'],...(FS_DIR?[['pasta','Salvar direto na pasta padrão']]:[]),...(FS_SAVE?[['perguntar','Perguntar onde salvar (abre na pasta padrão)']]:[])],'downloads')}</select></div>
-   <div class="c6"><label>Pasta padrão</label><div style="display:flex;gap:8px;align-items:center">${FS_DIR?'<button class="sm" id="svPasta">Escolher pasta…</button><button class="sm danger" id="svLimpa">Remover</button>':''}<span class="hint" id="svNome">${FS_DIR?'':'Este navegador não permite escolher pasta.'}</span></div></div>
-   <div class="c12 hint">Na pasta padrão, os laudos ficam em subpastas por data do laudo (ex.: Laudos/2026/12-dezembro/13). Se já existir um arquivo com o mesmo nome, o app pergunta se substitui. O navegador pode pedir para confirmar o acesso à pasta uma vez por sessão. O Backup sempre pergunta onde salvar.</div>`}
+   :`<div class="c12 hint">${FS_SAVE?'O botão Salvar sempre pergunta onde salvar ("Salvar como"); o navegador sugere a última pasta usada. Com vários laudos, você escolhe a pasta uma vez. O app não cria pastas sozinho.':'Este navegador não permite escolher a pasta: o Word/PDF vai para Downloads (ou o navegador pergunta, conforme as configurações dele).'} O Backup também pergunta onde salvar.</div>`}
    <div class="sec">Google Drive</div>
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="gdAtivo" ${c.gdAtivo?'checked':''}> Ao salvar ou compartilhar o Word/PDF, enviar também para o Google Drive</label></div>
    <div class="c6"><label>ID do cliente OAuth (Google Cloud)</label><input data-cfg="gdClientId" value="${esc(c.gdClientId)}" placeholder="000000000000-xxxxxxxx.apps.googleusercontent.com" autocomplete="off"></div>
@@ -2776,11 +2755,6 @@ function abrirCfg(){
   $('#gdCon').onclick=async()=>{coletarCfg();await salvarCfg();$('#gdSt').textContent='Conectando…';try{const r=await GD.testar();$('#gdSt').textContent=r}catch(e){$('#gdSt').textContent='Erro: '+e.message}};
   $('#gdDes').onclick=async()=>{await GD.sair();$('#gdSt').textContent='Desconectado.'};
   GD.situacao().then(t=>{const e=$('#gdSt');if(e)e.textContent=t});
-  if(!IOS){const sm=$('#svModo'),sn=$('#svNome');
-    const mostrar=async()=>{const h=await pastaPadrao();if(sn&&FS_DIR)sn.textContent=h?`📁 ${h.name}`:'Nenhuma pasta escolhida.';if(sm)sm.value=await modoSalvar()};mostrar();
-    if(sm)sm.onchange=async()=>{await DB.set('salvarModo',sm.value);if(sm.value==='pasta'&&!await pastaPadrao())$('#svPasta').click();else setStatus('Opção de salvamento atualizada.')};
-    const bp=$('#svPasta');if(bp)bp.onclick=async()=>{try{const h=await showDirectoryPicker({id:'laudos',mode:'readwrite'});await DB.set('pastaSalvar',h);if(sm&&sm.value==='downloads'){sm.value='pasta';await DB.set('salvarModo','pasta')}await mostrar();setStatus(`Pasta padrão: ${h.name}`)}catch(e){if(e.name!=='AbortError')alert('Não foi possível usar esta pasta: '+e.message);await mostrar()}};
-    const bl=$('#svLimpa');if(bl)bl.onclick=async()=>{await DB.del('pastaSalvar');if(sm&&sm.value==='pasta'){sm.value='downloads';await DB.set('salvarModo','downloads')}await mostrar();setStatus('Pasta padrão removida.')}}
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
   $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
@@ -2907,8 +2881,8 @@ async function entregar(blob,nome,acao){
       try{await navigator.share({files:[file],title:nome});setStatus('Laudo compartilhado.');return true}
       catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
         if(e.name==='NotAllowedError'){botaoCompartilhar(file);return true}}}
-    baixar(blob,nome);avisoSemCompartilhar(nome);return true}
-  return salvarArquivos([{file:new File([blob],nome,{type:blob.type}),data:estDataRef(caso)}])}
+    const r=await salvarArquivos([file]);if(r==='escolhida'||r==='downloads')avisoSemCompartilhar(nome,null,r);return!!r}
+  return!!await salvarArquivos([new File([blob],nome,{type:blob.type})])}
 /* Depois de gerar o Word/PDF: o laudo concluído fica salvo na lista e a tela começa um laudo novo, em branco */
 async function concluirLaudo(nome){
   limparReq(); // a requisição lida não passa para o próximo laudo
@@ -2917,13 +2891,13 @@ async function concluirLaudo(nome){
   if(document.body.dataset.view&&document.body.dataset.view!=='form'&&matchMedia('(max-width:860px)').matches)mudarVista('form');
   $('#form').scrollTop=0;
   setTimeout(()=>setStatus(`"${nome}" gerado. O laudo concluído está salvo na lista; a tela está pronta para um novo laudo.`),50)}
-function avisoSemCompartilhar(nome,aoPdf){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
+function avisoSemCompartilhar(nome,aoPdf,onde='downloads'){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
   const nomes=Array.isArray(nome)?nome:[nome],varios=nomes.length>1;
-  setStatus(varios?`${nomes.length} arquivos salvos no aparelho (pasta Downloads).`:`"${nomes[0]}" salvo no aparelho (pasta Downloads).`);
+  const pasta=onde==='escolhida'?'na pasta que você escolheu':'pasta <b>Downloads</b>';
   let d=$('#dlgShare');if(!d){d=document.createElement('dialog');d.id='dlgShare';document.body.appendChild(d)}
   const word=nomes.some(x=>/\.docx$/i.test(x));
   d.innerHTML=`<div class="dlg-h"><h3>Compartilhar</h3><button class="ghost" data-close>✕</button></div><div class="dlg-b"><p style="margin-top:0">${word?'O navegador não permite que aplicativos web compartilhem arquivos <b>Word</b> diretamente (só PDF, imagens e textos).':'Este navegador não permite compartilhar arquivos diretamente.'}</p>
-    <p>${varios?`Os arquivos <b>${nomes.map(esc).join(', ')}</b> foram <b>salvos no aparelho</b>. Para enviá-los, abra o app <b>Arquivos</b> (pasta <b>Downloads</b>), toque e segure os arquivos e escolha <b>Compartilhar</b>.`:`O arquivo <b>${esc(nomes[0])}</b> foi <b>salvo no aparelho</b>. Para enviá-lo, abra o app <b>Arquivos</b> (pasta <b>Downloads</b>), toque e segure o arquivo e escolha <b>Compartilhar</b>.`}${word?` Ou, no WhatsApp, use 📎 → Documento e escolha ${varios?'os arquivos':'o arquivo'}.`:''}</p>
+    <p>${varios?`Os arquivos <b>${nomes.map(esc).join(', ')}</b> foram <b>salvos no aparelho</b>. Para enviá-los, abra o app <b>Arquivos</b> (${pasta}), toque e segure os arquivos e escolha <b>Compartilhar</b>.`:`O arquivo <b>${esc(nomes[0])}</b> foi <b>salvo no aparelho</b>. Para enviá-lo, abra o app <b>Arquivos</b> (${pasta}), toque e segure o arquivo e escolha <b>Compartilhar</b>.`}${word?` Ou, no WhatsApp, use 📎 → Documento e escolha ${varios?'os arquivos':'o arquivo'}.`:''}</p>
     ${word&&navigator.canShare?`<p>Se preferir, compartilhe ${varios?'os laudos':'o laudo'} em <b>PDF</b>, que abre direto as opções de compartilhamento.</p>`:''}</div>
     <div class="dlg-f"><button data-close>OK</button>${word&&navigator.canShare?'<button class="pri" id="shPdf">📤 Compartilhar PDF</button>':''}</div>`;
   d.showModal();const bp=d.querySelector('#shPdf');if(bp)bp.onclick=()=>{d.close();(aoPdf||(()=>gerarPdf('compartilhar').catch(e=>alert('Erro ao gerar o PDF: '+e.message))))()}}
@@ -3114,6 +3088,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 /* ================= Inicialização ================= */
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
+  DB.del('salvarModo').catch(()=>{});DB.del('pastaSalvar').catch(()=>{}); // versões antigas: modo de salvar e pasta padrão (subpastas por data)
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<10)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];ultimoBackup=(await DB.get('ultimoBackup'))||null;
