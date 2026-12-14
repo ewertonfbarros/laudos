@@ -74,6 +74,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .chip.N{background:#e6efff;border-color:var(--neg);color:var(--neg);font-weight:600}
 .chip.pre{border-style:dashed;background:#fff7e0}
 .chip-par{display:inline-flex;align-items:center;gap:2px}
+.div-tab{overflow-x:auto;margin-top:4px}.div-tab table{border-collapse:collapse;font-size:12px}.div-tab th,.div-tab td{padding:2px 6px;text-align:center}.div-tab td:first-child{text-align:left}.div-tab .chip{min-width:34px}
 .chip-pre{border-radius:999px;padding:2px 8px;font-size:11px;user-select:none;background:transparent;border:1px dashed #b8b8b8;color:#777}
 .chip-pre.on{background:#fff2c7;border:1px solid var(--ouro,#d4a72c);color:#7a5a00;font-weight:600}
 .pre-aviso{border-left:3px solid var(--ouro,#d4a72c);padding-left:8px;margin-top:6px;color:#7a5a00}
@@ -681,7 +682,15 @@ function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(
 const podePrelim=s=>!!s&&!!s.controlada; // inclui o cloreto de etila (controlado, só em líquidos)
 const ehPrelim=(m,s)=>podePrelim(s)&&!ehComp()&&!!(m.prelim&&m.prelim[s.id])&&!!(m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
 const temPrelim=m=>!ehObj(m)&&cfg.subs.some(s=>ehPrelim(m,s));
-const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]==='P'&&!ehPrelim(m,s)); // só positivo definitivo conta
+// Resultados divergentes entre alíquotas (só exames complementares, material com mais de uma alíquota): cada alíquota
+// pode ter o próprio resultado para as substâncias marcadas; sem indicação própria, segue o resultado geral do material.
+const divAl=(m,c)=>ehComp(c)&&!!m&&!ehObj(m)&&!!m.divAliq&&aliqsDe(m).length>1;
+const resAliq=(m,k,sid)=>{const v=m.res&&m.res[sid];if(!v)return'';const a=aliqsDe(m)[k];return (a&&a.res&&a.res[sid])||v};
+const valoresSub=(m,sid,c)=>divAl(m,c)?aliqsDe(m).map((_,k)=>resAliq(m,k,sid)):[(m.res&&m.res[sid])||''];
+const algumP=(m,sid,c)=>valoresSub(m,sid,c).includes('P'); // positivo no material ou em ao menos uma alíquota
+const divIguais=m=>{const A=aliqsDe(m);return Object.keys(m.res||{}).filter(id=>m.res[id]).every(id=>A.every((_,k)=>resAliq(m,k,id)===resAliq(m,0,id)))};
+const semPosAl=m=>divAl(m)&&aliqsDe(m).some((_,k)=>!Object.keys(m.res||{}).some(id=>resAliq(m,k,id)==='P')); // alguma alíquota sem positivo
+const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]&&!ehPrelim(m,s)&&algumP(m,s.id)); // só positivo definitivo conta
 // material sem exame no plantão (sem técnica de triagem): vai inteiro ou em alíquotas para exame complementar
 const semEx=m=>!ehComp()&&!ehObj(m)&&!!m.semExame;
 const encComp=m=>semEx(m)||temPrelim(m)||(!!m.encComp&&semPositivo(m));
@@ -857,11 +866,11 @@ function montarLaudo(c){
   else if(exq.length)P('Após a realização dos exames verificou-se que:',{ind:'first'});
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
-  mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;
-    const marc=v=>cfg.subs.filter(s=>m.res&&m.res[s.id]===v);
+  // texto do resultado de um material (ou de uma alíquota, nos resultados divergentes); val(s): 'P', 'N' ou ''
+  const resTxt=(m,val)=>{
+    const marc=v=>cfg.subs.filter(s=>val(s)===v);
     const pos=marc('P').filter(s=>!ehPrelim(m,s)),neg=marc('N').filter(s=>!ehPrelim(m,s));
     const pPos=marc('P').filter(s=>ehPrelim(m,s)),pNeg=marc('N').filter(s=>ehPrelim(m,s));
-    if(!pos.length&&!neg.length&&!pPos.length&&!pNeg.length)W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
     const parts=[];
     if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.neg)));
     if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.pos)));
@@ -872,9 +881,21 @@ function montarLaudo(c){
     if(nPre)t+=`, não sendo possível, com as técnicas utilizadas, ${nPre>1?'confirmá-los':'confirmá-lo'} de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar`;
     else if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
       t+=sid?', sendo identificada a presença de '+sid:', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
-    let g=gR.find(x=>x.t===t);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
+    return t};
+  mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;
+    if(!cfg.subs.some(s=>m.res&&m.res[s.id]))W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
+    if(divAl(m,c)){ // resultados divergentes: alíquotas com o mesmo resultado são agrupadas, sem juntar com outros materiais
+      const A=aliqsDe(m),gs=[];
+      A.forEach((_,k)=>{const t=resTxt(m,s=>resAliq(m,k,s.id));let g=gs.find(x=>x.t===t);if(!g)gs.push(g={t,l:[L[i]],al:[]});g.al.push(rotAliq(L[i],k,A.length))});
+      gR.push(...gs);
+      if(divIguais(m))W.push(`Material ${L[i]}: resultados iguais em todas as alíquotas (desmarque "Resultados divergentes entre alíquotas").`);
+      return}
+    const t=resTxt(m,s=>(m.res&&m.res[s.id])||'');
+    let g=gR.find(x=>x.t===t&&!x.al);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
   });
-  const rr=[];gR.forEach((g,k)=>{const sj=sujeito(g.l);if(k)rr.push(T(' '));rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
+  const rr=[];gR.forEach((g,k)=>{if(k)rr.push(T(' '));
+    if(g.al){const pa=g.al.length>1;rr.push(T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l),T(pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'));return}
+    const sj=sujeito(g.l);rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
   if(rr.length)P(rr,{ind:'first'});
   if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
 
@@ -892,7 +913,7 @@ function montarLaudo(c){
   if(se.length){const pl=se.length>1;
     P([T(pl?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(se),T(pl?', a identificação das substâncias questionadas depende de técnicas confirmatórias, como a cromatografia gasosa acoplada à espectrometria de massas (GC-MS) e a cromatografia líquida acoplada à espectrometria de massas em tandem (LC-MS/MS), não realizadas no regime de plantão, razão pela qual os materiais foram encaminhados para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.'
       :', a identificação da substância questionada depende de técnicas confirmatórias, como a cromatografia gasosa acoplada à espectrometria de massas (GC-MS) e a cromatografia líquida acoplada à espectrometria de massas em tandem (LC-MS/MS), não realizadas no regime de plantão, razão pela qual o material foi encaminhado para exame complementar, cujo resultado definitivo será apresentado em laudo próprio.')],{ind:'first'})}
-  const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v==='P')usados.add(id)}));
+  const usados=new Set();mats.forEach(m=>Object.entries(m.res||{}).forEach(([id,v])=>{if(v&&algumP(m,id,c))usados.add(id)})); // inclui positivo em só uma alíquota
   const subsPos=cfg.subs.filter(s=>usados.has(s.id));
   const ctrl=subsPos.filter(s=>s.controlada&&(LISTAS_344[s.id]||(!s.solvente&&s.disc.trim())));
   if(ctrl.length){
@@ -1047,6 +1068,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
     else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
+    else if((m=w.match(/^Material (\w+): resultados iguais em todas/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .div-al`)}
     else if((m=w.match(/^Material (\w+): descreva o objeto/))){mat(m[1],'objOutro');mat(m[1],'descLivre')}
     else if((m=w.match(/^Alíquota ([A-Z]+)(\d*): massa/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-mi="${i}"][data-ai="${m[2]?+m[2]-1:0}"][data-af="massa"]`)}
     else if(/^Confira/.test(w))return; // formato do nº: só aviso, sem destaque (destaque só quando o campo está vazio)
@@ -1355,8 +1377,8 @@ function itemHTML(m,i){
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
   const chips=cfg.subs.filter(s=>!!s.solvente===ehLiq(m)).map(s=>{ // líquidos: só solventes; demais: drogas e adulterantes
-    const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s);
-    const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
+    const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s),mix=v&&divAl(m)&&new Set(valoresSub(m,s.id)).size>1; // ±: diverge entre as alíquotas
+    const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
     return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${s.id}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button></div>`).join('');
@@ -1397,13 +1419,21 @@ function itemHTML(m,i){
          <div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div></div>`:`
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
+         ${comp&&aliqsDe(m).length>1?`<div class="div-al"><label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="divAliq" data-rr ${m.divAliq?'checked':''}> Resultados divergentes entre alíquotas</label>${m.divAliq?tabelaDiv(m,i):''}</div>`:''}
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
-       ${semPositivo(m)&&!temPrelim(m)&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
+       ${(semPositivo(m)&&!temPrelim(m)||semPosAl(m))&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
-         <label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
-         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}</div>`:''}`}`}
+         ${divAl(m)?'<div class="hint">Vale para as alíquotas sem resultado positivo.</div>':''}
+         ${semPositivo(m)?`<label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
+         ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}`:''}</div>`:''}`}`}
      </div></div></div>`;
 }
+// tabela dos resultados divergentes: uma linha por substância marcada, uma coluna por alíquota
+function tabelaDiv(m,i){const L=letra(i),A=aliqsDe(m),subs=cfg.subs.filter(s=>m.res&&m.res[s.id]);
+  if(!subs.length)return'<div class="hint">Marque acima as substâncias examinadas; depois indique aqui o resultado de cada alíquota.</div>';
+  return `<div class="div-tab"><table><thead><tr><th></th>${A.map((_,k)=>`<th>${rotAliq(L,k,A.length)}</th>`).join('')}</tr></thead><tbody>${subs.map(s=>`<tr><td>${esc(s.rotulo)}</td>${A.map((_,k)=>{const v=resAliq(m,k,s.id);
+    return`<td><button class="chip ${v}" data-dival="${s.id}" data-mi="${i}" data-k="${k}" title="${rotAliq(L,k,A.length)}: clique para alternar positivo / negativo">${v==='P'?'+':'−'}</button></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="hint">Clique na célula para alternar + / −. Começa com o resultado geral do material; ao mudar o resultado geral de uma substância, as alíquotas voltam a segui-lo.</div>`}
 function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   if(resquicio(m))return'';
   if(liqVol(m)){if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ O volume de devolução não pode ser ${msgDev(m)}.</span>`;
@@ -1544,7 +1574,11 @@ F.addEventListener('click',async e=>{
   const pb=e.target.closest('[data-prelim]');
   if(pb){const m=caso.materiais[+pb.dataset.mi],sid=pb.dataset.prelim;m.prelim=m.prelim||{};
     if(m.prelim[sid])delete m.prelim[sid];else m.prelim[sid]=true;renderItens();alterado();return}
+  const dv=e.target.closest('[data-dival]');
+  if(dv){const m=caso.materiais[+dv.dataset.mi],sid=dv.dataset.dival,k=+dv.dataset.k,a=aliqsDe(m)[k],nv=resAliq(m,k,sid)==='P'?'N':'P';
+    a.res=a.res||{};if(nv===m.res[sid])delete a.res[sid];else a.res[sid]=nv;renderItens();alterado();return}
   if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
+    if(Array.isArray(m.aliq))m.aliq.forEach(a=>{if(a.res)delete a.res[sid]}); // resultado geral mudou: as alíquotas voltam a segui-lo
     if(!m.res[sid]&&m.prelim)delete m.prelim[sid]; // desmarcou a substância: some também o "preliminar"
     if(v===''&&m.res[sid]==='P'&&PRELIM_AUTO.has(sid)&&!ehComp()){m.prelim=m.prelim||{};m.prelim[sid]=true} // só teste preliminar no plantão
     // positivo para uma substância que tem exame próprio (ex.: maconha → Fast Blue): inclui o exame automaticamente
