@@ -1923,7 +1923,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     // Regra: um backup com laudos NUNCA altera as configurações deste aparelho (perito, matrícula, cabeçalho etc.).
     // Só o arquivo de "Exportar configurações" (sem laudos) aplica cabeçalho, logo, listas e modelos,
     // e mesmo ele nunca troca o nome, o cargo e a matrícula do perito deste aparelho.
-    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; quando o mesmo laudo existir nos dois, fica a versão alterada por último.\n\nAs configurações deste aparelho (perito, matrícula, cabeçalho etc.) não serão alteradas.`:'Aplicar as configurações deste arquivo (cabeçalho, logo, listas e modelos)?\n\nO nome, o cargo e a matrícula do perito deste aparelho serão mantidos.'))return;
+    if(!confirm(d.casos.length?`Restaurar ${d.casos.length} laudo(s)? Os laudos são somados aos que já estão neste aparelho; quando o mesmo laudo existir nos dois, fica a versão alterada por último.\n\nAs configurações deste aparelho (perito, matrícula, cabeçalho etc.) não serão alteradas.`:'Aplicar as configurações deste arquivo (cabeçalho, logo, listas e modelos)?\n\nO nome, o cargo e a matrícula do perito deste aparelho serão mantidos.'+(d.cfg&&(d.cfg.catalogoV||1)<DEFAULT_CFG.catalogoV?`\n\nAtenção: os textos do catálogo deste arquivo são de uma versão mais antiga (versão ${d.cfg.catalogoV||1}; o app está na versão ${DEFAULT_CFG.catalogoV}). Substâncias e exames novos do app serão acrescentados, mas textos alterados no arquivo podem estar desatualizados. Confira em Configurações → Textos do catálogo.`:'')))return;
     const trocarCfg=!!d.cfg&&!d.casos.length;
     const mantidos=[],gravados=new Set(); // laudos em que a versão deste aparelho é mais nova que a do backup: ficam como estão
     for(const c of d.casos){const atual=await DB.get('caso:'+c.id);
@@ -2616,6 +2616,21 @@ function renderMarca(){const l=$('#marcaLogo');if(l)l.src=cfg.logo||'modelo/bras
   const linhas=String(cfg.orgLinhas||'').split('\n').map(x=>x.trim()).filter(Boolean);const sig=/POLITEC/i.test(linhas[0]||'')?'POLITEC · ':'';
   const sub=$('#marcaSub');if(sub)sub.textContent=linhas.length>1?sig+linhas[linhas.length-1]:'';document.querySelector('meta[name=theme-color]').content=cfg.cor||'#193DB1'}
 async function salvarCfg(){limparCfg(cfg);await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
+/* Versão dos textos do catálogo e o que, neste aparelho, está diferente do padrão do app (só informação) */
+function textosDiferentes(c){const out=[];
+  const cmp=(lista,padrao,campos,tipo)=>{
+    (c[lista]||[]).forEach(x=>{const d=padrao.find(y=>y.id===x.id);
+      if(!d){out.push(`${tipo} "${x.rotulo||x.id}": criado neste aparelho (não existe no padrão do app)`);return}
+      const dif=campos.filter(([k])=>String(x[k]??'').trim()!==String(d[k]??'').trim()).map(([,n])=>n);
+      if(dif.length)out.push(`${tipo} "${x.rotulo||d.rotulo}": ${dif.join(', ')} diferente${dif.length>1?'s':''} do padrão`)});
+    padrao.forEach(d=>{if(!(c[lista]||[]).some(x=>x.id===d.id))out.push(`${tipo} "${d.rotulo}": excluído neste aparelho (existe no padrão do app)`)})};
+  cmp('subs',DEFAULT_CFG.subs,[['rotulo','nome'],['pos','texto do positivo'],['neg','texto do negativo'],['disc','discussão'],['controlada','marcação "controlada"']],'Substância');
+  cmp('exames',DEFAULT_CFG.exames,[['rotulo','nome'],['texto','texto do exame']],'Protocolo');
+  return out}
+function catalogoHTML(c){const d=textosDiferentes(c);
+  return `<div>Textos do catálogo: <b>versão ${DEFAULT_CFG.catalogoV} do app</b>.</div>`
+    +(d.length?`<div class="hint" style="margin-top:4px">Diferenças deste aparelho em relação ao padrão do app (${d.length}):</div><ul class="hint" style="margin:4px 0 0;padding-left:18px">${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`
+      :'<div class="hint" style="margin-top:4px">Todas as substâncias e protocolos de exame estão iguais ao padrão do app.</div>')}
 function abrirCfg(){
   const c=cfg;const f=(k,lab,cls,ta)=>`<div class="${cls}"><label>${lab}</label>${ta?`<textarea data-cfg="${k}" rows="${ta}">${esc(c[k])}</textarea>`:`<input data-cfg="${k}" value="${esc(c[k])}">`}</div>`;
   $('#cfgBody').innerHTML=`
@@ -2645,6 +2660,8 @@ function abrirCfg(){
    <div class="c12" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm" id="gdCon">Conectar / testar Google Drive</button><button class="sm danger" id="gdDes">Desconectar</button><span class="hint" id="gdSt"></span></div>
    <div class="sec">Listas (uma opção por linha)</div>
    ${[['delegados','Delegados',6],['delegacias','Tipos de delegacia',6],['municipios','Municípios',6],['balancas','Balanças (nomes com Toledo ou AMIRA = kg)',3],['espectrometros','Espectrômetros (texto após "no espectrômetro")',3],['siglasLacre','Siglas de lacre',3]].map(([k,lab,cls])=>`<div class="c${cls}"><label>${lab} (${(c[k]||[]).length})</label><textarea data-lista="${k}" rows="${cls===6?8:3}">${esc((c[k]||[]).join('\n'))}</textarea></div>`).join('')}
+   <div class="sec">Textos do catálogo</div>
+   <div class="c12" id="cfgCatalogo">${catalogoHTML(c)}</div>
    <div class="sec">Substâncias (resultado e discussão)</div>
    <div class="c12" id="cfgSubs">${c.subs.map(subHTML).join('')}</div>
    <div class="c12"><button class="sm" id="addSub">+ Substância</button> <span class="hint">"Controlada" entra no parágrafo da Portaria 344/98; as não controladas (adulterantes) ganham parágrafo próprio.</span></div>
