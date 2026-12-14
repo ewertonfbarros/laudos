@@ -1028,7 +1028,9 @@ function blockHTML(b){
       return `<figure><img src="${b.src}" alt=""${st}><figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`}
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
-let ultimoDoc=null;
+let ultimoDoc=null,previaPendente=false;
+const CELULAR=matchMedia('(max-width:860px)');
+CELULAR.addEventListener('change',()=>{if(!CELULAR.matches&&previaPendente)atualizarPreviewAgora()}); // celular girado/janela alargada: a prévia volta a aparecer
 /* Destaca em amarelo (classe "falta") os campos pendentes, a partir das pendências do laudo e dos campos que sairiam em branco */
 function marcarPendencias(d){try{
   const F=$('#form');if(!F)return;F.querySelectorAll('[data-pf]').forEach(e=>{e.classList.remove('falta');delete e.dataset.pf});
@@ -1082,6 +1084,11 @@ function atualizarBotaoPend(){
 function atualizarPreviewAgora(){
   if(!caso)return;
   const d=montarLaudo(caso);ultimoDoc=d;marcarPendencias(d);
+  $('#warn').innerHTML=d.warnings.map((w,i)=>campoPend(i)?`<li data-w="${i}" class="ir" title="Ir até o campo">${esc(w)}</li>`:`<li>${esc(w)}</li>`).join('');
+  $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
+  // No celular a prévia fica escondida enquanto se edita: as folhas só são montadas quando a aba Prévia é aberta
+  if(CELULAR.matches&&document.body.dataset.view!=='preview'){previaPendente=true;return}
+  previaPendente=false;
   const pv=$('#preview');pv.style.setProperty('--hc',cfg.cor);
   // Prévia paginada em folhas A4, com cabeçalho e rodapé em cada folha (aproximação; o Word/PDF fazem a paginação final)
   pv.innerHTML='';const paginas=[];let corpo=null;
@@ -1096,8 +1103,6 @@ function atualizarPreviewAgora(){
       while(ant&&(ant.dataset.t==='h'||ant.dataset.t==='caption')&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
       nova();levar.forEach(x=>corpo.appendChild(x))}});
   paginas.forEach((f,i)=>{f.querySelector('.ftr').outerHTML=footerHTML(i+1,paginas.length)});
-  $('#warn').innerHTML=d.warnings.map((w,i)=>campoPend(i)?`<li data-w="${i}" class="ir" title="Ir até o campo">${esc(w)}</li>`:`<li>${esc(w)}</li>`).join('');
-  $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
   ajustarZoom();
 }
 const atualizarPreview=debounce(atualizarPreviewAgora,180);
