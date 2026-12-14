@@ -16,7 +16,7 @@ function estDataRef(c) {
 
 /* Técnicas a partir do texto dos exames (vale também para exames criados pelo perito nas Configurações). */
 const EST_TECNICAS = [
-  ['GC-MS', /cromatograf|gc-?ms|cg-?em/i],
+  ['GC-MS', /cromatografia gasosa|gc-?ms|cg-?em/i], // não pega a CCD (cromatografia em camada delgada)
   ['LC-MS/MS', /lc-?ms|cromatografia l[ií]quida/i],
   ['HPLC', /\bhplc\b|clae/i],
   ['FTIR', /infravermelho|ftir/i],
@@ -26,7 +26,7 @@ const EST_TECNICAS = [
   ['Nitrato de prata', /nitrato de prata/i],
   ['Solubilidade', /solubilidade/i],
 ];
-function estTecnicas(m) {
+function estTecnicas(m, comp) {
   let textos;
   if (m.exame === 'livre' && String(m.exameLivre || '').trim()) textos = [m.exameLivre];
   else {
@@ -35,6 +35,8 @@ function estTecnicas(m) {
     textos = ids.map(id => ((cfg.exames || []).find(x => x.id === id) || {}).texto).filter(Boolean);
   }
   (m.exAdic || []).forEach(x => textos.push(typeof x === 'string' ? x : JSON.stringify(x)));
+  // exames adicionais marcados por alíquota (CCD, GC-MS), só nos exames complementares
+  if (comp && typeof EX_ADIC !== 'undefined') (m.aliq || []).forEach(al => EX_ADIC.forEach(x => { if (al && al.ex && al.ex[x.id]) textos.push(x.texto); }));
   const t = textos.join(' ');
   return EST_TECNICAS.filter(([, re]) => re.test(t)).map(([n]) => n);
 }
@@ -97,7 +99,7 @@ function estLinhasDoCaso(c) {
       positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo), porAliq,
       controladaPos: pos.filter(s => s.controlada).map(s => s.rotulo),
       livre: m.exame === 'livre' ? String(m.exameLivre || '').trim() : '',
-      tecnicas: estTecnicas(m),
+      tecnicas: estTecnicas(m, comp),
     });
   });
   return out;
