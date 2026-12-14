@@ -82,6 +82,8 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .chk input{width:auto}
 .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .addbar select{width:auto;max-width:360px}
+#lembreteBackup{margin:8px 10px 0;padding:8px 10px;border:1px solid #e0a800;background:#fff7d6;border-radius:8px;font-size:12.5px;color:#5c3b00}
+#lembreteBackup .lb-b{display:flex;gap:6px;margin-top:6px}#lembreteBackup .lb-b button{flex:1}
 #warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
 #warn li.ir{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}#warn li.ir:hover{color:#7a2e00}
 .pisca{animation:pisca 1.2s ease-out 1}@keyframes pisca{0%,40%{box-shadow:0 0 0 4px #e0a800}100%{box-shadow:0 0 0 0 transparent}}
@@ -246,6 +248,7 @@ aside{background:#f8faff}
       <button id="bNovo" class="pri">+ Novo laudo</button>
       <input id="busca" placeholder="Buscar: nº, protocolo, nome, lacre, data (09/12/2026)…" title="Procura por nº do laudo, protocolo, investigado, autoridade, órgão, nº da requisição/TCO/BO, lacres e datas (requisição, recebimento, encerramento). Vários termos: todos precisam bater.">
     </div>
+    <div id="lembreteBackup" hidden></div>
     <div id="selBar" hidden></div>
     <div id="lista"></div>
     <div class="tools" style="border-top:1px solid var(--line);border-bottom:0">
@@ -1616,7 +1619,7 @@ function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
   $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
-  renderSelBar();
+  renderSelBar();renderLembreteBackup();
 }
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
   const n=selecao.size,vis=laudosVisiveis(),todos=vis.length&&vis.every(x=>selecao.has(x.id));b.hidden=false;
@@ -1780,19 +1783,36 @@ async function salvarArquivos(itens){
   await baixarVarios(files);
   setStatus(n===1?`"${nomes[0]}" salvo no aparelho (pasta Downloads).`:`${n} arquivos salvos no aparelho (pasta Downloads). Se o navegador perguntar, permita baixar vários arquivos.`);return true}
 /* Backup: sempre "Salvar como" (escolhe a pasta a cada vez). O seletor abre antes de montar o arquivo (o navegador exige o toque). */
-async function salvarComoBackup(nome,montar){
+async function salvarComoBackup(nome,montar){ // devolve true quando o arquivo foi salvo/compartilhado (false se cancelado)
   if(IOS){const f=new File([await montar()],nome,{type:'application/json'});
-    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:nome});setStatus('Backup salvo/compartilhado.')}catch(e){if(e.name==='NotAllowedError')botaoCompartilhar(f);else if(e.name!=='AbortError')throw e}return}
-    baixar(f,nome);return}
-  if(!FS_SAVE){baixar(await montar(),nome);setStatus(`"${nome}" salvo (pasta Downloads).`);return}
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:nome});setStatus('Backup salvo/compartilhado.');return true}catch(e){if(e.name==='NotAllowedError'){botaoCompartilhar(f);return true}if(e.name!=='AbortError')throw e;return false}}
+    baixar(f,nome);return true}
+  if(!FS_SAVE){baixar(await montar(),nome);setStatus(`"${nome}" salvo (pasta Downloads).`);return true}
   let h;try{h=await showSaveFilePicker({suggestedName:nome,id:'backup',types:[{description:'Backup do app',accept:{'application/json':['.json']}}]})}
-  catch(e){if(e.name==='AbortError'){setStatus('Backup cancelado.');return}throw e}
-  const w=await h.createWritable();await w.write(await montar());await w.close();setStatus(`Backup salvo: "${h.name}".`)}
+  catch(e){if(e.name==='AbortError'){setStatus('Backup cancelado.');return false}throw e}
+  const w=await h.createWritable();await w.write(await montar());await w.close();setStatus(`Backup salvo: "${h.name}".`);return true}
 
 /* ================= Backup ================= */
 function baixar(blob,nome){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 $('#bExp').onclick=()=>salvarComoBackup(`backup-laudos-${new Date().toISOString().slice(0,10)}.json`,async()=>{const casos=[];for(const x of indice){const c=await DB.get('caso:'+x.id);if(c)casos.push(c)}
-  return new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos})],{type:'application/json'})}).catch(e=>alert('Erro ao salvar o backup: '+e.message));
+  return new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos})],{type:'application/json'})})
+  .then(ok=>{if(ok){ultimoBackup={em:Date.now()};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}}).catch(e=>alert('Erro ao salvar o backup: '+e.message));
+/* ---- Lembrete de backup: os laudos ficam só neste aparelho. Avisa quando há laudos novos ou alterados desde o último
+   backup e já se passaram 7 dias, ou quando são 50 laudos novos (o que vier primeiro); sem backup registrado, avisa logo. ---- */
+const BACKUP_DIAS=7,BACKUP_LAUDOS=50;
+let ultimoBackup=null; // {em: data do último backup, adiadoAte: "lembrar depois"}
+function renderLembreteBackup(){const el=$('#lembreteBackup');if(!el)return;
+  const ub=ultimoBackup||{},em=ub.em||0,agora=Date.now();
+  const alterados=indice.filter(x=>(x.atualizadoEm||0)>em).length,novos=indice.filter(x=>(x.criadoEm||0)>em).length;
+  const dias=em?Math.floor((agora-em)/864e5):0;
+  const mostrar=alterados>0&&(!ub.adiadoAte||agora>=ub.adiadoAte)&&(!em||dias>=BACKUP_DIAS||novos>=BACKUP_LAUDOS);
+  el.hidden=!mostrar;if(!mostrar){el.innerHTML='';return}
+  const pl=alterados===1?'':'s',quando=!em?'Nenhum backup feito neste aparelho.':`Último backup ${dias?`há ${dias} dia${dias===1?'':'s'}`:'hoje'}.`;
+  el.innerHTML=`💾 <b>${quando}</b> ${alterados} laudo${pl} ${em?`novo${pl} ou alterado${pl} desde então`:`sem cópia`}. Os laudos ficam só neste aparelho.
+    <div class="lb-b"><button class="pri sm" data-lb="fazer">Fazer backup</button><button class="sm" data-lb="depois" title="Lembrar de novo amanhã">Depois</button></div>`}
+$('#lembreteBackup').addEventListener('click',e=>{const b=e.target.closest('[data-lb]');if(!b)return;
+  if(b.dataset.lb==='fazer')$('#bExp').click();
+  else{ultimoBackup={...(ultimoBackup||{}),adiadoAte:Date.now()+864e5};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}});
 $('#bImp').onclick=()=>$('#fImp').click();
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
@@ -2877,7 +2897,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<10)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
-  indice=(await DB.get('indice'))||[];
+  indice=(await DB.get('indice'))||[];ultimoBackup=(await DB.get('ultimoBackup'))||null;
   (async()=>{let m=0;for(const x of indice){if('busca' in x)continue;const c=await DB.get('caso:'+x.id);if(c)Object.assign(x,entradaIndice(c));else x.busca='';m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta protocolo e texto de busca
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
   if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
