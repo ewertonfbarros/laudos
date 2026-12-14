@@ -83,6 +83,9 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .addbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .addbar select{width:auto;max-width:360px}
 #warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
+#warn li.ir{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}#warn li.ir:hover{color:#7a2e00}
+.pisca{animation:pisca 1.2s ease-out 1}@keyframes pisca{0%,40%{box-shadow:0 0 0 4px #e0a800}100%{box-shadow:0 0 0 0 transparent}}
+#bPend{display:none}
 #previewWrap{overflow:auto;background:#e6e9ef;padding:14px;border-left:1px solid var(--line);min-height:0}
 .pv-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
 #preview{width:210mm;transform-origin:top left}
@@ -208,6 +211,8 @@ aside{background:#f8faff}
   #mnav{display:flex;position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid var(--line);z-index:5}
   #mnav button{flex:1;border:0;border-radius:0;background:#fff;font-size:13px;color:var(--mut)}
   #mnav button.on{color:var(--c);font-weight:700;border-top:3px solid var(--c)}
+  body[data-view="form"] #form{padding-bottom:70px} /* espaço para o botão de pendências não cobrir o último campo */
+  body[data-view="form"] #bPend:not([hidden]){display:block;position:fixed;right:12px;bottom:66px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;font-weight:600;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
 }
 @media print{
   body>*:not(#print-root){display:none!important}
@@ -1012,9 +1017,10 @@ let ultimoDoc=null;
 /* Destaca em amarelo (classe "falta") os campos pendentes, a partir das pendências do laudo e dos campos que sairiam em branco */
 function marcarPendencias(d){try{
   const F=$('#form');if(!F)return;F.querySelectorAll('[data-pf]').forEach(e=>{e.classList.remove('falta');delete e.dataset.pf});
-  const sel=new Set(),M=caso.materiais||[],idx=l=>M.findIndex((_,i)=>letra(i)===l);
+  const todos=new Set(),M=caso.materiais||[],idx=l=>M.findIndex((_,i)=>letra(i)===l);let sel;
   const mat=(l,k)=>{const i=idx(l);if(i>=0)sel.add(`[data-mi="${i}"][data-mk="${k}"]`)};
-  (d.warnings||[]).forEach(w=>{let m;
+  pendSel=[];
+  (d.warnings||[]).forEach((w,wi)=>{let m;sel=new Set();pendSel[wi]=sel;
     if(/nº do laudo/.test(w))sel.add('[data-num="seq"]');
     else if(/^Autoridade requisitante/.test(w))sel.add('[data-k="autoridade"]');
     else if(/^Documento solicitante/.test(w))sel.add('[data-k="docNumero"]');
@@ -1030,7 +1036,9 @@ function marcarPendencias(d){try{
     else if(/lacre de devolução|Devolução em envelopes/.test(w))sel.add('[data-k="lacreDevolucao"]');
     else if(/encaminhamento/.test(w))sel.add('[data-k="lacreEncComp"]');
     else if(/Protocolo do exame complementar/.test(w))sel.add('[data-pc="num"]');
-    else if(/encerramento/.test(w)){if(!caso.encData)sel.add('[data-k="encData"]');if(!caso.encHora)sel.add('[data-k="encHora"]')}});
+    else if(/encerramento/.test(w)){if(!caso.encData)sel.add('[data-k="encData"]');if(!caso.encHora)sel.add('[data-k="encHora"]')}
+    sel.forEach(q=>todos.add(q))});
+  sel=todos;
   // campos do Histórico que sairiam em branco ("________")
   if(!String(caso.protocolo||'').trim())sel.add('[data-prot="num"]');
   if(!String(caso.autoridade||'').trim())sel.add('[data-k="autoridade"]');
@@ -1038,7 +1046,24 @@ function marcarPendencias(d){try{
   if(!caso.docData)sel.add('[data-k="docData"]');
   if(!caso.recebData)sel.add('[data-k="recebData"]');
   sel.forEach(q=>F.querySelectorAll(q).forEach(e=>{if(e.disabled)return;e.classList.add('falta');e.dataset.pf='1'}));
-}catch(e){}}
+}catch(e){}finally{atualizarBotaoPend()}}
+/* ---- Ir até a pendência: toque na lista da Prévia ou no botão "Próxima pendência" (celular) ---- */
+let pendSel=[]; // seletores dos campos de cada pendência da lista (mesma ordem de d.warnings)
+const campoPend=w=>{const s=pendSel[w];if(!s)return null;for(const q of s){const e=[...F.querySelectorAll(q)].find(x=>!x.disabled);if(e)return e}return null};
+function irAoCampo(e){
+  if(!e)return;const celular=matchMedia('(max-width:860px)').matches;
+  if(celular&&document.body.dataset.view!=='form')mudarVista('form');
+  requestAnimationFrame(()=>{e.scrollIntoView({block:'center',behavior:'smooth'});
+    const it=e.closest('[data-item]');if(it)ativar(+it.dataset.item);
+    if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)&&e.type!=='file'&&!celular)e.focus({preventScroll:true}); // no celular não abre o teclado sozinho
+    e.classList.remove('pisca');void e.offsetWidth;e.classList.add('pisca')})}
+$('#warn').addEventListener('click',ev=>{const li=ev.target.closest('li[data-w]');if(li)irAoCampo(campoPend(+li.dataset.w))});
+function atualizarBotaoPend(){
+  let b=$('#bPend');const n=F.querySelectorAll('.falta').length;
+  if(!b){b=document.createElement('button');b.id='bPend';b.type='button';b.title='Ir para o próximo campo pendente (em amarelo)';
+    b.onclick=()=>{const fs=[...F.querySelectorAll('.falta')];if(!fs.length)return;const topo=F.getBoundingClientRect().top+F.clientHeight*0.5+5;
+      irAoCampo(fs.find(x=>x.getBoundingClientRect().top>topo)||fs[0])};document.body.appendChild(b)}
+  b.hidden=!n;b.textContent=`⚠ ${n} pendente${n>1?'s':''} ›`}
 function atualizarPreviewAgora(){
   if(!caso)return;
   const d=montarLaudo(caso);ultimoDoc=d;marcarPendencias(d);
@@ -1056,7 +1081,7 @@ function atualizarPreviewAgora(){
       while(ant&&(ant.dataset.t==='h'||ant.dataset.t==='caption')&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
       nova();levar.forEach(x=>corpo.appendChild(x))}});
   paginas.forEach((f,i)=>{f.querySelector('.ftr').outerHTML=footerHTML(i+1,paginas.length)});
-  $('#warn').innerHTML=d.warnings.map(w=>`<li>${esc(w)}</li>`).join('');
+  $('#warn').innerHTML=d.warnings.map((w,i)=>campoPend(i)?`<li data-w="${i}" class="ir" title="Ir até o campo">${esc(w)}</li>`:`<li>${esc(w)}</li>`).join('');
   $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
   ajustarZoom();
 }
