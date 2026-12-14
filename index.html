@@ -28,6 +28,7 @@ label{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
 .status{font-size:12px;color:var(--mut)}
 .layout{display:grid;grid-template-columns:230px minmax(480px,1fr) minmax(420px,46%);height:calc(100% - 52px)}
 aside{border-right:1px solid var(--line);background:#fff;display:flex;flex-direction:column;min-height:0}
+aside .filtro-tipo{display:flex;gap:4px}aside .filtro-tipo button{flex:1 1 auto;min-width:0;padding:4px 3px;font-size:12px;white-space:nowrap}aside .filtro-tipo button.on{background:var(--c);border-color:var(--c);color:#fff}
 aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line)}
 #lista{overflow:auto;flex:1}
 #lista .it{padding:8px 10px;border-bottom:1px solid #eef0f4;cursor:pointer}
@@ -250,6 +251,7 @@ aside{background:#f8faff}
     <div class="tools">
       <button id="bNovo" class="pri">+ Novo laudo</button>
       <input id="busca" placeholder="Buscar: nº, protocolo, nome, lacre, data (09/12/2026)…" title="Procura por nº do laudo, protocolo, investigado, autoridade, órgão, nº da requisição/TCO/BO, lacres e datas (requisição, recebimento, encerramento). Vários termos: todos precisam bater.">
+      <div class="filtro-tipo" id="filtroTipo" title="Mostrar só um tipo de laudo"><button data-ft="" class="on">Todos</button><button data-ft="padrao">Padrão</button><button data-ft="complementar">Complementares</button></div>
     </div>
     <div id="lembreteBackup" hidden></div>
     <div id="selBar" hidden></div>
@@ -1686,14 +1688,15 @@ function textoBusca(c){const M=c.materiais||[];
   return normBusca([c.numero,c.protocolo,c.protPreliminar,c.investigados,c.vitimas,c.autoridade,c.orgao,c.docNumero,c.lacreDevolucao,c.lacreEncComp,c.protComp,
     ...(c.infos||[]).map(i=>i.numero),...M.map(m=>m.lacre),...M.map(m=>m.fitaLacre),
     ...[c.docData,c.recebData,c.encData,c.criadoEm,c.atualizadoEm].map(dataBR)].filter(Boolean).join(' | '))}
-const entradaIndice=c=>({id:c.id,numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm,geradoEm:c.geradoEm||0,alteradoAposGerar:!!c.alteradoAposGerar,busca:textoBusca(c)});
+const entradaIndice=c=>({id:c.id,modo:c.modo==='complementar'?'complementar':'padrao',numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm,geradoEm:c.geradoEm||0,alteradoAposGerar:!!c.alteradoAposGerar,busca:textoBusca(c)});
 function casaBusca(x,q){const b=x.busca||normBusca([x.numero,x.protocolo,x.investigados].join(' ')),bd=b.replace(/[^0-9a-z]/g,'');
   return q.split(/\s+/).filter(Boolean).every(t=>{
     let m;if((m=t.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/))){ // data: 9/12, 09/12/2026, 9-12-26
       const d=`${pad2(+m[1])}/${pad2(+m[2])}`+(m[3]?'/'+(m[3].length===2?'20'+m[3]:m[3]):'');return b.includes(d)}
     if(b.includes(t))return true;const td=t.replace(/[^0-9a-z]/g,'');return td.length>=3&&bd.includes(td)})} // lacre/protocolo sem pontos e barras
+let filtroTipo=''; // '' = todos; 'padrao' ou 'complementar'
 function laudosVisiveis(){const q=normBusca($('#busca').value).trim();
-  return ordemLaudos().filter(x=>!q||casaBusca(x,q))}
+  return ordemLaudos().filter(x=>(!filtroTipo||(x.modo||'padrao')===filtroTipo)&&(!q||casaBusca(x,q)))}
 function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
@@ -1708,6 +1711,8 @@ function entrarSelecao(id){if(!selecao)selecao=new Set();selecao.add(id);try{nav
 function alternarSelecao(id){if(selecao.has(id))selecao.delete(id);else selecao.add(id);renderLista()}
 function sairSelecao(){selecao=null;renderLista()}
 $('#busca').addEventListener('input',renderLista);
+$('#filtroTipo').addEventListener('click',e=>{const b=e.target.closest('[data-ft]');if(!b)return;filtroTipo=b.dataset.ft;
+  $('#filtroTipo').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));renderLista()});
 // Toque abre o laudo; toque longo (ou clique direito) entra no modo de seleção de vários laudos
 let toqueLongo=null;
 $('#lista').addEventListener('pointerdown',e=>{const it=e.target.closest('[data-id]');toqueLongo=null;if(!it||e.button>0)return;
@@ -2981,7 +2986,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<10)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];ultimoBackup=(await DB.get('ultimoBackup'))||null;
-  (async()=>{let m=0;for(const x of indice){if('busca' in x)continue;const c=await DB.get('caso:'+x.id);if(c)Object.assign(x,entradaIndice(c));else x.busca='';m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta protocolo e texto de busca
+  (async()=>{let m=0;for(const x of indice){if('busca' in x&&'modo' in x)continue;const c=await DB.get('caso:'+x.id);if(c)Object.assign(x,entradaIndice(c));else{x.busca='';x.modo='padrao'}m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta protocolo, texto de busca e tipo de laudo
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
   if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
   const at=await DB.get('atual');
