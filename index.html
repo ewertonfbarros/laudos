@@ -84,6 +84,8 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .addbar select{width:auto;max-width:360px}
 #lembreteBackup{margin:8px 10px 0;padding:8px 10px;border:1px solid #e0a800;background:#fff7d6;border-radius:8px;font-size:12.5px;color:#5c3b00}
 #lembreteBackup .lb-b{display:flex;gap:6px;margin-top:6px}#lembreteBackup .lb-b button{flex:1}
+#avisoGerado{margin:0 0 10px;padding:8px 10px;border:1px solid #e0a800;background:#fff7d6;border-radius:8px;font-size:13px;color:#5c3b00}
+#lista .gerado{font-style:normal;color:var(--ok)}#lista .gerado.alt{color:var(--warn)}
 #warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
 #warn li.ir{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}#warn li.ir:hover{color:#7a2e00}
 .pisca{animation:pisca 1.2s ease-out 1}@keyframes pisca{0%,40%{box-shadow:0 0 0 4px #e0a800}100%{box-shadow:0 0 0 0 transparent}}
@@ -513,7 +515,17 @@ async function gravarCaso(){
   }catch(err){setStatus('Erro ao salvar: '+err.message)}
 }
 const salvarCaso=debounce(gravarCaso,500);
-function alterado(){if(caso)delete caso._vazio;setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
+/* ---- Situação do laudo: guarda quando o Word/PDF foi gerado; editar depois mostra aviso para gerar de novo ---- */
+const dataHoraCurta=t=>{const d=new Date(t);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+function renderAvisoGerado(){const el=$('#avisoGerado');if(!el)return;const mostra=!!(caso&&caso.geradoEm&&caso.alteradoAposGerar);el.hidden=!mostra;
+  el.innerHTML=mostra?`⚠ Este laudo já foi gerado em ${dataHoraCurta(caso.geradoEm)} e foi alterado depois. Gere de novo depois de alterar, para o arquivo entregue ficar igual ao laudo.`:''}
+async function marcarGerado(ids){const agora=Date.now();
+  for(const id of ids){
+    if(caso&&caso.id===id){caso.geradoEm=agora;caso.alteradoAposGerar=false;renderAvisoGerado();if(!caso._vazio)await gravarCaso().catch(()=>{});continue}
+    const c=await DB.get('caso:'+id);if(!c)continue;c.geradoEm=agora;c.alteradoAposGerar=false;await DB.set('caso:'+id,c); // não muda a data de alteração
+    const i=indice.findIndex(x=>x.id===id);if(i>=0)indice[i]=entradaIndice(c)}
+  await DB.set('indice',indice).catch(()=>{});renderLista()}
+function alterado(){if(caso)delete caso._vazio;if(caso&&caso.geradoEm&&!caso.alteradoAposGerar){caso.alteradoAposGerar=true;renderAvisoGerado()}setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
 
 /* ================= Geração dos textos ================= */
 function textoEmbalagem(m,n){
@@ -1164,6 +1176,7 @@ function renderForm(){
   const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
   $('#form').innerHTML=`
   ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
+  <div id="avisoGerado" hidden></div>
   <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid">
     <div class="c12"><label>Tipo de laudo</label><select data-k="modo" data-rf>${opt([['padrao','Padrão (porções, massa inicial e devolução)'],['complementar','Exames complementares (alíquotas em tubos cônicos, sem devolução)']],c.modo||'padrao')}</select></div>
     ${(()=>{const n=partesNumero(c.numero),p=partesProtocolo(c.protocolo);
@@ -1214,7 +1227,7 @@ function renderForm(){
     <div class="fim-bts"><button class="pri" data-act="docSalvar">💾 Salvar Word</button><button class="pri" data-act="pdfSalvar">💾 Salvar PDF</button>
     <button data-act="docComp">📤 Compartilhar Word</button><button data-act="pdfComp">📤 Compartilhar PDF</button></div>
     ${ajudaSalvarHTML()}</div>`;
-  renderItens();
+  renderItens();renderAvisoGerado();
 }
 
 /* ---- Nº do laudo (prefixo fixo + ano + sequencial) e protocolo (nº + ano) ---- */
@@ -1607,7 +1620,7 @@ function textoBusca(c){const M=c.materiais||[];
   return normBusca([c.numero,c.protocolo,c.protPreliminar,c.investigados,c.vitimas,c.autoridade,c.orgao,c.docNumero,c.lacreDevolucao,c.lacreEncComp,c.protComp,
     ...(c.infos||[]).map(i=>i.numero),...M.map(m=>m.lacre),...M.map(m=>m.fitaLacre),
     ...[c.docData,c.recebData,c.encData,c.criadoEm,c.atualizadoEm].map(dataBR)].filter(Boolean).join(' | '))}
-const entradaIndice=c=>({id:c.id,numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm,busca:textoBusca(c)});
+const entradaIndice=c=>({id:c.id,numero:c.numero,protocolo:c.protocolo,investigados:c.investigados,criadoEm:c.criadoEm,atualizadoEm:c.atualizadoEm,geradoEm:c.geradoEm||0,alteradoAposGerar:!!c.alteradoAposGerar,busca:textoBusca(c)});
 function casaBusca(x,q){const b=x.busca||normBusca([x.numero,x.protocolo,x.investigados].join(' ')),bd=b.replace(/[^0-9a-z]/g,'');
   return q.split(/\s+/).filter(Boolean).every(t=>{
     let m;if((m=t.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/))){ // data: 9/12, 09/12/2026, 9-12-26
@@ -1618,7 +1631,7 @@ function laudosVisiveis(){const q=normBusca($('#busca').value).trim();
 function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
-  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
   renderSelBar();renderLembreteBackup();
 }
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
@@ -1670,7 +1683,7 @@ async function gerarVarios(tipo,acao){
         const rot=rotuloLaudo(c);
         if((c.materiais||[]).some(devInvalida)){bloq.push(rot);continue}
         const d=montarLaudo(c);if(d.warnings.length)pend.push(`${rot}: ${d.warnings.length} pendência(s)`);
-        usados.add(nome.toLowerCase());docs.push({d,nome,data:estDataRef(c)});
+        usados.add(nome.toLowerCase());docs.push({d,nome,data:estDataRef(c),id:c.id});
       }finally{caso=atual}
     }
   }finally{caso=atual}
@@ -1683,7 +1696,7 @@ async function gerarVarios(tipo,acao){
   const files=[];
   for(const [k,x] of docs.entries()){setStatus(`Gerando ${TIPO} ${k+1} de ${docs.length}…`);
     const blob=tipo==='pdf'?await montarPdf(x.d):docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
-  if(await entregarVarios(files,acao,docs.map(x=>x.data))){files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
+  if(await entregarVarios(files,acao,docs.map(x=>x.data))){await marcarGerado(docs.map(x=>x.id));files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
 }
 async function entregarVarios(files,acao,datas=[]){
   const n=files.length,nomes=files.map(f=>f.name);
@@ -1712,7 +1725,7 @@ function escolhaIOS(files){
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
-function duplicarLaudo(){const n=clone(caso);delete n._vazio;n.fotosLacre=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+function duplicarLaudo(){const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;n.fotosLacre=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
 async function excluirLaudoAberto(){
   if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
@@ -2623,7 +2636,7 @@ async function gerarDocx(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
   const blob=docxBlob(d);
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=false}await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}
 }
 function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
@@ -2821,7 +2834,7 @@ async function gerarPdf(acao='salvar'){
   if(bloqueioMassa())return;
   atualizarPreviewAgora();const d=ultimoDoc;
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
-  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}}
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=false}await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}}
 
 /* ================= Google Drive (OAuth do Google por redirecionamento, sem bibliotecas externas) =================
    O perito cria uma vez um "ID do cliente OAuth" (aplicativo da Web) no Google Cloud e cola em Configurações.
