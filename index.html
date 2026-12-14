@@ -690,6 +690,12 @@ const valoresSub=(m,sid,c)=>divAl(m,c)?aliqsDe(m).map((_,k)=>resAliq(m,k,sid)):[
 const algumP=(m,sid,c)=>valoresSub(m,sid,c).includes('P'); // positivo no material ou em ao menos uma alíquota
 const divIguais=m=>{const A=aliqsDe(m);return Object.keys(m.res||{}).filter(id=>m.res[id]).every(id=>A.every((_,k)=>resAliq(m,k,id)===resAliq(m,0,id)))};
 const semPosAl=m=>divAl(m)&&aliqsDe(m).some((_,k)=>!Object.keys(m.res||{}).some(id=>resAliq(m,k,id)==='P')); // alguma alíquota sem positivo
+// Exames adicionais por alíquota (só exames complementares): CCD e GC-MS, marcados em m.aliq[k].ex
+const EX_ADIC=[
+  {id:'ccd',rotulo:'CCD',texto:'à cromatografia em camada delgada (CCD)'},
+  {id:'gcms',rotulo:'GC-MS',texto:'à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), em cromatógrafo modelo 7890 A da marca AGILENT TECHNOLOGIES acoplado a espectrômetro de massas modelo 5975 C da marca AGILENT TECHNOLOGIES'}];
+const exAliq=(m,k,c)=>{if(!ehComp(c)||!m||ehObj(m))return[];const a=aliqsDe(m)[k];return EX_ADIC.filter(x=>a&&a.ex&&a.ex[x.id]).map(x=>x.id)};
+const usaExAdic=(c,id)=>ehComp(c)&&(c.materiais||[]).some(m=>!ehObj(m)&&aliqsDe(m).some((_,k)=>exAliq(m,k,c).includes(id)));
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]&&!ehPrelim(m,s)&&algumP(m,s.id)); // só positivo definitivo conta
 // material sem exame no plantão (sem técnica de triagem): vai inteiro ou em alíquotas para exame complementar
 const semEx=m=>!ehComp()&&!ehObj(m)&&!!m.semExame;
@@ -853,6 +859,16 @@ function montarLaudo(c){
       r.push(T(k?t:t.charAt(0).toUpperCase()+t.slice(1)),...listaRuns([x]))});
     return{pa:nAl(l)>1,runs:r}};
   gE.forEach(g=>{const sj=comp?sujeito(g.l):sujeitoNum(g.l);P([...sj.runs,T(sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
+  if(comp){ // exames adicionais (CCD, GC-MS) marcados por alíquota
+    const inteiros=[],parciais=[]; // material com todas as alíquotas iguais entra junto com outros materiais; senão, alíquotas listadas
+    mats.forEach((m,i)=>{if(ehObj(m))return;const A=aliqsDe(m),gs=[];
+      A.forEach((_,k)=>{const ex=exAliq(m,k,c);if(!ex.length)return;const key=ex.join('+');let g=gs.find(x=>x.key===key);if(!g)gs.push(g={key,al:[]});g.al.push(k)});
+      if(gs.length===1&&gs[0].al.length===A.length){let g=inteiros.find(x=>x.key===gs[0].key);if(!g)inteiros.push(g={key:gs[0].key,l:[],i});g.l.push(L[i])}
+      else gs.forEach(g=>parciais.push({key:g.key,i,al:g.al.map(k=>rotAliq(L[i],k,A.length))}))});
+    const txEx=key=>{const t=key.split('+').map(id=>EX_ADIC.find(x=>x.id===id).texto);return t.length>1?t.slice(0,-1).join(', ')+' e '+t[t.length-1]:t[0]};
+    [...inteiros,...parciais].sort((x,y)=>x.i-y.i).forEach(g=>{ // na ordem dos materiais
+      if(g.l){const sj=sujeito(g.l);P([...sj.runs,T(sj.pa?' foram submetidas, ainda, ':' foi submetida, ainda, '),T(txEx(g.key)+'.')],{ind:'first'});return}
+      const pa=g.al.length>1;P([T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns([L[g.i]]),T(pa?' foram submetidas, ainda, ':' foi submetida, ainda, '),T(txEx(g.key)+'.')],{ind:'first'})})}
   mats.forEach((m,i)=>{if(!semEx(m))return;const n=nAliqDe(m);
     P([T('O Material '),...listaRuns([L[i]]),T(' não foi submetido a exames preliminares, uma vez que não há técnica de triagem aplicável ao tipo de material questionado, '+(m.encTodo?'tendo sido integralmente encaminhado para exame complementar.':n>1?`tendo sido separadas ${pad2(n)} (${extenso(n,true)}) alíquotas para exame complementar.`:'tendo sido separada alíquota para exame complementar.'))],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
@@ -1019,6 +1035,8 @@ function montarLaudo(c){
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado para a medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
    ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')],[Bd('TESTE DE SOLUBILIDADE:'),T(' Ensaio que avalia a capacidade de uma substância de se dissolver, ou de se misturar, em determinado solvente, como a água, auxiliando na caracterização de solventes orgânicos.')]]:[]),
    [Bd('Espectroscopia infravermelho com Transformada de Fourier (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro no infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al,'),T(' 2009).')],
+   ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
+   ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando os mesmos sujeitos a confirmações com exames definitivos com a devida corroboração dos resultados. Em particular, o teste colorimétrico de '),It('Scott'),T(' (para cocaína) é considerado o resultado positivo a partir do resultado de uma coloração azulada do reagente quando em contato com o analito. Já o teste colorimétrico de '),It('Fast Blue Salt B'),T(' (para maconha) é considerado o resultado positivo quando uma coloração avermelhada/violeta é formada com a reação do mesmo com o analito extraído da planta (UNODC, 2009; 2012).')],
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado. (SENASP, 2013).')],
    [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
@@ -1423,6 +1441,7 @@ function itemHTML(m,i){
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
          ${comp&&aliqsDe(m).length>1?`<div class="div-al"><label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="divAliq" data-rr ${m.divAliq?'checked':''}> Resultados divergentes entre alíquotas</label>${m.divAliq?tabelaDiv(m,i):''}</div>`:''}
+         ${comp?tabelaExAdic(m,i):''}
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
        ${(semPositivo(m)&&!temPrelim(m)||semPosAl(m))&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
@@ -1431,6 +1450,9 @@ function itemHTML(m,i){
          ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}`:''}</div>`:''}`}`}
      </div></div></div>`;
 }
+// exames adicionais por alíquota (CCD, GC-MS): uma linha por exame, uma coluna por alíquota
+function tabelaExAdic(m,i){const L=letra(i),A=aliqsDe(m);
+  return `<div class="div-al"><label style="margin-top:6px">Exames adicionais (marque as alíquotas submetidas)</label><div class="div-tab"><table><thead><tr><th></th>${A.map((_,k)=>`<th>${rotAliq(L,k,A.length)}</th>`).join('')}</tr></thead><tbody>${EX_ADIC.map(x=>`<tr><td>${x.rotulo}</td>${A.map((_,k)=>`<td><input type="checkbox" data-exal="${x.id}" data-mi="${i}" data-k="${k}" ${exAliq(m,k).includes(x.id)?'checked':''} title="${rotAliq(L,k,A.length)}: ${x.rotulo}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`}
 // tabela dos resultados divergentes: uma linha por substância marcada, uma coluna por alíquota
 function tabelaDiv(m,i){const L=letra(i),A=aliqsDe(m),subs=cfg.subs.filter(s=>m.res&&m.res[s.id]);
   if(!subs.length)return'<div class="hint">Marque acima as substâncias examinadas; depois indique aqui o resultado de cada alíquota.</div>';
@@ -1577,6 +1599,8 @@ F.addEventListener('click',async e=>{
   const pb=e.target.closest('[data-prelim]');
   if(pb){const m=caso.materiais[+pb.dataset.mi],sid=pb.dataset.prelim;m.prelim=m.prelim||{};
     if(m.prelim[sid])delete m.prelim[sid];else m.prelim[sid]=true;renderItens();alterado();return}
+  const xa=e.target.closest('[data-exal]');
+  if(xa){const m=caso.materiais[+xa.dataset.mi],a=aliqsDe(m)[+xa.dataset.k];a.ex=a.ex||{};if(xa.checked)a.ex[xa.dataset.exal]=true;else delete a.ex[xa.dataset.exal];renderItens();alterado();return}
   const dv=e.target.closest('[data-dival]');
   if(dv){const m=caso.materiais[+dv.dataset.mi],sid=dv.dataset.dival,k=+dv.dataset.k,a=aliqsDe(m)[k],nv=resAliq(m,k,sid)==='P'?'N':'P';
     a.res=a.res||{};if(nv===m.res[sid])delete a.res[sid];else a.res[sid]=nv;renderItens();alterado();return}
