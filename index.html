@@ -60,6 +60,12 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .item-h .letra{font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
 .item-h select{width:auto;max-width:330px}
 .item-h .sp{flex:1}
+/* material visível fixo no topo da edição (aparece quando o cabeçalho do material sai da tela) */
+#matFixo{position:sticky;top:-14px;height:0;z-index:4} /* -padding do #form: a faixa encosta no topo da área de edição */
+#matFixo .mf{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#fff;border:1px solid var(--c);border-radius:0 0 10px 10px;box-shadow:0 2px 8px #0b1f6b2e;font-size:13px;white-space:nowrap;overflow:hidden}
+#matFixo .mf[hidden]{display:none}
+#matFixo .letra{font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
+#matFixo .mf span{overflow:hidden;text-overflow:ellipsis}
 .item-b{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:10px}
 .fotos{display:flex;flex-direction:column;gap:6px}
 .drop{border:2px dashed var(--line);border-radius:8px;min-height:110px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--mut);cursor:pointer;padding:6px}
@@ -204,6 +210,7 @@ aside{background:#f8faff}
   body[data-view="form"] .layout>#form{display:block}
   body[data-view="preview"] .layout>#previewWrap{display:block}
   #form{padding:10px}
+  #matFixo{top:-10px}
   .card{padding:10px}
   .grid>*{grid-column:span 12!important}
   .grid>.c2,.grid>.c3{grid-column:span 6!important}
@@ -1262,6 +1269,7 @@ function renderForm(){
   const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
   $('#form').innerHTML=`
   ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
+  <div id="matFixo"><div class="mf" hidden></div></div>
   <div id="avisoGerado" hidden></div>
   <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid">
     <div class="c12"><label>Tipo de laudo</label><select data-k="modo" data-rf>${opt([['padrao','Padrão (porções, massa inicial e devolução)'],['complementar','Exames complementares (alíquotas em tubos cônicos, sem devolução)']],c.modo||'padrao')}</select></div>
@@ -1503,7 +1511,7 @@ function massaHint(m){if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).
     const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
-function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal()}
+function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
 /* Foto do lacre de entrada (envelope como recebido): presa ao material (campo do lacre); no laudo, citada onde o envelope aparece */
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
@@ -1537,6 +1545,27 @@ function aoMudarTipo(m){
     m.exame='';m.res={}; /* nenhum resultado pré-marcado: o perito seleciona */if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
 
 const F=$('#form');
+// Material visível fixo no topo: ao rolar, mostra a letra e a massa do material que está na tela (o cabeçalho do item some ao rolar)
+const TIPO_CURTO={solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
+function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);return 'Objeto'+(objModo(m)!=='livre'&&o?': '+o[1]:'')}
+  const p=[TIPO_CURTO[m.tipo]||''];
+  if(ehComp()){const A=aliqsDe(m),v=A.map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));p.push(A.length+' alíquota(s)');if(v.length)p.push('massa '+fmtMassa(v.reduce((a,b)=>a+b,0),'g'))}
+  else if(!resquicio(m)){const a=parseNum(m.massa),b=parseNum(m.massaDev),vol=liqVol(m),u=vol?uVol(m):(m.unid==='kg'?'kg':'g'),f=x=>vol?fmtVol(x,u):fmtMassa(x,u);
+    p.push(isNaN(a)?(vol?'volume não informado':'massa não informada'):(vol?'volume ':'massa ')+f(a));if(!semDev(m)&&!isNaN(b))p.push('devolução '+f(b))}
+  else p.push('resquício');
+  return p.filter(Boolean).join(' · ')}
+let _mfRaf=0;
+function atualizarMatFixo(){_mfRaf=0;const bar=F.querySelector('#matFixo .mf');if(!bar||!caso)return;
+  const topo=F.getBoundingClientRect().top;let achado=null;
+  for(const el of F.querySelectorAll('#itens>.item')){const r=el.getBoundingClientRect();if(r.top>=topo)break; // cabeçalho ainda visível: não precisa da faixa
+    if(r.bottom>topo+40){achado=el;break}}
+  if(!achado){bar.hidden=true;return}
+  const i=+achado.dataset.item,m=caso.materiais[i];if(!m){bar.hidden=true;return}
+  const h=`<b class="letra">${letra(i)}</b><b>Material “${letra(i)}”</b><span>${esc(matFixoTxt(m))}</span>`;
+  if(bar.innerHTML!==h)bar.innerHTML=h;bar.hidden=false}
+const agendarMatFixo=()=>{if(!_mfRaf)_mfRaf=requestAnimationFrame(atualizarMatFixo)};
+F.addEventListener('scroll',agendarMatFixo,{passive:true});
+F.addEventListener('input',agendarMatFixo);F.addEventListener('change',agendarMatFixo);
 function onEdit(e){
   const el=e.target;if(!el.dataset)return;
   if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
