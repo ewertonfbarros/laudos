@@ -44,9 +44,15 @@ function estTecnicas(m, comp) {
 /* Exames realizados = alíquotas × técnicas (cada técnica conta como um exame; o colorimétrico conta 1, mesmo com vários reagentes).
    Modo padrão: alíquotas pela amostragem hipergeométrica (ou o nº informado); complementar: um por tubo.
    CCD e GC-MS marcados por alíquota (complementar) contam só nas alíquotas marcadas. Sem exame = 0. */
-function estNumExames(m, comp) {
+/* Alíquotas retiradas para exame: modo padrão pela amostragem hipergeométrica (ou o nº informado no material;
+   planta in natura também, sobre os espécimes); complementar: um por tubo recebido; sem exame = 0. */
+function estNumAliq(m, comp) {
   if (!comp && m.semExame) return 0;
-  const nAl = comp ? Math.max(1, (m.aliq || []).length) : nAliqDe(m);
+  return comp ? Math.max(1, (m.aliq || []).length) : nAliqDe(m);
+}
+function estNumExames(m, comp) {
+  const nAl = estNumAliq(m, comp);
+  if (!nAl) return 0;
   const base = estTecnicas(m, false); // técnicas de todas as alíquotas
   let n = nAl * Math.max(1, base.length);
   if (comp && typeof EX_ADIC !== 'undefined') (m.aliq || []).forEach(al => {
@@ -107,6 +113,7 @@ function estLinhasDoCaso(c) {
       material: letra(i),
       tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', microselo: 'Microselo (LSD)', liquido: 'Líquido', resqobj: 'Resquício em objeto', planta: 'Planta in natura' })[m.tipo] || m.tipo || '', porcoes: m.tipo === 'planta' && !comp ? 0 : Math.max(1, parseInt(m.qtd) || 1),
       plantas: m.tipo === 'planta' && !comp ? Math.max(1, parseInt(m.qtd) || 1) : 0, // planta in natura: contada em espécimes (sem massa)
+      aliquotas: estNumAliq(m, comp), // alíquotas retiradas para exame
       exames: estNumExames(m, comp), // alíquotas × técnicas
       semExame: !comp && !!m.semExame, // encaminhado ao complementar sem exame no plantão
       massaG, volML, tipoMassa: liq ? 'Volume' : (m.tipoMassa || ''),
@@ -161,14 +168,15 @@ function estRender() {
   const massaControl = comControl.reduce((a, r) => a + (isNaN(r.massaG) ? 0 : r.massaG), 0);
   const porcoes = L.reduce((a, r) => a + r.porcoes, 0);
   const plantas = L.reduce((a, r) => a + (r.plantas || 0), 0);
+  const aliquotas = L.reduce((a, r) => a + (r.aliquotas || 0), 0);
   const exames = L.reduce((a, r) => a + (r.exames || 0), 0); // alíquotas × técnicas
   const volTotal = L.reduce((a, r) => a + (isNaN(r.volML) ? 0 : r.volML), 0);
 
   // Por substância (positivos definitivos)
   const porSub = new Map();
   L.forEach(r => r.positivos.forEach(s => {
-    const o = porSub.get(s) || { mat: 0, porc: 0, massa: 0, vol: 0, laudos: new Set() };
-    o.mat++; o.porc += r.porcoes; o.laudos.add(r.laudoId);
+    const o = porSub.get(s) || { mat: 0, porc: 0, aliq: 0, massa: 0, vol: 0, laudos: new Set() };
+    o.mat++; o.porc += r.porcoes; o.aliq += r.aliquotas || 0; o.laudos.add(r.laudoId);
     if (!isNaN(r.massaG)) o.massa += r.massaG;
     if (!isNaN(r.volML)) o.vol += r.volML;
     porSub.set(s, o);
@@ -220,6 +228,7 @@ function estRender() {
     ${kpi(estN(laudos.length), 'laudos')}
     ${kpi(estN(L.length), 'materiais examinados')}
     ${kpi(estN(porcoes), 'porções')}
+    ${kpi(estN(aliquotas), 'alíquotas retiradas para exame')}
     ${kpi(estN(exames), 'exames realizados')}
     ${kpi(estMassa(massaControl), 'massa com substância controlada')}
     ${kpi(estPct(comControl.length, L.length), 'materiais positivos p/ controlada')}
@@ -228,8 +237,8 @@ function estRender() {
   </div>
 
   <h4>Substâncias identificadas (resultado definitivo)</h4>
-  ${subsOrd.length ? `<table class="est-t"><thead><tr><th>Substância</th><th>Laudos</th><th>Materiais</th><th>Porções</th><th>Massa</th><th></th></tr></thead><tbody>
-    ${subsOrd.map(([s, o]) => `<tr><td>${esc(s)}${controladas.has(s) ? '' : ' <small class="hint">(não controlada)</small>'}</td><td>${estN(o.laudos.size)}</td><td>${estN(o.mat)}</td><td>${estN(o.porc)}</td><td>${o.massa ? estMassa(o.massa) : o.vol ? estN(o.vol) + ' mL' : '–'}</td><td>${estBarra(o.massa, maxMassa)}</td></tr>`).join('')}
+  ${subsOrd.length ? `<table class="est-t"><thead><tr><th>Substância</th><th>Laudos</th><th>Materiais</th><th>Porções</th><th>Alíquotas</th><th>Massa</th><th></th></tr></thead><tbody>
+    ${subsOrd.map(([s, o]) => `<tr><td>${esc(s)}${controladas.has(s) ? '' : ' <small class="hint">(não controlada)</small>'}</td><td>${estN(o.laudos.size)}</td><td>${estN(o.mat)}</td><td>${estN(o.porc)}</td><td>${estN(o.aliq)}</td><td>${o.massa ? estMassa(o.massa) : o.vol ? estN(o.vol) + ' mL' : '–'}</td><td>${estBarra(o.massa, maxMassa)}</td></tr>`).join('')}
   </tbody></table>
   <p class="hint">Um material com mais de uma substância conta em cada uma delas (ex.: cocaína com ácido bórico). A massa soma massas brutas e líquidas como foram lançadas.</p>`
   : '<p class="hint">Nenhum resultado positivo no período.</p>'}
@@ -267,8 +276,8 @@ function estCSV() {
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
-  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Plantas (espécimes)', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Resultados por alíquota', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
-  const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes, r.plantas || '', r.exames,
+  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Plantas (espécimes)', 'Alíquotas', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Resultados por alíquota', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
+  const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes, r.plantas || '', r.aliquotas, r.exames,
     num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.porAliq || '', r.semExame ? 'Sim' : '', r.tecnicas.join(' + '), r.livre]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
   // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários;
