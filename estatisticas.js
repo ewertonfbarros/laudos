@@ -41,6 +41,21 @@ function estTecnicas(m, comp) {
   return EST_TECNICAS.filter(([, re]) => re.test(t)).map(([n]) => n);
 }
 
+/* Exames realizados = alíquotas × técnicas (cada técnica conta como um exame; o colorimétrico conta 1, mesmo com vários reagentes).
+   Modo padrão: alíquotas pela amostragem hipergeométrica (ou o nº informado); complementar: um por tubo.
+   CCD e GC-MS marcados por alíquota (complementar) contam só nas alíquotas marcadas. Sem exame = 0. */
+function estNumExames(m, comp) {
+  if (!comp && m.semExame) return 0;
+  const nAl = comp ? Math.max(1, (m.aliq || []).length) : nAliqDe(m);
+  const base = estTecnicas(m, false); // técnicas de todas as alíquotas
+  let n = nAl * Math.max(1, base.length);
+  if (comp && typeof EX_ADIC !== 'undefined') (m.aliq || []).forEach(al => {
+    const t = EX_ADIC.filter(x => al && al.ex && al.ex[x.id]).map(x => x.texto).join(' ');
+    n += EST_TECNICAS.filter(([nm, re]) => re.test(t) && !base.includes(nm)).length;
+  });
+  return n;
+}
+
 /* Perito do laudo: o gravado no próprio laudo; laudos antigos sem essa informação usam o das Configurações. */
 const estPerito = c => String(c.perito || '').trim() || String(cfg.perito || '').trim();
 const estMatricula = c => String(c.perito || '').trim() ? String(c.matricula || '').trim() : String(cfg.matricula || '').trim();
@@ -91,9 +106,7 @@ function estLinhasDoCaso(c) {
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
       tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', microselo: 'Microselo (LSD)', liquido: 'Líquido', resqobj: 'Resquício em objeto' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
-      // exames realizados = alíquotas examinadas: modo padrão pela amostragem hipergeométrica (ou o nº informado no material);
-      // exames complementares: um por tubo recebido
-      exames: comp ? Math.max(1, (m.aliq || []).length) : m.semExame ? 0 : nAliqDe(m),
+      exames: estNumExames(m, comp), // alíquotas × técnicas
       semExame: !comp && !!m.semExame, // encaminhado ao complementar sem exame no plantão
       massaG, volML, tipoMassa: liq ? 'Volume' : (m.tipoMassa || ''),
       positivos: pos.map(s => s.rotulo), negativos: neg.map(s => s.rotulo), preliminares: pre.map(s => s.rotulo), porAliq,
@@ -146,7 +159,7 @@ function estRender() {
   const comControl = L.filter(r => r.controladaPos.length);
   const massaControl = comControl.reduce((a, r) => a + (isNaN(r.massaG) ? 0 : r.massaG), 0);
   const porcoes = L.reduce((a, r) => a + r.porcoes, 0);
-  const exames = L.reduce((a, r) => a + (r.exames || 0), 0); // alíquotas examinadas (amostragem hipergeométrica)
+  const exames = L.reduce((a, r) => a + (r.exames || 0), 0); // alíquotas × técnicas
   const volTotal = L.reduce((a, r) => a + (isNaN(r.volML) ? 0 : r.volML), 0);
 
   // Por substância (positivos definitivos)
