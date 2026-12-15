@@ -90,7 +90,7 @@ function estLinhasDoCaso(c) {
       laudoId: c.id, perito, matricula, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c),
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
-      tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', liquido: 'Líquido', resqobj: 'Resquício em objeto' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
+      tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', microselo: 'Microselo (LSD)', liquido: 'Líquido', resqobj: 'Resquício em objeto' })[m.tipo] || m.tipo || '', porcoes: Math.max(1, parseInt(m.qtd) || 1),
       // exames realizados = alíquotas examinadas: modo padrão pela amostragem hipergeométrica (ou o nº informado no material);
       // exames complementares: um por tubo recebido
       exames: comp ? Math.max(1, (m.aliq || []).length) : m.semExame ? 0 : nAliqDe(m),
