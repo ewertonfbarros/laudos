@@ -1163,7 +1163,7 @@ function montarLaudo(c){
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
     mats.forEach((m,i)=>{if(!ehObj(m)||(m.override&&m.textoManual.trim()))return;if(objModo(m)==='livre'?!String(m.descLivre||'').trim():(m.objNome==='outro'||!OBJETOS.some(x=>x[0]===m.objNome))&&!String(m.objOutro||'').trim())W.push(`Material ${L[i]}: descreva o objeto.`)});
-    lacresDev.filter(l=>!lacreOk(l)).forEach(l=>W.push(`Confira o lacre de devolução ${l} (os lacres têm 8 dígitos e começam com 0).`))}
+    }// lacre de devolução: formato livre (letras e qualquer nº de dígitos), sem conferência do padrão de 8 dígitos
   const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
   if(encL.length){
     const pl=encL.length>1,lac=String(c.lacreEncComp||'').trim(),prot=String(c.protComp||'').trim();
@@ -1178,8 +1178,7 @@ function montarLaudo(c){
     else P([T(pl?'Alíquotas dos Materiais ':'Uma alíquota do Material '),...listaRuns(encL),T(pl?' foram encaminhadas':' foi encaminhada'),
       T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado por `),Bd(lac||'________'),
       T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'});
-    if(!lac)W.push('Informe o lacre do envelope de encaminhamento para exame complementar.');
-    else if(!lacreOk(lac))W.push(`Confira o lacre de encaminhamento ${lac} (os lacres têm 8 dígitos e começam com 0).`);
+    if(!lac)W.push('Informe o lacre do envelope de encaminhamento para exame complementar.'); // formato livre (letras, qualquer nº de dígitos)
     if(!prot)W.push('Protocolo do exame complementar ainda não informado (adicione quando estiver disponível).')}
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
@@ -1484,13 +1483,11 @@ function encDevHTML(){
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${E.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
-    <div class="c4"><label>Lacre(s) de devolução</label><div class="lacre-row"><input data-k="lacreDevolucao" value="${esc(c.lacreDevolucao)}" placeholder="00000000 (vários: separe por vírgula)" inputmode="decimal" autocomplete="off"><button class="sm" data-scan="dev" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
-      <div class="hint lacre-av" id="lavDev">${(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}</div></div>`:''}`}
+    <div class="c4"><label>Lacre(s) de devolução</label><div class="lacre-row"><input data-k="lacreDevolucao" value="${esc(c.lacreDevolucao)}" placeholder="nº do lacre (vários: separe por vírgula)" autocomplete="off"><button class="sm" data-scan="dev" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div></div>`:''}`}
 function encCompHTML(){
   const c=caso,l=c.materiais.map((m,i)=>encComp(m)?letra(i):'').filter(Boolean);if(!l.length)return'';
   return `<div class="c12 sec">Encaminhamento para exame complementar (${l.length>1?'Materiais ':'Material '}${l.join(', ')})</div>
-    <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="00000000" inputmode="numeric" autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div>
-      <div class="hint lacre-av" id="lavEnc">${avisoLacre(c.lacreEncComp)}</div></div>
+    <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="nº do lacre" autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div></div>
     ${(()=>{const pc=partesPC(c.protComp);return `<div class="c6"><label>Protocolo do exame complementar nº</label><div class="num-row"><input data-pc="num" value="${esc(pc.num)}" placeholder="pode ser informado depois" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pc="ano">${opt(anosOpcoes(pc.ano),pc.ano)}</select></div></div>`})()}`}
 /* Explicação de Salvar/Compartilhar, conforme o aparelho e a opção escolhida em Configurações */
 function ajudaSalvarHTML(){
@@ -1762,8 +1759,6 @@ function onEdit(e){
     if(el.dataset.k==='lacreSigla'&&e.type==='change')renderItens(); // SENASP: abre o campo da fita lacre
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
-    if(el.dataset.k==='lacreEncComp'){const av=$('#lavEnc');if(av)av.textContent=avisoLacre(v)}
-    if(el.dataset.k==='lacreDevolucao'){const av=$('#lavDev');if(av)av.textContent=String(v).split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean).some(l=>!lacreOk(l))?avisoLacre('x'):''}
     if(el.dataset.k==='docNumero'&&String(v).includes(',')){const pos=el.selectionStart;el.value=String(v).replace(/,/g,'.');caso.docNumero=el.value;try{el.setSelectionRange(pos,pos)}catch(_){}}
     if(el.dataset.k==='docSemNum'){const n=$('[data-k="docNumero"]');if(n){if(v){caso.docNumero='';n.value=''}n.disabled=!!v}}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
