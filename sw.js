@@ -1,5 +1,5 @@
 // Cache offline do app. Ao publicar uma nova versão, altere VERSAO.
-const VERSAO = 'laudos-20261215-1950';
+const VERSAO = 'laudos-20261215-2100';
 const ESPERA_REDE = 2500; // ms de espera pela rede antes de abrir a cópia do aparelho
 const ARQUIVOS = [
   './', './index.html', './listas.js', './estatisticas.js', './manifest.webmanifest', './icone-192.png', './icone-512.png', './modelo/brasao-politec.png',
