@@ -600,13 +600,15 @@ function textoCompr(m){const n=Math.max(1,parseInt(m.qtd)||1),{fem}=nomeCompr(m,
   if(e)e=e.replace(/^(acondicionad|envolt)a/,(_,r)=>g(r));
   if(e&&m.emb==='trouxa')e=e.replace(/\b(fechad)a\b/,(_,r)=>g(r)); // na trouxa, "fechada" concorda com o material
   return `${pad2(n)} (${extenso(n,fem)}) ${descCompr(m,n)}${e?', '+e:''}.`}
+// Maconha: "material vegetal seco, de tonalidade X, constituído por ..., em estado descompactado" (estado no fim; "(não informar)" omite o trecho)
+const descVegetal=m=>`material vegetal seco, de tonalidade ${m.tonalidade||'castanho-esverdeada'}, constituído por ${m.constituicao||CONSTIT}${m.estado?', em estado '+m.estado:''}`;
 function textoGerado(m){
   if(ehCompr(m))return textoCompr(m);
   const n=Math.max(1,parseInt(m.qtd)||1);
   const qtd=`${pad2(n)} (${extenso(n,true)}) ${n>1?'porções':'porção'}`;
   let desc;
   if(m.tipo==='vegetal'&&resqDesc(m))desc=`material vegetal de tonalidade ${m.tonalidade||'castanho-esverdeada'}`; // resquício: sem o texto padrão da maconha (folhas, caulículos...)
-  else if(m.tipo==='vegetal')desc=`material vegetal seco${m.estado?' '+m.estado:''} de tonalidade ${m.tonalidade||'castanho-esverdeada'} constituída por ${m.constituicao||CONSTIT}`;
+  else if(m.tipo==='vegetal')desc=descVegetal(m);
   else if(ehLiq(m))desc=descLiquido(m);
   else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
   else desc=`material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`;
@@ -628,7 +630,7 @@ const descLiquido=m=>{const t=(m.tonalidade||'incolor').trim();return t==='incol
 function descConteudo(m){
   if(ehLiq(m))return descLiquido(m);
   if(ehCompr(m))return `material proveniente de ${descCompr(m,2)}`;
-  if(m.tipo==='vegetal')return `material vegetal seco${m.estado?' '+m.estado:''} de tonalidade ${m.tonalidade||'castanho-esverdeada'} constituída por ${m.constituicao||CONSTIT}`;
+  if(m.tipo==='vegetal')return descVegetal(m);
   if(m.tipo==='livre')return (m.descLivre||'').trim()||'[descrição do material]';
   return `material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`}
 function textoComplementar(m){
