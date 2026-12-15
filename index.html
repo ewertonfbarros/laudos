@@ -334,6 +334,7 @@ const pad2=n=>String(n).padStart(2,'0');
 const ponto=s=>{s=String(s||'').trim();return !s?'':/[.!?]$/.test(s)?s:s+'.'};
 const semAcento=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 function canonico(v,lista){const k=semAcento(v);if(!k)return String(v||'').trim();const f=(lista||[]).find(x=>semAcento(x)===k);return f||String(v).trim()}
+const GENEROS_CIENT=['Cannabis','Erythroxylum','Papaver','Psilocybe','Banisteriopsis','Catha','Datura','Mimosa','Lophophora']; // mantêm a inicial maiúscula no item 5
 function juntar(arr){if(arr.length<=1)return arr.join('');return arr.slice(0,-1).join(', ')+' e '+arr[arr.length-1]}
 function parseNum(v){if(v===null||v===undefined)return NaN;let s=String(v).trim().replace(/\s|k?g$/gi,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)}
 
@@ -920,21 +921,27 @@ function montarLaudo(c){
   else if(exq.length)P('Após a realização dos exames verificou-se que:',{ind:'first'});
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
+  // item 5: nome da substância em minúsculas, mantendo siglas (THC, MDMA, NBOMe, L.) e gêneros de nomes científicos (Cannabis)
+  const nomeRes=t=>String(t).replace(/[A-Za-zÀ-ÿ]+/g,w=>(w.length<=5&&(w.length===1?w!==w.toLowerCase():w.slice(1)!==w.slice(1).toLowerCase()))||GENEROS_CIENT.includes(w)?w:w.toLowerCase());
+  // POSITIVO/NEGATIVO em negrito
+  // e nome científico em itálico (gênero + epíteto, ex.: "Cannabis sativa"; a abreviatura do autor, "L.", fica normal)
+  const reCient=new RegExp('((?:'+GENEROS_CIENT.join('|')+')(?: [a-z]+)?)');
+  const resRuns=t=>t.split(/\b(POSITIVO|NEGATIVO)\b/).filter(Boolean).flatMap(x=>x==='POSITIVO'||x==='NEGATIVO'?[Bd(x)]:x.split(reCient).map((y,k)=>k%2?It(y):T(y)).filter(r=>r.text));
   // texto do resultado de um material (ou de uma alíquota, nos resultados divergentes); val(s): 'P', 'N' ou ''
   const resTxt=(m,val)=>{
     const marc=v=>cfg.subs.filter(s=>val(s)===v);
     const pos=marc('P').filter(s=>!ehPrelim(m,s)),neg=marc('N').filter(s=>!ehPrelim(m,s));
     const pPos=marc('P').filter(s=>ehPrelim(m,s)),pNeg=marc('N').filter(s=>ehPrelim(m,s));
     const parts=[];
-    if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.neg)));
-    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.pos)));
-    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>s.pos)));
-    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>s.neg)));
+    if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>nomeRes(s.neg))));
+    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>nomeRes(s.pos))));
+    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>nomeRes(s.pos))));
+    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>nomeRes(s.neg))));
     let t=parts.join(' e ')||'[resultado]';
     const nPre=pPos.length+pNeg.length;
     if(nPre)t+=`, não sendo possível, com as técnicas utilizadas, ${nPre>1?'confirmá-los':'confirmá-lo'} de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar`;
     else if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
-      t+=sid?', sendo identificada a presença de '+sid:', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
+      t+=sid?', sendo identificada a presença de '+nomeRes(sid):', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
     return t};
   mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;
     if(!cfg.subs.some(s=>m.res&&m.res[s.id]))W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
@@ -948,8 +955,8 @@ function montarLaudo(c){
     let g=gR.find(x=>x.t===t&&!x.al);if(!g)gR.push(g={t,l:[]});g.l.push(L[i]);
   });
   const rr=[];gR.forEach((g,k)=>{if(k)rr.push(T(' '));
-    if(g.al){const pa=g.al.length>1;rr.push(T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l),T(pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'));return}
-    const sj=sujeito(g.l);rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),T(g.t+'.'))});
+    if(g.al){const pa=g.al.length>1;rr.push(T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l),T(pa?' apresentaram resultado ':' apresentou resultado '),...resRuns(g.t+'.'));return}
+    const sj=sujeito(g.l);rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),...resRuns(g.t+'.'))});
   if(rr.length)P(rr,{ind:'first'});
   if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
 
