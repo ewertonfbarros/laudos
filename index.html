@@ -483,7 +483,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objCor','objCores','objMarca','objEstado','objComp','objJust','tipo','medida','tonalidade','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compFormato','compMarca','compSulco','compConteudo'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compFormato','compMarca','compSulco','compConteudo'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -663,7 +663,9 @@ function textoObjetoCampos(m,n){const o=OBJETOS.find(x=>x[0]===m.objNome);
   let nome,pl,fem;if(o)[,nome,pl,fem]=o;else{nome=String(m.objOutro||'').trim()||'[objeto]';pl=pluralPt(nome);fem=m.objFem!=='m'}
   const mat=String(m.objMat||'').trim(),cor=(c=>c.includes('cores diversas')?'de cores diversas':c.length>1?`de cores predominantes ${juntar(c)}`:c.length?`de cor predominante ${c[0]}`:'')(coresDe(m,'objCor')),marca=String(m.objMarca||'').trim(),comp=String(m.objComp||'').trim().replace(/\.$/,'');
   const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}`];
-  if(cor)p.push(cor);if(marca)p.push(`da marca ${marca}`);if(m.objEstado)p.push(`em ${m.objEstado} estado de conservação`);if(comp)p.push(comp);
+  if(cor)p.push(cor);if(marca)p.push(`da marca ${marca}`);if(m.objEstado)p.push(`em ${m.objEstado} estado de conservação`);
+  if(m.objNome==='balanca'&&m.objOper)p.push(`${m.objOper==='nao'?'não ':''}${n>1?'operantes':'operante'} no momento dos exames`); // só balança; sem informar = texto de antes
+  if(comp)p.push(comp);
   return p.join(', ')+'.'}
 const textoMaterial=m=>{if(m.override&&m.textoManual.trim())return m.textoManual.trim();const t=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
   const ind=semEx(m)?String(m.indicacao||'').trim().replace(/[."“”]+$/,'').replace(/^["“]/,''):'';return ind?t.replace(/\.?$/,`. Consta na embalagem a inscrição “${ind}”.`):t};
@@ -1378,6 +1380,7 @@ function objCamposHTML(m,i){const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
         +coresHTML(m,i,'objCor','Cor predominante (opcional)','c4')
         +mk('objMarca','Marca (opcional)','c6')
         +sel('objEstado','Estado de conservação','c6',ESTADOS_OBJ,false)
+        +(m.objNome==='balanca'?sel('objOper','Funcionamento no momento dos exames','c6',[['','(não informar)'],['sim','operante'],['nao','não operante']],false):'')
         +`<div class="c12"><label>Complemento (opcional, entra no fim da frase)</label><input data-mi="${i}" data-mk="objComp" value="${esc(m.objComp)}" placeholder="ex.: contendo em seu interior diversos fragmentos plásticos vazios"></div>`}
 function itemHTML(m,i){
   const L=letra(i);const ex=cfg.exames.map(e=>[e.id,e.rotulo]).concat([['livre','Texto livre']]);
