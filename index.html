@@ -781,6 +781,12 @@ function textoExame(m){
 const T=text=>({text}),Bd=text=>({text,b:true}),It=text=>({text,i:true});
 // Legenda de figura: "Figura N:" sempre em negrito
 const capRuns=c=>{const m=String(c||'').match(/^(Figuras? [^:]*:)([\s\S]*)$/);return m?[Bd(m[1]),T(m[2])]:[T(c||'')]};
+// Embalagem secundária (mochila, bolsa…) em que o item estava dentro do lacre: [nome, gênero]
+const EMB2=[['mochila','f'],['bolsa','f'],['sacola plástica','f'],['saco plástico','m'],['caixa de papelão','f'],['pochete','f']];
+function emb2De(m){if(!m)return null;const nome=(m.emb2==='outro'?String(m.emb2Outro||''):String(m.emb2||'')).trim();if(!nome)return null;
+  const g=m.emb2==='outro'?(m.emb2Gen==='m'?'m':'f'):((EMB2.find(x=>x[0]===nome)||[])[1]||'f');const cor=String(m.emb2Cor||'').trim();
+  const nc=nome+(cor?(cor==='cores diversas'?' de cores diversas':' de cor '+cor):'');
+  return{g,nc,ind:(g==='m'?'um ':'uma ')+nc,def:(g==='m'?'o ':'a ')+nc,qual:g==='m'?'o qual':'a qual',naQual:g==='m'?'no qual':'na qual'}}
 function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
 
 /* Correções de grafia aplicadas a todo o texto do laudo (inclusive modelos e textos salvos no aparelho) */
@@ -864,27 +870,50 @@ function montarLaudo(c){
   const imgLacre=(f,n)=>({t:'img',src:f.src,w:f.w,h:f.h,caption:(()=>{const l=lfF(f);return`Figura ${n}: Envelope de segurança como recebido${l.length?`, lacre${l.length>1?'s':''} nº ${juntar(l)}`:''}.`})()});
   // lacre com 2+ materiais: a Obs. com o lacre (e a foto do envelope) entra após o último material daquele lacre
   const grupoL=i=>lacres[i]?mats.map((_,j)=>j).filter(j=>lacres[j]&&chave[j]===chave[i]):[i];
+  // embalagem secundária: itens seguidos marcados "mesma embalagem secundária do item anterior" formam um grupo
+  const grpE=i=>{let a=i,z=i;while(a>0&&mats[a].emb2Igual)a--;while(z+1<mats.length&&mats[z+1].emb2Igual)z++;const e=emb2De(mats[a]);
+    return e?{a,e,ids:mats.slice(a,z+1).map((_,k)=>a+k),fotos:cfg.incluirFotos?(c.fotosEmb2||[]).filter(f=>f.mat===mats[a].id):[]}:null};
+  const gruposE=[];mats.forEach((_,i)=>{const g=grpE(i);if(g&&g.a===i)gruposE.push(g)});
+  gruposE.forEach(g=>{if(new Set(g.ids.map(j=>chave[j])).size>1)W.push(`Embalagem secundária dos Materiais ${juntar(g.ids.map(j=>L[j]))}: os itens estão em lacres diferentes. Confira.`)});
+  const cap1=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  // frase do acondicionamento (embalagem secundária e/ou lacre) de um conjunto de itens
+  // forma: 'inline' (1 item, no próprio parágrafo), 'obs' (Obs. após o último item), 'todos' (lacre único, Obs. final)
+  const acond=(ids,forma,lacI,base)=>{const imgs=[];
+    const gs=gruposE.map(g=>({...g,ids:g.ids.filter(j=>ids.includes(j))})).filter(g=>g.ids.length);
+    const suj=sub=>{const pl=sub.length>1;if(forma==='inline')return'Este material se encontrava';
+      if(forma==='todos'&&sub.length===ids.length)return pl?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se';
+      return pl?`Os materiais ${juntar(sub.map(j=>`"${L[j]}"`))} encontravam-se`:`O material "${L[sub[0]]}" encontrava-se`};
+    const ac=sub=>` acondicionado${sub.length>1?'s':''} no interior de `;
+    const refE=g=>{const n=g.fotos.length;if(!n)return'';const a=base+1;
+      g.fotos.forEach((f,k)=>imgs.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${a+k}: ${cap1(g.e.nc)} como recebid${g.e.g==='m'?'o':'a'}${n>1?` (${k+1}/${n})`:''}.`}));
+      base+=n;return` (${refFig(a,base)})`};
+    const lac=lacI>=0&&lacres[lacI];let novas=[];const R=[];
+    const envR=()=>{const lf=lacFig(lacresL[lacI],base,forma==='todos');novas=lf.novas;return[...envLacres(lacresL[lacI],fitasL[lacI]),T(lf.ref?` (${lf.ref}).`:'.')]};
+    if(gs.length===1&&gs[0].ids.length===ids.length){const g=gs[0];R.push(T(suj(ids)+ac(ids)+g.e.ind+refE(g)));
+      if(lac)R.push(T(`, ${g.e.qual} se encontrava no interior de `),...envR());else R.push(T('.'))}
+    else{gs.forEach((g,k)=>R.push(T((k?' ':'')+suj(g.ids)+ac(g.ids)+g.e.ind+refE(g)+'.')));
+      if(lac)R.push(T((gs.length?' ':'')+suj(ids)+(forma==='inline'?' armazenado':'')+' no interior de '),...envR())}
+    return{runs:R,imgs,novas}};
+  const porFigs=o=>{o.imgs.forEach(im=>{fig++;B.push(im)});o.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})};
+  // conjunto de itens cuja Obs. sai junta: mesmo lacre; sem lacre, mesma embalagem secundária
+  const unidade=i=>{if(lacres[i])return grupoL(i);const g=grpE(i);return g?g.ids.filter(j=>!lacres[j]):[i]};
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
-    const grp=lacreUnico?[i]:grupoL(i),emGrupo=grp.length>1;
-    if(!lacreUnico&&lacres[i]&&!emGrupo)runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i],fitasL[i]),T('.'));
     // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
     const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
     if(nf){const a=fig+1,z=fig+nf,ref=refFig(a,z);
       const u=runs[1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (${ref}).`} // logo após a descrição do material
-    const lf=lacreUnico||emGrupo?{ref:'',novas:[]}:lacFig(lacresL[i],fig+nf); // fotos do lacre deste material (só quando os envelopes são diferentes)
-    if(!lacreUnico&&lacres[i]&&!emGrupo&&lf.ref){const u=runs[runs.length-1];u.text=u.text.replace(/\.$/,'')+` (${lf.ref}).`}
+    const u=lacreUnico?null:unidade(i);
+    const ai=u&&u.length===1&&(lacres[i]||grpE(i))?acond([i],'inline',lacres[i]?i:-1,fig+nf):null; // lacre/embalagem só deste material: no próprio parágrafo
+    if(ai)runs.push(T(' '),...ai.runs);
     P(runs,{ind:'mat'});
     if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
-    if(!lacreUnico)lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))});
-    if(emGrupo&&i===grp[grp.length-1]){const lg=lacFig(lacresL[i],fig);
-      P([Bd('Obs.: '),T(`Os materiais ${juntar(grp.map(j=>`"${L[j]}"`))} encontravam-se no interior de `),...envLacres(lacresL[i],fitasL[i]),T(lg.ref?` (${lg.ref}).`:'.')],{ind:'mat'});
-      lg.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}
+    if(ai)porFigs(ai);
+    if(u&&u.length>1&&i===u[u.length-1]){const o=acond(u,'obs',lacres[i]?i:-1,fig);P([Bd('Obs.: '),...o.runs],{ind:'mat'});porFigs(o)}
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
     // lacre de entrada: formato livre (SENASP e outros órgãos usam outros padrões, inclusive com letras); só falta é pendência
   });
-  if(lacreUnico){B.push({t:'gap'});const lf=lacFig(lacresL[0],fig,true);P([Bd('Obs.: '),T(mats.length>1?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se'),T(' no interior de '),...envLacres(lacresL[0],fitasL[0]),T(lf.ref?` (${lf.ref}).`:'.')]);
-    lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}
+  if(lacreUnico){B.push({t:'gap'});const o=acond(mats.map((_,j)=>j),'todos',0,fig);P([Bd('Obs.: '),...o.runs]);porFigs(o)}
   else{const sob=FL.filter(f=>!numFig.has(f));if(sob.length){const a=fig+1,z=fig+sob.length; // fotos sem lacre indicado
     P([Bd('Obs.: '),T(sob.length>1?`Os envelopes de segurança, como recebidos, estão ilustrados nas ${refFig(a,z)}.`:`O envelope de segurança, como recebido, está ilustrado na ${refFig(a,z)}.`)]);
     sob.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}}
@@ -1092,7 +1121,10 @@ function montarLaudo(c){
     const pq=rqo.length>1||rqo.some(l=>(parseInt(mats[L.indexOf(l)].qtd)||1)>1);
     const b=rqo.length?[T((pq?'os objetos ':'o objeto ')+(rqo.length>1?'dos Materiais ':'do Material ')),...listaRuns(rqo),T(pq?', dos quais foram coletados os resquícios':', do qual foram coletados os resquícios')]:[];
     return a.length&&b.length?[...a,T(' e '),...b]:[...a,...b]};
-  if(dev.length||objs.length||rso.length||seloD.length){
+  // embalagens secundárias (mochila, bolsa…): objetos, sempre devolvidos — "a mochila de cor preta, na qual se encontravam os Materiais “A” e “B”"
+  const embD=gruposE.map(g=>[T(g.e.def+', '+g.e.naQual+(g.ids.length>1?' se encontravam os Materiais ':' se encontrava o Material ')),...listaRuns(g.ids.map(j=>L[j]))]);
+  const embRuns=embD.flatMap((r,k)=>k?[T(k===embD.length-1?', e ':', '),...r]:r);
+  if(dev.length||objs.length||rso.length||seloD.length||embD.length){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
     const DEV={um:'é devolvido com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
       sao:'são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
@@ -1103,11 +1135,13 @@ function montarLaudo(c){
     const po=objs.length>1;
     const objRuns=objs.length?[T(po?'os Materiais ':'o Material '),...listaRuns(objs)]:[];
     const cap=r=>r.length?[T(r[0].text.charAt(0).toUpperCase()+r[0].text.slice(1)),...r.slice(1)]:r;
-    const extras=[objRuns,seloD.length?seloRuns():[],rso.length?supRuns():[]].filter(r=>r.length);
+    const extras=[objRuns,seloD.length?seloRuns():[],rso.length?supRuns():[],embRuns].filter(r=>r.length);
     const joinR=a=>a.flatMap((r,k)=>k?[T(k===a.length-1?' e ':', '),...r]:r);
-    if(devT.length&&!objs.length&&!rso.length&&!seloD.length)P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
+    if(devT.length&&!objs.length&&!rso.length&&!seloD.length&&!embD.length)P([T('O restante do material, conforme Tabela 1, '+(DEV[c.devTipo]||DEV.um)),...lr,T('.')],{ind:'first'});
     else if(devT.length){const extra=joinR(extras);
       P([T('O restante do material, conforme Tabela 1, bem como '),...extra,T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
+    else if(embD.length){const verbo=extras.length>1?' são devolvidos':embD.length>1?(gruposE.every(g=>g.e.g==='f')?' são devolvidas':' são devolvidos'):(gruposE[0].e.g==='m'?' é devolvido':' é devolvida');
+      P([...cap(joinR(extras)),T(','+verbo+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
     else if(seloD.length)P([...cap(joinR(extras)),T((rqo.length||!rso.length?',':'')+(extras.length>1?' são devolvidos':seloPl?' são devolvidas':' é devolvida')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else if(objs.length&&rso.length)P([...cap(objRuns),T(', bem como '),...supRuns(),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else if(objs.length)P([...cap(objRuns),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
@@ -1567,6 +1601,7 @@ function itemHTML(m,i){
          ${senasp()?`<label style="margin-top:6px">Nº da fita lacre de segurança (opcional)</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="fitaLacre" value="${esc(m.fitaLacre||'')}" placeholder="nº da fita lacre" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="fita" data-mi="${i}" title="Ler o código de barras da fita com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>`:''}
          ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
          <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
+       ${emb2HTML(m,i)}
      </div>
      <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
      <div class="grid">
@@ -1618,6 +1653,15 @@ function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
 function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
 /* Foto do lacre de entrada (envelope como recebido): presa ao material (campo do lacre); no laudo, citada onde o envelope aparece */
+/* Embalagem secundária (mochila, bolsa, sacola…) em que o item estava dentro do lacre; itens seguidos podem compartilhar a mesma */
+function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
+  const chk=i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="emb2Igual" data-rr ${igual?'checked':''}> mesma embalagem secundária do item anterior</label>`:'';
+  if(igual)return`<div class="c12"><label>Embalagem secundária <small style="font-weight:400">(opcional)</small></label>${chk}<div class="hint">Dados e foto da embalagem: ficam no primeiro item dela.</div></div>`;
+  const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
+  return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
+    ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
+    ${m.emb2?selListaHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6',CORES.concat(['cores diversas']))+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
+    <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`:''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
 function fotosLacreHTML(m,i){if(ehObj(m))return'';migrarFotosLacre(caso);
@@ -1810,6 +1854,8 @@ F.addEventListener('click',async e=>{
     case 'girarfoto':girarFoto(i,+b.dataset.k);return;
     case 'girarlac':girarFoto('L',+b.dataset.k);return;
     case 'dellac':(caso.fotosLacre||[]).splice(+b.dataset.k,1);break;
+    case 'delemb':(caso.fotosEmb2||[]).splice(+b.dataset.k,1);break;
+    case 'giraremb':girarFoto('E',+b.dataset.k);return;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
@@ -1835,14 +1881,14 @@ function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
 // gira a foto do material 90° no sentido horário (cada toque gira mais 90°)
-function girarFoto(i,k){const f=i==='L'?(caso.fotosLacre||[])[k]:(caso.materiais[i]?.fotos||[])[k];if(!f)return;const img=new Image();
+function girarFoto(i,k){const f=i==='L'?(caso.fotosLacre||[])[k]:i==='E'?(caso.fotosEmb2||[])[k]:(caso.materiais[i]?.fotos||[])[k];if(!f)return;const img=new Image();
   img.onload=()=>{const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);
     const g=girar(cv,90);f.src=g.toDataURL('image/jpeg',0.92);f.w=g.width;f.h=g.height;renderItens();alterado()};
   img.src=f.src}
 async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
-  const lac=String(i).startsWith('L'),idx=lac?+String(i).slice(1):+i,m=caso.materiais[idx];if(!m)return;
-  const dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):m.fotos;
-  for(const f of imgs){try{const o=await carregarImagem(f);
+  const lac=String(i).startsWith('L'),emb=String(i).startsWith('E'),idx=lac||emb?+String(i).slice(1):+i,m=caso.materiais[idx];if(!m)return;
+  const dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):emb?(caso.fotosEmb2=caso.fotosEmb2||[]):m.fotos;
+  for(const f of imgs){try{const o=await carregarImagem(f);if(emb)o.mat=m.id;
       if(lac){o.mat=m.id;
         if(!splitLacres(m.lacre).length){setStatus('Procurando o código de barras na foto…');const cod=await lerCodigoImagem(f).catch(()=>null); // campo vazio: tenta ler o nº na foto
           if(cod&&cod.length>=5){m.lacre=cod;aviso(`Lacre ${cod} lido na foto. Confira o número.`)}
@@ -1979,7 +2025,7 @@ function escolhaIOS(files){
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form')};
-function duplicarLaudo(){const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;n.fotosLacre=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+function duplicarLaudo(){const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;n.fotosLacre=[];n.fotosEmb2=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
 async function excluirLaudoAberto(){
   if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
