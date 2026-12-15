@@ -407,7 +407,7 @@ const DEFAULT_CFG={
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída na Lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam. na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
-    {id:'mac',rotulo:'Maconha',pos:'Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinoide THC (tetrahidrocanabinol)',neg:'Cannabis sativa L. (MACONHA)',controlada:true,disc:'o Tetrahidrocanabinol (THC) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
+    {id:'mac',rotulo:'Maconha',pos:'Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinoide THC (tetra-hidrocanabinol)',neg:'Cannabis sativa L. (MACONHA)',controlada:true,disc:'o Tetra-hidrocanabinol (THC) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
     {id:'mdma',rotulo:'MDMA',pos:'MDMA (3,4-metilenodioximetanfetamina)',neg:'MDMA (3,4-metilenodioximetanfetamina)',controlada:true,disc:'o MDMA (3,4-metilenodioximetanfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'mda',rotulo:'MDA',pos:'MDA (3,4-metilenodioxianfetamina)',neg:'MDA (3,4-metilenodioxianfetamina)',controlada:true,disc:'o MDA (3,4-metilenodioxianfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'lsd',rotulo:'LSD',pos:'LSD (dietilamida do ácido lisérgico)',neg:'LSD (dietilamida do ácido lisérgico)',controlada:true,disc:'o LSD (dietilamida do ácido lisérgico) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
@@ -484,12 +484,14 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     ['dcm','clf','acetona','eter','tce'].forEach(id=>{const x=c.subs.find(y=>y.id===id);if(x)x.controlada=true})}
   if(v<14){ // revisão ortográfica: "incluída na Lista", "Lam." (troca só se a discussão salva ainda for o padrão anterior)
     const ANT={"coc": "a COCAÍNA está incluída da lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas", "mac": "o Tetrahidrocanabinol (THC) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil e a Cannabis sativa Lineu (MACONHA) na lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas", "mdma": "o MDMA (3,4-metilenodioximetanfetamina) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil", "mda": "o MDA (3,4-metilenodioxianfetamina) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil", "lsd": "o LSD (dietilamida do ácido lisérgico) está incluído na lista F2 de substâncias psicotrópicas de uso proscrito no Brasil"};
-    Object.keys(ANT).forEach(id=>{const x=c.subs.find(y=>y.id===id),n=DEFAULT_CFG.subs.find(y=>y.id===id);if(x&&n&&String(x.disc||'').trim()===ANT[id])x.disc=n.disc})}
+    Object.keys(ANT).forEach(id=>{const x=c.subs.find(y=>y.id===id),n=DEFAULT_CFG.subs.find(y=>y.id===id);if(x&&n&&String(x.disc||'').trim()===ANT[id])x.disc=n.disc});
+    const m=c.subs.find(y=>y.id==='mac'),mn=DEFAULT_CFG.subs.find(y=>y.id==='mac'); // "tetra-hidrocanabinol" (ortografia atual) no resultado positivo da maconha
+    if(m&&mn&&String(m.pos||'').trim()==='Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinoide THC (tetrahidrocanabinol)')m.pos=mn.pos}
   c.catalogoV=14;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
-  mac:[{a:'o',n:'Tetrahidrocanabinol (THC)',l:'F2'},{a:'a',n:'Cannabis sativa Lineu (MACONHA)',l:'E'}],
+  mac:[{a:'o',n:'Tetra-hidrocanabinol (THC)',l:'F2'},{a:'a',n:'Cannabis sativa Lineu (MACONHA)',l:'E'}],
   mdma:[{a:'o',n:'MDMA (3,4-metilenodioximetanfetamina)',l:'F2'}],
   mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}],
   lsd:[{a:'o',n:'LSD (dietilamida do ácido lisérgico)',l:'F2'}],
@@ -1207,7 +1209,7 @@ function montarLaudo(c){
    ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando sujeitos a confirmações com exames definitivos, com a devida corroboração dos resultados. Em particular, no teste colorimétrico de '),It('Scott'),T(' (para cocaína), o resultado é considerado positivo quando se forma coloração azulada do reagente em contato com o analito. Já no teste colorimétrico de '),It('Fast Blue Salt B'),T(' (para maconha), o resultado é considerado positivo quando se forma coloração avermelhada/violeta na reação do reagente com o analito extraído da planta (UNODC, 2009; 2012).')],
-   [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2013).')],
+   [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2025).')],
    [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
   ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first'})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
