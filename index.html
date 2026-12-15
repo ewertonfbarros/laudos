@@ -786,7 +786,10 @@ const EMB2=[['mochila','f'],['bolsa','f'],['sacola plástica','f'],['saco plást
 function emb2De(m){if(!m)return null;const nome=(m.emb2==='outro'?String(m.emb2Outro||''):String(m.emb2||'')).trim();if(!nome)return null;
   const g=m.emb2==='outro'?(m.emb2Gen==='m'?'m':'f'):((EMB2.find(x=>x[0]===nome)||[])[1]||'f');const cs=coresDe(m,'emb2Cor');
   const nc=nome+(cs.includes('cores diversas')?' de cores diversas':cs.length>1?' de cores predominantes '+juntar(cs):cs.length?' de cor '+cs[0]:'');
-  return{g,nc,ind:(g==='m'?'um ':'uma ')+nc,def:(g==='m'?'o ':'a ')+nc,qual:g==='m'?'o qual':'a qual',naQual:g==='m'?'no qual':'na qual'}}
+  // inscrições externas (opcional, separadas por vírgula ou ;): ", apresentando externamente as inscrições “X” e “Y”"
+  const ins=String(m.emb2Insc||'').split(/[;,]/).map(x=>x.trim().replace(/^["“”]+|["“”.]+$/g,'')).filter(Boolean);
+  const insT=ins.length?`, apresentando externamente ${ins.length>1?'as inscrições':'a inscrição'} ${juntar(ins.map(x=>`“${x}”`))}`:'';
+  return{g,nc,ind:(g==='m'?'um ':'uma ')+nc+insT,def:(g==='m'?'o ':'a ')+nc,qual:g==='m'?'o qual':'a qual',naQual:g==='m'?'no qual':'na qual'}}
 function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
 
 /* Correções de grafia aplicadas a todo o texto do laudo (inclusive modelos e textos salvos no aparelho) */
@@ -1660,7 +1663,7 @@ function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
   return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
     ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
-    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
+    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`:''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
