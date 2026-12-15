@@ -145,7 +145,7 @@ dialog::backdrop{background:#0006}
 .doc table.mass tr:last-child td{border-bottom:1.2px solid #000}
 .doc .sig{text-align:center;line-height:1.2;margin-top:24pt}
 .doc .sig .l1{display:inline-block;border-bottom:1px solid #000;padding:0 18px;font-style:italic}
-.doc figure{margin:6pt 0 4pt;text-align:center;break-inside:avoid}
+.doc figure{margin:6pt 0 18pt;text-align:center;break-inside:avoid}
 .doc figure img{max-width:10cm;max-height:7.5cm;border:1px solid #999}
 .doc figcaption{font-size:10pt;line-height:1.2;margin-top:2pt}
 .doc .pb{border-top:1px dashed #aab;margin:14pt 0 4pt;height:0}
@@ -2988,7 +2988,7 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
         return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${xp([],{line:240})}`}
       case 'img':{const ext=b.src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(b.src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
         const[cw,ch]=fit(b.w,b.h,10*360000,7.5*360000);
-        return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:120})}
+        return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:360})} // 1 linha em branco (18 pt) após a legenda
       case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
         return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
     }return''}).join('');
@@ -3130,9 +3130,9 @@ async function montarPdf(d){
         const hdr=celulas(b.header.map(h=>[T(h)]));cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
         b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
       case 'img':{const k=await img(b.src),im=imgs[k];const f=Math.min(100*MM/im.w,75*MM/im.h);const w=im.w*f,h=im.h*f;
-        const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+h+2+capL.length*12+4);y+=6;const x=ML+(CW-w)/2;
+        const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+h+2+capL.length*12);y+=6;const x=ML+(CW-w)/2;
         ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);
-        y+=h+2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=4;break}
+        y+=h+2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=18;break} // 1 linha em branco após a legenda
       case 'sig':{const sz=12,lh=sz*1.2;cabe(24+lh*4);y+=24;const l1='Assinado Digitalmente',w1=pdfLarg(l1,false,sz)+36;
         txt(ML+(CW-pdfLarg(l1,false,sz))/2,y+sz*0.85,l1,false,true,sz);linha(ML+(CW-w1)/2,y+lh,ML+(CW+w1)/2,y+lh,0.75);y+=lh;
         [[b.nome,true],[b.cargo,false],['Matrícula '+b.mat,false]].forEach(([t,n])=>{t=String(t||'');txt(ML+(CW-pdfLarg(t,n,sz))/2,y+sz*0.85,t,n,false,sz);y+=lh});break}
