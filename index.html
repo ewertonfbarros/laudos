@@ -862,18 +862,24 @@ function montarLaudo(c){
     if(ns.length){const seq=ns.every((x,k)=>!k||x===ns[k-1]+1);ref=seq?refFig(ns[0],ns[ns.length-1]):'Figuras '+juntar(ns.map(String))}
     return{ref,novas}};
   const imgLacre=(f,n)=>({t:'img',src:f.src,w:f.w,h:f.h,caption:(()=>{const l=lfF(f);return`Figura ${n}: Envelope de segurança como recebido${l.length?`, lacre${l.length>1?'s':''} nº ${juntar(l)}`:''}.`})()});
+  // lacre com 2+ materiais: a Obs. com o lacre (e a foto do envelope) entra após o último material daquele lacre
+  const grupoL=i=>lacres[i]?mats.map((_,j)=>j).filter(j=>lacres[j]&&chave[j]===chave[i]):[i];
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material "${L[i]}".`),T('  '+textoMaterial(m))];
-    if(!lacreUnico&&lacres[i])runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i],fitasL[i]),T('.'));
+    const grp=lacreUnico?[i]:grupoL(i),emGrupo=grp.length>1;
+    if(!lacreUnico&&lacres[i]&&!emGrupo)runs.push(T(' Este material se encontrava armazenado no interior de '),...envLacres(lacresL[i],fitasL[i]),T('.'));
     // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
     const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
     if(nf){const a=fig+1,z=fig+nf,ref=refFig(a,z);
       const u=runs[1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (${ref}).`} // logo após a descrição do material
-    const lf=lacreUnico?{ref:'',novas:[]}:lacFig(lacresL[i],fig+nf); // fotos do lacre deste material (só quando os envelopes são diferentes)
-    if(!lacreUnico&&lacres[i]&&lf.ref){const u=runs[runs.length-1];u.text=u.text.replace(/\.$/,'')+` (${lf.ref}).`}
+    const lf=lacreUnico||emGrupo?{ref:'',novas:[]}:lacFig(lacresL[i],fig+nf); // fotos do lacre deste material (só quando os envelopes são diferentes)
+    if(!lacreUnico&&lacres[i]&&!emGrupo&&lf.ref){const u=runs[runs.length-1];u.text=u.text.replace(/\.$/,'')+` (${lf.ref}).`}
     P(runs,{ind:'mat'});
     if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material "${L[i]}"${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
     if(!lacreUnico)lf.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))});
+    if(emGrupo&&i===grp[grp.length-1]){const lg=lacFig(lacresL[i],fig);
+      P([Bd('Obs.: '),T(`Os materiais ${juntar(grp.map(j=>`"${L[j]}"`))} encontravam-se no interior de `),...envLacres(lacresL[i],fitasL[i]),T(lg.ref?` (${lg.ref}).`:'.')],{ind:'mat'});
+      lg.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
     // lacre de entrada: formato livre (SENASP e outros órgãos usam outros padrões, inclusive com letras); só falta é pendência
   });
