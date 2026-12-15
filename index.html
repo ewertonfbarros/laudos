@@ -1606,7 +1606,7 @@ function itemHTML(m,i){
          <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
        ${emb2HTML(m,i)}
      </div>
-     <div class="fotos">${fotos}<div class="drop" data-drop="${i}">${TOQUE?`📷 Toque para tirar a foto ou escolher da galeria (item ${L})`:`📷 Clique, arraste ou cole (Ctrl+V) a foto do item ${L}`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
+     <div class="fotos">${fotos}<div class="drop" data-drop="${i}" title="${TOQUE?'Toque para tirar a foto ou escolher da galeria':'Clique, arraste ou cole (Ctrl+V) a foto'}">📷 Foto do material ${(m.fotos||[]).length?'(mais uma)':`(item ${L})`}</div><input type="file" accept="image/*" multiple hidden data-file="${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${i}"></div>
      <div class="grid">
        <div class="sec">Descrição</div>${desc}${emb}
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
