@@ -922,7 +922,9 @@ function montarLaudo(c){
   // item 5: nome da substância em minúsculas, mantendo siglas (THC, MDMA, NBOMe, L.) e gêneros de nomes científicos (Cannabis)
   const nomeRes=t=>String(t).replace(/[A-Za-zÀ-ÿ]+/g,w=>(w.length<=5&&(w.length===1?w!==w.toLowerCase():w.slice(1)!==w.slice(1).toLowerCase()))||GENEROS_CIENT.includes(w)?w:w.toLowerCase());
   // POSITIVO/NEGATIVO em negrito
-  const resRuns=t=>t.split(/\b(POSITIVO|NEGATIVO)\b/).filter(Boolean).map(x=>x==='POSITIVO'||x==='NEGATIVO'?Bd(x):T(x));
+  // e nome científico em itálico (gênero + epíteto, ex.: "Cannabis sativa"; a abreviatura do autor, "L.", fica normal)
+  const reCient=new RegExp('((?:'+GENEROS_CIENT.join('|')+')(?: [a-z]+)?)');
+  const resRuns=t=>t.split(/\b(POSITIVO|NEGATIVO)\b/).filter(Boolean).flatMap(x=>x==='POSITIVO'||x==='NEGATIVO'?[Bd(x)]:x.split(reCient).map((y,k)=>k%2?It(y):T(y)).filter(r=>r.text));
   // texto do resultado de um material (ou de uma alíquota, nos resultados divergentes); val(s): 'P', 'N' ou ''
   const resTxt=(m,val)=>{
     const marc=v=>cfg.subs.filter(s=>val(s)===v);
