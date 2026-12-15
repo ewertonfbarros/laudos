@@ -1136,12 +1136,14 @@ function montarLaudo(c){
   const embRuns=embD.flatMap((r,k)=>k?[T(k===embD.length-1?', e ':', '),...r]:r);
   if(dev.length||objs.length||rso.length||seloD.length||embD.length){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
-    const DEV={um:'é devolvido com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
-      sao:'são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por ',
-      envelopes:'são devolvidos com o presente laudo, em envelopes plásticos de segurança, lacrados e identificados por ',
-      objetos:'e os objetos encaminhados, são devolvidos com o presente laudo, em envelope plástico de segurança, lacrado e identificado por '};
+    // "lacrado e identificado pelo nº X" / "pelos nºs X e Y"; envelope da POLITEC (sigla dos lacres do órgão, Configurações)
+    const pelo=lacresDev.length>1?'pelos nºs ':'pelo nº ',org=cfg.lacreSiglaComp||'POLITEC';
+    const DEV={um:`é devolvido com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`,
+      sao:`são devolvidos com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`,
+      envelopes:`são devolvidos com o presente laudo, em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`,
+      objetos:`e os objetos encaminhados, são devolvidos com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`};
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
-    const envTxt=c.devTipo==='envelopes'?'em envelopes plásticos de segurança, lacrados e identificados por ':'em envelope plástico de segurança, lacrado e identificado por ';
+    const envTxt=c.devTipo==='envelopes'?`em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`:`em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`;
     const po=objs.length>1;
     const objRuns=objs.length?[T(po?'os Materiais ':'o Material '),...listaRuns(objs)]:[];
     const cap=r=>r.length?[T(r[0].text.charAt(0).toUpperCase()+r[0].text.slice(1)),...r.slice(1)]:r;
@@ -1174,9 +1176,9 @@ function montarLaudo(c){
       else{suj.push(T(n>1?`${pad2(n)} (${extenso(n,true)}) alíquotas do Material `:'uma alíquota do Material '),...listaRuns([l]));nS+=n}});
     if(sx){suj[0]=T(suj[0].text.charAt(0).toUpperCase()+suj[0].text.slice(1));const plS=nS>1;
       const vb=plS?(masc?' foram encaminhados':' foram encaminhadas'):(masc?' foi integralmente encaminhado':' foi encaminhada');
-      P([...suj,T(vb),T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado por `),Bd(lac||'________'),T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'})}
+      P([...suj,T(vb),T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado pelo nº `),Bd(lac||'________'),T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'})}
     else P([T(pl?'Alíquotas dos Materiais ':'Uma alíquota do Material '),...listaRuns(encL),T(pl?' foram encaminhadas':' foi encaminhada'),
-      T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado por `),Bd(lac||'________'),
+      T(` para a realização de exame complementar nesta ${cfg.diretoriaIntro}, em envelope plástico de segurança da POLITEC, lacrado e identificado pelo nº `),Bd(lac||'________'),
       T(', sob o protocolo de exame complementar nº '),Bd(prot||'________'),T('.')],{ind:'first'});
     if(!lac)W.push('Informe o lacre do envelope de encaminhamento para exame complementar.'); // formato livre (letras, qualquer nº de dígitos)
     if(!prot)W.push('Protocolo do exame complementar ainda não informado (adicione quando estiver disponível).')}
