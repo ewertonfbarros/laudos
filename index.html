@@ -395,14 +395,14 @@ const DEFAULT_CFG={
   espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent Technologies'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
-    {id:'coc',rotulo:'Cocaína: FTIR + Tiocianato de Cobalto',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'},
-    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'},
+    {id:'coc',rotulo:'Cocaína: FTIR + Scott modificado',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado'},
+    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente Fast Blue Salt B'},
     {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
-    {id:'acb',rotulo:'Ácido Bórico: FTIR + Tiocianato + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'},
-    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol'},
+    {id:'acb',rotulo:'Ácido Bórico: FTIR + Scott modificado + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado e ao teste de chama'},
+    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Lugol'},
     {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'},
     {id:'clet',rotulo:'Cloreto de etila (preliminar): Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de íons cloreto, por meio da formação de precipitado de cloreto de prata'},
-    {id:'lsd',rotulo:'LSD (preliminar): Ehrlich',texto:'ao exame colorimétrico com o reagente de Ehrlich (p-dimetilaminobenzaldeído)'},
+    {id:'lsd',rotulo:'LSD (preliminar): Ehrlich',texto:'ao exame colorimétrico com o reagente de Ehrlich'},
     {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
   ],
   subs:[
@@ -425,7 +425,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:14,
+  catalogoV:15,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -487,7 +487,10 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     Object.keys(ANT).forEach(id=>{const x=c.subs.find(y=>y.id===id),n=DEFAULT_CFG.subs.find(y=>y.id===id);if(x&&n&&String(x.disc||'').trim()===ANT[id])x.disc=n.disc});
     const m=c.subs.find(y=>y.id==='mac'),mn=DEFAULT_CFG.subs.find(y=>y.id==='mac'); // "tetra-hidrocanabinol" (ortografia atual) no resultado positivo da maconha
     if(m&&mn&&String(m.pos||'').trim()==='Cannabis sativa L. (MACONHA), planta que possui entre seus constituintes o canabinoide THC (tetrahidrocanabinol)')m.pos=mn.pos}
-  c.catalogoV=14;return c}
+  if(v<15){ // item 4: colorimétrico cita só o nome do teste/reagente (composição vai para o Glossário); troca só se o texto salvo ainda for o padrão anterior
+    const ANT={coc:['Cocaína: FTIR + Tiocianato de Cobalto','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'],mac:['Maconha: FTIR + Fast Blue Salt B','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'],acb:['Ácido Bórico: FTIR + Tiocianato + teste de chama','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'],lsd:['LSD (preliminar): Ehrlich','ao exame colorimétrico com o reagente de Ehrlich (p-dimetilaminobenzaldeído)'],amido:['Amido: FTIR + Lugol','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol']};
+    Object.keys(ANT).forEach(id=>{const x=c.exames.find(y=>y.id===id),n=DEFAULT_CFG.exames.find(y=>y.id===id);if(!x||!n||String(x.texto||'').trim()!==ANT[id][1])return;x.texto=n.texto;if(x.rotulo===ANT[id][0])x.rotulo=n.rotulo})}
+  c.catalogoV=15;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
@@ -860,6 +863,14 @@ function conferenciasCoerencia(c,mats,L,W){
   splitLacres(c.lacreDevolucao).forEach(l=>{const k=norm(l);if(!k)return;const its=[...new Set(ent.filter(e=>e[0]===k).map(e=>e[1]))];
     if(its.length)W.push(`O lacre de devolução ${l} é igual ao lacre de entrada ${its.length>1?'dos Materiais':'do Material'} ${its.length>1?its.slice(0,-1).join(', ')+' e '+its[its.length-1]:its[0]}. Confira.`)});
 }
+// Testes colorimétricos explicados no Glossário (composição dos reagentes), só quando citados no item 4 do laudo
+const COLORIM=[
+  {re:/Scott|Tiocianato de Cobalto/i,runs:[Bd('TESTE DE SCOTT MODIFICADO:'),T(' Teste colorimétrico para cocaína, realizado em três etapas, com os reagentes tiocianato de cobalto II a 2%, ácido clorídrico a 10% e clorofórmio. Em presença de cocaína, forma-se inicialmente precipitado e solução de coloração azul; com a adição do ácido clorídrico, a solução passa a rosa; após a adição do clorofórmio, a fase inferior (clorofórmica) adquire coloração azul intensa, enquanto a superior permanece rosa. O resultado é considerado positivo somente quando há resposta positiva em todas as etapas (UNODC, 2012).')]},
+  {re:/Fast Blue/i,runs:[Bd('REAGENTE FAST BLUE SALT B:'),T(' Teste colorimétrico para maconha, no qual o sal '),It('Fast Blue B'),T(' (cloreto de di-o-anisidinotetrazólio) reage com os canabinoides extraídos do material vegetal com álcool 70%. O resultado é considerado positivo quando se forma coloração avermelhada/violeta (THC: vermelha; CBN: violeta; CBD: alaranjada) (UNODC, 2009).')]},
+  {re:/Marquis/i,runs:[Bd('REAGENTE DE MARQUIS:'),T(' Solução de formaldeído em ácido sulfúrico concentrado. Em presença de MDMA ou MDA, desenvolve coloração escura, de violeta-escura a preta (NIJ, 2000).')]},
+  {re:/Simon/i,runs:[Bd('REAGENTE DE SIMON:'),T(' Composto por duas soluções: nitroprussiato de sódio e acetaldeído em água, e carbonato de sódio a 2%. Reage com aminas secundárias, como o MDMA, produzindo coloração azul-escura; aminas primárias, como o MDA, não produzem essa coloração, o que permite diferenciá-las (NIJ, 2000).')]},
+  {re:/Ehrlich/i,runs:[Bd('REAGENTE DE EHRLICH:'),T(' Solução de p-dimetilaminobenzaldeído (p-DMAB) em etanol e ácido clorídrico concentrado. Em presença de LSD e de outros derivados indólicos, desenvolve coloração púrpura/violeta (NIJ, 2000).')]},
+  {re:/Lugol/i,runs:[Bd('REAGENTE DE LUGOL:'),T(' Solução de iodo e iodeto de potássio em água. Em presença de amido, forma-se coloração azul-escura a preta, resultante do complexo formado entre o iodo/iodeto e o amido (PESEK; SILAGHI-DUMITRESCU, 2024).')]}];
 function montarLaudo(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
@@ -1250,9 +1261,12 @@ function montarLaudo(c){
   B.push({t:'sig',nome:cfg.perito,cargo:cargoPerito(),mat:cfg.matricula});
 
   // 9. Referências
+  const txEx=gE.map(g=>g.t).join(' '); // texto dos exames do item 4 (decide referências e testes do Glossário)
   H(9,'REFERÊNCIAS BIBLIOGRÁFICAS',{pageBreak:true});
   [[T('SENASP (Secretaria Nacional de Segurança Pública), '),Bd('Procedimento Operacional Padrão: Perícia Criminal.'),T(' Brasília, 2025.')],
    [T('MOFFAT, A. C. '),Bd('Clarke’s Analysis of Drugs and Poisons'),T(', 4ª Edição. Londres: The Pharmaceutical Press, 2011.')],
+   ...(/Marquis|Simon|Ehrlich/i.test(txEx)?[[T('NIJ (National Institute of Justice). '),Bd('Color Test Reagents/Kits for Preliminary Identification of Drugs of Abuse.'),T(' NIJ Standard-0604.01. Washington: U.S. Department of Justice, 2000.')]]:[]),
+   ...(/Lugol/i.test(txEx)?[[T('PESEK, S.; SILAGHI-DUMITRESCU, R. '),Bd('The Iodine/Iodide/Starch Supramolecular Complex.'),T(' Molecules, v. 29, n. 3, 641, 2024. DOI: 10.3390/molecules29030641.')]]:[]),
    [T('SWGDRUG (Scientific Working Group for the Analysis of Seized Drugs) '),Bd('Recommendations.'),T(' Revision 6.1, 01 nov. 2013. Disponível em: <www.swgdrug.org/Documents/SWGDRUG%20Recommendations%20Version%206-1.pdf>. Acesso em: 05 de janeiro de 2026.')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Rapid Testing Methods of Drugs of Abuse.'),T(' Nova York, 1994.')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Nova York, 2009.')],
@@ -1261,7 +1275,7 @@ function montarLaudo(c){
    [T('VOGEL, A. I., '),Bd('Química Analítica Quantitativa'),T('. 5ª Edição. São Paulo: Mestre Jou, 1981.')]
   ].forEach(r=>P([T('•  '),...r],{ind:'hang'}));
 
-  // 10. Glossário
+  // 10. Glossário (cada teste colorimétrico só aparece se for citado no item 4 deste laudo)
   H(10,'GLOSSÁRIO',{pageBreak:true});
   [[Bd('MASSA:'),T(' Para efeito de medida de massas, considera-se massa bruta como sendo a massa da substância sob análise, acrescida da massa do material que a acondicione ou a envolva (embalagem); massa líquida, como sendo somente a massa da substância sob análise; resquício, como sendo resíduo de massa ínfima, desprezível e de difícil manuseio.')],
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado à medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
@@ -1269,7 +1283,8 @@ function montarLaudo(c){
    [Bd('ESPECTROSCOPIA NO INFRAVERMELHO COM TRANSFORMADA DE FOURIER (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro do infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al.'),T(', 2009).')],
    ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
-   [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando sujeitos a confirmações com exames definitivos, com a devida corroboração dos resultados. Em particular, no teste colorimétrico de '),It('Scott'),T(' (para cocaína), o resultado é considerado positivo quando se forma coloração azulada do reagente em contato com o analito. Já no teste colorimétrico de '),It('Fast Blue Salt B'),T(' (para maconha), o resultado é considerado positivo quando se forma coloração avermelhada/violeta na reação do reagente com o analito extraído da planta (UNODC, 2009; 2012).')],
+   [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando sujeitos a confirmações com exames definitivos, com a devida corroboração dos resultados.')],
+   ...COLORIM.filter(x=>x.re.test(txEx)).map(x=>x.runs),
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2025).')],
    [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
   ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first'})); // só líquidos: sem massa/balança
@@ -3389,7 +3404,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 (async()=>{
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
   DB.del('salvarModo').catch(()=>{});DB.del('pastaSalvar').catch(()=>{}); // versões antigas: modo de salvar e pasta padrão (subpastas por data)
-  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<14)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
+  const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<15)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
   indice=(await DB.get('indice'))||[];ultimoBackup=(await DB.get('ultimoBackup'))||null;
   (async()=>{let m=0;for(const x of indice){if('busca' in x&&'modo' in x)continue;const c=await DB.get('caso:'+x.id);if(c)Object.assign(x,entradaIndice(c));else{x.busca='';x.modo='padrao'}m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta protocolo, texto de busca e tipo de laudo
