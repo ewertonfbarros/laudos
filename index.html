@@ -503,7 +503,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -560,24 +560,28 @@ function alterado(){if(caso)delete caso._vazio;if(caso&&caso.geradoEm&&!caso.alt
 /* ================= Geração dos textos ================= */
 // Cores da embalagem/fechamento: a primeira fica em m.embCor (ou m.fechCor) e as adicionais em m.embCores (m.fechCores)
 function coresDe(m,k){return [...new Set([m[k],...(m[k+'es']||[])].map(c=>String(c||'').trim()).filter(Boolean))]}
+// Texto da cor em todas as descrições: transparente sai só "transparente(s)", sem "de cor (predominante)".
+// Ex.: "transparente", "transparentes e de cor predominante azul", "de cores predominantes preta e branca", "de cores diversas".
+// pred=false: "de cor X" / "de cores X e Y" (linha, fita, recipiente, comprimido…); n>1: "transparentes".
+function corTxt(c,n=1,pred=true){if(!c.length)return '';if(c.includes('cores diversas'))return 'de cores diversas';
+  const s=n>1?'s':'',o=c.filter(x=>x.toLowerCase()!=='transparente'),t=o.length<c.length,pr=pred?' predominante':'';
+  const p=o.length>1?`de cores${pred?' predominantes':''} ${juntar(o)}`:o.length?`de cor${pr} ${o[0]}`:'';return t?(p?`transparente${s} e ${p}`:`transparente${s}`):p}
 const valMk=(m,k)=>{const[a,b]=k.split('.');return b===undefined?m[a]:(m[a]||[])[+b]};
 function textoEmbalagem(m,n){
   const pl=n>1,s=pl?'s':'',ind=pl?'individualmente ':'',emb=pl?'embalagens':'embalagem';
   const ce=coresDe(m,'embCor'),cf=coresDe(m,'fechCor');
-  const cor=()=>{if(ce.includes('cores diversas'))return 'de cores diversas';const o=ce.filter(c=>c!=='transparente');
-    if(!o.length)return `transparente${s}`;const p=o.length>1?`de cores predominantes ${juntar(o)}`:`de cor predominante ${o[0]}`;
-    return ce.includes('transparente')?`transparente${s} e ${p}`:p};
-  const corF=()=>cf.includes('cores diversas')?'de cores diversas':cf.length>1?`de cores ${juntar(cf)}`:`de cor ${cf[0]||'___'}`;
+  const cor=()=>corTxt(ce,n)||'transparente'+s;
+  const corF=(nf=1)=>cf.length?corTxt(cf,nf,false):'de cor ___';
   const formando=f=>f?`, formando ${emb} do tipo “${f}”`:'';
   const tipoForm=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');
   switch(m.emb){
     case 'trouxa':{let f;const papel=m.envMat==='papel',mat=papel?'papel':'plástico';
       switch(m.fech){
-        case 'linha':f=pl?`fechadas por nós de linhas têxteis ${corF()}`:`fechada por nó de linha têxtil ${corF()}`;break;
+        case 'linha':f=pl?`fechadas por nós de linhas têxteis ${corF(2)}`:`fechada por nó de linha têxtil ${corF()}`;break;
         case 'aquecimento':f=`fechada${s} por aquecimento do próprio ${mat}`;break;
         case 'dobradura':f=`fechada${s} por dobradura do próprio ${mat}`;break;
         case 'fita':f=`fechada${s} por fita adesiva${cf.length?' '+corF():''}`;break;
-        case 'fragmento':f=`fechada${s} por fragmento${s} plástico${s}${cf.length?' '+corF():''}`;break;
+        case 'fragmento':f=`fechada${s} por fragmento${s} plástico${s}${cf.length?' '+corF(n):''}`;break;
         case 'livre':f=`fechada${s} por ${(m.fechLivre||'').trim().replace(/^fechad[ao]s? por /i,'').replace(/[.,;]$/,'')||'___'}`;break;
         case 'grampo':f=`fechada${s} por grampos metálicos`;break;
         case 'nenhum':f='';break;
@@ -607,7 +611,7 @@ function nomeCompr(m,n){const a=m.compApres||'comprimido',pl=n>1;
   if(a==='fragmento')return{nome:pl?'fragmentos de comprimido':'fragmento de comprimido',fem:false};
   return{nome:pl?'comprimidos':'comprimido',fem:false}}
 function descCompr(m,n){const {nome}=nomeCompr(m,n),cap=m.compApres==='capsula';
-  const p=[`${nome} de cor ${(m.compCor||'').trim()||'___'}`];
+  const cc=(m.compCor||'').trim(),p=[`${nome} ${cc?corTxt([cc],n,false):'de cor ___'}`];
   if(!cap&&m.compFormato)p.push(`formato ${m.compFormato}`);
   const mc=String(m.compMarca||'').trim().replace(/\.$/,''),sul=!cap&&!!m.compSulco;
   if(mc&&sul)p.push(`com ${mc} e sulco`);else if(mc)p.push(`com ${mc}`);else if(sul)p.push('com sulco');
@@ -623,13 +627,13 @@ function textoCompr(m){const n=Math.max(1,parseInt(m.qtd)||1),{fem}=nomeCompr(m,
 /* Microselos (LSD): papel do tipo mata-borrão; contados em unidades (sem massa). Qtd = nº de unidades */
 const ehSelo=m=>!!m&&m.tipo==='microselo';
 const SELO_FORMATOS=[['','(não informar)'],['quadrangular','quadrangular'],['retangular','retangular'],['circular','circular'],['triangular','triangular'],['irregular','irregular']];
-const corSelo=m=>{const c=coresDe(m,'seloCor');return c.includes('cores diversas')?'de cores diversas':c.length>1?`de cores predominantes ${juntar(c)}`:c.length?`de cor predominante ${c[0]}`:''};
+const corSelo=(m,n=1)=>corTxt(coresDe(m,'seloCor'),n);
 const unSelo=(q,pl)=>`${pad2(q)} (${extenso(q,true)}) ${(pl===undefined?q>1:pl)?'unidades de microselos':'unidade de microselo'}`;
 // "100 (cem) unidades de microselos de papel do tipo mata-borrão, de formato quadrangular, medindo aproximadamente 1,0 cm x 1,0 cm cada, de cores predominantes azul e amarela, com estampa ..., acondicionadas em ..."
 function textoSelo(m){const n=Math.max(1,parseInt(m.qtd)||1),pl=n>1;
   const p=[`${unSelo(n)} de papel do tipo mata-borrão${m.seloFormato?', de formato '+m.seloFormato:''}`];
   const dim=String(m.seloDim||'').trim().replace(/[.,;]$/,'');if(dim)p.push(`medindo aproximadamente ${dim}${pl?' cada':''}`);
-  const cor=corSelo(m);if(cor)p.push(cor);
+  const cor=corSelo(m,n);if(cor)p.push(cor);
   const est=String(m.seloEstampa||'').trim().replace(/[.,;]$/,'');if(est)p.push(`com estampa ${est}`);
   let e=textoEmbalagem(m,1);const g=r=>r+'a'+(pl?'s':''); // concorda com "unidade(s)"
   if(e)e=e.replace(/^(acondicionad|envolt|adicionad)a/,(_,r)=>g(r));
@@ -660,7 +664,7 @@ function textoPlanta(m){const n=Math.max(1,parseInt(m.qtd)||1),pl=n>1,s=pl?'s':'
   if(m.plRaiz==='nao')p.push(`desprovido${s} de raiz`);
   else if(!rec)p.push(`enraizado${s}, sem vaso`);
   else{const v=plIndiv(m),[sg,pv]=plRecipNome(m);
-    const cor=(c=>c.includes('cores diversas')?'de cores diversas':c.length>1?`de cores predominantes ${juntar(c)}`:c.length?`de cor ${c[0]}`:'')(coresDe(m,'plRecipCor'));
+    const cor=corTxt(coresDe(m,'plRecipCor'),v?2:1,false);
     let r;
     if(rec==='livre')r=String(m.plRecipLivre||'').trim().replace(/[.,;]$/,'')||'em [recipiente]';
     else r=`${v?'individualmente ':''}em ${v?pv:sg}${rec==='vaso'?' de '+(m.plRecipMat||'plástico'):''}${cor?' '+cor:''}`;
@@ -742,10 +746,11 @@ function pluralPt(nome){const [w,...r]=nome.split(' ');let p;
 function textoObjeto(m){
   if(objModo(m)==='livre'){const t=String(m.descLivre||'').trim();return t?(/[.!?]$/.test(t)?t:t+'.'):'[descrição do objeto].'}
   return textoObjetoCampos(m,Math.max(1,parseInt(m.qtd)||1))}
+const TIPOS_FILME=['PVC']; // rolo de filme plástico: "do tipo PVC"
 function textoObjetoCampos(m,n){const o=OBJETOS.find(x=>x[0]===m.objNome);
   let nome,pl,fem;if(o)[,nome,pl,fem]=o;else{nome=String(m.objOutro||'').trim()||'[objeto]';pl=pluralPt(nome);fem=m.objFem!=='m'}
-  const mat=String(m.objMat||'').trim(),cor=(c=>c.includes('cores diversas')?'de cores diversas':c.length>1?`de cores predominantes ${juntar(c)}`:c.length?`de cor predominante ${c[0]}`:'')(coresDe(m,'objCor')),marca=String(m.objMarca||'').trim(),comp=String(m.objComp||'').trim().replace(/\.$/,'');
-  const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}`];
+  const filme=m.objNome==='filme',mat=filme?'':String(m.objMat||'').trim(),tipo=filme?String(m.objTipo||'').trim():'',cor=corTxt(coresDe(m,'objCor'),n),marca=String(m.objMarca||'').trim(),comp=String(m.objComp||'').trim().replace(/\.$/,'');
+  const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}${tipo?' do tipo '+tipo:''}`];
   if(cor)p.push(cor);if(marca)p.push(`da marca ${marca}`);if(m.objEstado)p.push(`em ${m.objEstado} estado de conservação`);
   if(m.objNome==='balanca'&&m.objOper)p.push(`${m.objOper==='nao'?'não ':''}${n>1?'operantes':'operante'} no momento dos exames`); // só balança; sem informar = texto de antes
   if(comp)p.push(comp);
@@ -829,7 +834,7 @@ const capRuns=c=>{const m=String(c||'').match(/^(Figuras? [^:]*:)([\s\S]*)$/);re
 const EMB2=[['mochila','f'],['bolsa','f'],['sacola plástica','f'],['saco plástico','m'],['caixa de papelão','f'],['pochete','f']];
 function emb2De(m){if(!m)return null;const nome=(m.emb2==='outro'?String(m.emb2Outro||''):String(m.emb2||'')).trim();if(!nome)return null;
   const g=m.emb2==='outro'?(m.emb2Gen==='m'?'m':'f'):((EMB2.find(x=>x[0]===nome)||[])[1]||'f');const cs=coresDe(m,'emb2Cor');
-  const nc=nome+(cs.includes('cores diversas')?' de cores diversas':cs.length>1?' de cores predominantes '+juntar(cs):cs.length?' de cor '+cs[0]:'');
+  const nc=nome+(cs.length?' '+corTxt(cs,1,false):'');
   // inscrições externas (opcional, separadas por vírgula ou ;): ", apresentando externamente as inscrições “X” e “Y”"
   const ins=String(m.emb2Insc||'').split(/[;,]/).map(x=>x.trim().replace(/^["“”]+|["“”.]+$/g,'')).filter(Boolean);
   const insT=ins.length?`, apresentando externamente ${ins.length>1?'as inscrições':'a inscrição'} ${juntar(ins.map(x=>`“${x}”`))}`:'';
@@ -1449,7 +1454,7 @@ function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
   const o=x=>`<option value="${esc(x)}"${!outro&&x===v?' selected':''}>${esc(x)}</option>`;
   const resto=alfa(lista.filter(x=>!mais.includes(x)));
   const ops=`<option value=""${!outro&&!v?' selected':''}>— escolha —</option>`+(mais.length?`<optgroup label="Mais usadas">${mais.map(o).join('')}</optgroup><optgroup label="Outras">${resto.map(o).join('')}</optgroup>`:resto.map(o).join(''))+`<option value="__outra"${outro?' selected':''}>Outra (digitar)…</option>`;
-  return `<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" data-lista data-rr>${ops}</select>${outro?`<input data-mi="${i}" data-mk="${k}" value="${esc(v)}" placeholder="digite a cor" style="margin-top:4px" autocomplete="off">`:''}</div>`}
+  return `<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" data-lista data-rr>${ops}</select>${outro?`<input data-mi="${i}" data-mk="${k}" value="${esc(v)}" placeholder="${/cor/i.test(k)?'digite a cor':'digite'}" style="margin-top:4px" autocomplete="off">`:''}</div>`}
 const dl=(id,arr)=>`<datalist id="${id}">${arr.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>`;
 // iPhone/iPad: o campo de hora nativo só abre a roleta; lá o campo vira texto digitável (ex.: 1430 → 14:30)
 const ehIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -1562,7 +1567,7 @@ function objCamposHTML(m,i){const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
   const sel=(k,lab,cls,arr,rr=true)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" ${rr?'data-rr':''}>${opt(arr,m[k])}</select></div>`;
   return `<div class="c6"><label>Objeto</label><select data-mi="${i}" data-mk="objNome" data-rr>${opt([...OBJ_TOPO.map(id=>{const x=OBJETOS.find(y=>y[0]===id);return[x[0],x[1]+' ★']}),...alfa(OBJETOS.filter(x=>!OBJ_TOPO.includes(x[0])).map(x=>x[1])).map(n=>{const x=OBJETOS.find(y=>y[1]===n);return[x[0],n]}),['outro','Outro (digitar)…']],ehOutro?'outro':m.objNome)}</select></div>`
         +(ehOutro?mk('objOutro','Nome do objeto (no singular)','c4','placeholder="ex.: caixa de som"')+sel('objFem','Gênero','c2',[['f','uma'],['m','um']],false):'')
-        +selListaHTML(m,i,'objMat','Material (opcional)','c6',MATS_OBJ)
+        +(m.objNome==='filme'?selListaHTML(m,i,'objTipo','Tipo (opcional)','c6',TIPOS_FILME):selListaHTML(m,i,'objMat','Material (opcional)','c6',MATS_OBJ))
         +coresHTML(m,i,'objCor','Cor predominante (opcional)','c4')
         +mk('objMarca','Marca (opcional)','c6')
         +sel('objEstado','Estado de conservação','c6',ESTADOS_OBJ,false)
