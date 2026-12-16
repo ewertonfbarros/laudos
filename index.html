@@ -623,12 +623,21 @@ function descCompr(m,n){const {nome}=nomeCompr(m,n),cap=m.compApres==='capsula';
   if(cap&&m.compConteudo)p.push(`contendo material de tonalidade ${m.tonalidade||'___'} na forma de ${m.forma||'___'}`);
   return p.join(', ')}
 function textoCompr(m){const n=Math.max(1,parseInt(m.qtd)||1),{fem}=nomeCompr(m,n),pl=n>1;
-  // todas as unidades numa mesma embalagem: o 1º particípio concorda com os comprimidos/cápsulas, o resto com a embalagem
-  let e=textoEmbalagem(m,1);
-  const g=r=>r+(fem?'a':'o')+(pl?'s':'');
-  if(e)e=e.replace(/^(acondicionad|envolt|adicionad)a/,(_,r)=>g(r));
-  if(e&&m.emb==='trouxa')e=e.replace(/\b(fechad)a\b/,(_,r)=>g(r)); // na trouxa, "fechada" concorda com o material
+  const e=embUnidades(m,n,fem);
   return `${pad2(n)} (${extenso(n,fem)}) ${descCompr(m,n)}${e?', '+e:''}.`}
+/* Embalagem de itens contados (comprimidos, cápsulas, microselos): m.embQtd = nº de embalagens (vazio = 1, todos na mesma).
+   1: "03 (três) comprimidos…, acondicionados em embalagem plástica…"; igual à Qtd: "…, acondicionados individualmente em embalagens plásticas…";
+   entre os dois: "…, acondicionados em 02 (duas) embalagens plásticas…". O 1º particípio (e o "fechado" da trouxa/cigarro) concorda com os itens. */
+const EMB_CONTAVEL=['trouxa','fita','ziplock','tubo','frasco','garrafa','semtampa','cigarro','blister'];
+const nEmbUn=(m,n)=>EMB_CONTAVEL.includes(m.emb)?Math.min(n,Math.max(1,parseInt(m.embQtd)||1)):1;
+function embUnidades(m,n,fem){const k=nEmbUn(m,n);
+  let e=textoEmbalagem(m,k);if(!e)return e;
+  if(k>1&&k<n){const fe=['ziplock','semtampa','garrafa','blister'].includes(m.emb); // embalagens, garrafas, cartelas: feminino
+    e=e.replace(/individualmente (em|no interior de) /,(_,p)=>`${p} ${pad2(k)} (${extenso(k,fe)}) `)}
+  const g=r=>r+(fem?'a':'o')+(n>1?'s':'');
+  e=e.replace(/^(acondicionad|envolt|adicionad)as?\b/,(_,r)=>g(r));
+  if(m.emb==='trouxa'||m.emb==='cigarro')e=e.replace(/\b(fechad)as?\b/,(_,r)=>g(r)); // trouxa/cigarro: "fechado" concorda com os itens
+  return e}
 /* Microselos (LSD): papel do tipo mata-borrão; contados em unidades (sem massa). Qtd = nº de unidades */
 const ehSelo=m=>!!m&&m.tipo==='microselo';
 const SELO_FORMATOS=[['','(não informar)'],['quadrangular','quadrangular'],['retangular','retangular'],['circular','circular'],['triangular','triangular'],['irregular','irregular']];
@@ -640,9 +649,7 @@ function textoSelo(m){const n=Math.max(1,parseInt(m.qtd)||1),pl=n>1;
   const dim=String(m.seloDim||'').trim().replace(/[.,;]$/,'');if(dim)p.push(`medindo aproximadamente ${dim}${pl?' cada':''}`);
   const cor=corSelo(m,n);if(cor)p.push(cor);
   const est=String(m.seloEstampa||'').trim().replace(/[.,;]$/,'');if(est)p.push(`com estampa ${est}`);
-  let e=textoEmbalagem(m,1);const g=r=>r+'a'+(pl?'s':''); // concorda com "unidade(s)"
-  if(e)e=e.replace(/^(acondicionad|envolt|adicionad)a/,(_,r)=>g(r));
-  if(e&&m.emb==='trouxa')e=e.replace(/\b(fechad)a\b/,(_,r)=>g(r));
+  const e=embUnidades(m,n,true); // concorda com "unidade(s)"
   if(e)p.push(e);
   return p.join(', ')+'.'}
 // Contagem (modo padrão): recebidas = utilizadas nos exames + encaminhadas ao complementar + contraprova + devolvidas.
@@ -1626,7 +1633,7 @@ function itemHTML(m,i){
       +(cap?`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="compConteudo" data-rr ${m.compConteudo?'checked':''}> descrever o conteúdo da cápsula</label></div>`
             +(m.compConteudo?selListaHTML(m,i,'tonalidade','Tonalidade do conteúdo','c6',TONS,TONS_MAIS)+selListaHTML(m,i,'forma','Forma do conteúdo','c6',FORMAS,FORMAS_MAIS):'')
           :`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="compSulco" ${m.compSulco?'checked':''}> com sulco</label></div>`)
-      +`<div class="c12 hint">Qtd = número de ${cap?'cápsulas':m.compApres==='fragmento'?'fragmentos':'comprimidos'}; a massa é a total do conjunto. Todos ficam na mesma embalagem.</div>`}
+      +`<div class="c12 hint">Qtd = número de ${cap?'cápsulas':m.compApres==='fragmento'?'fragmentos':'comprimidos'}; a massa é a total do conjunto.</div>`}
   else if(ehSelo(m))desc=sel('seloFormato','Formato','c6',SELO_FORMATOS,false)
       +`<div class="c6"><label>Dimensões de cada microselo (opcional)</label><input data-mi="${i}" data-mk="seloDim" value="${esc(m.seloDim)}" placeholder="ex.: 1,0 cm x 1,0 cm"></div>`
       +coresHTML(m,i,'seloCor','Cor predominante (opcional)','c6')
@@ -1666,6 +1673,8 @@ function itemHTML(m,i){
   if(m.emb==='trouxa'||m.emb==='fita'){const fv=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');emb+=`<div class="c4"><label>Formando embalagem do tipo</label><select data-mi="${i}" data-mk="formando">${opt(FORMANDO,fv)}</select></div>`}
   if(m.emb==='cigarro')emb+=sel('cigTipo','Tipo','c4',CIGTIPOS,false);
   if(m.emb==='tubo')emb+=mk('tuboId','Identificado como (opcional)','c7');
+  if((ehCompr(m)||ehSelo(m))&&EMB_CONTAVEL.includes(m.emb))emb+=mk('embQtd','Nº de embalagens','c3','type="number" min="1" inputmode="numeric" placeholder="1"')
+    +`<div class="c12 hint">Nº de embalagens: vazio ou 1 = todos na mesma embalagem; igual à Qtd = um em cada (“individualmente”).</div>`;
   if(m.emb==='livre')emb+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="embLivre" value="${esc(m.embLivre)}"></div>`;
   }
   const massaSec=ehObj(m)?'':comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
