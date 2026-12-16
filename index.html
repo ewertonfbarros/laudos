@@ -1090,7 +1090,7 @@ function montarLaudo(c){
   const reCient=new RegExp('((?:'+GENEROS_CIENT.join('|')+')(?: [a-z]+)?)');
   const resRuns=t=>t.split(/\b(POSITIVO|NEGATIVO)\b/).filter(Boolean).flatMap(x=>x==='POSITIVO'||x==='NEGATIVO'?[Bd(x)]:x.split(reCient).map((y,k)=>k%2?It(y):T(y)).filter(r=>r.text));
   // texto do resultado de um material (ou de uma alíquota, nos resultados divergentes); val(s): 'P', 'N' ou ''
-  const THC_RES='THC (tetra-hidrocanabinol)';
+  const THC_RES='THC (tetra-hidrocanabinol)',MARCA_PRE='\u0001',MARCA_MAC='\u0002'; // marcas trocadas por * / ** na tabela, na ordem em que aparecem
   const resTxt=(m,val)=>{
     const marc=v=>cfg.subs.filter(s=>val(s)===v);
     const pos=marc('P').filter(s=>!ehPrelim(m,s)),neg=marc('N').filter(s=>!ehPrelim(m,s));
@@ -1098,10 +1098,10 @@ function montarLaudo(c){
     const parts=[];
     // maconha: na tabela o resultado é para o THC; a identificação da planta vai na nota "**" abaixo da tabela
     if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.id==='mac'?THC_RES:nomeRes(s.neg))));
-    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.id==='mac'?THC_RES+'**':nomeRes(s.pos))));
+    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.id==='mac'?THC_RES+MARCA_MAC:nomeRes(s.pos))));
     // preliminar: asterisco na célula da tabela; a ressalva vai numa nota única abaixo da tabela
-    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>s.id==='mac'?THC_RES:nomeRes(s.pos)))+'*');
-    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>s.id==='mac'?THC_RES:nomeRes(s.neg)))+'*');
+    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>s.id==='mac'?THC_RES:nomeRes(s.pos)))+MARCA_PRE);
+    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>s.id==='mac'?THC_RES:nomeRes(s.neg)))+MARCA_PRE);
     let t=parts.join(' e ')||'[resultado]';
     const nPre=pPos.length+pNeg.length;
     if(nPre);
@@ -1127,13 +1127,15 @@ function montarLaudo(c){
       :(pa?'as alíquotas':'a alíquota')+(pm?' dos materiais questionados':' do material questionado')+(pa?' apresentaram':' apresentou');
     P(`Após a realização dos exames, verificou-se que ${suj} ${pr?'os resultados descritos':'o resultado descrito'} na Tabela ${nTab}.`,{ind:'first'});
     B.push({t:'caption',runs:[T(`Tabela ${nTab} – Indica ${pr?'os resultados obtidos':'o resultado obtido'} ${soResq?'nos resquícios':pa?'nas alíquotas':'na alíquota'} ${pm?'dos materiais questionados':'do material questionado'}.`)]});
-    const rows=gR.map(g=>[g.al?[T((g.al.length>1?'Alíquotas ':'Alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l)]:listaRuns(g.l),resRuns(g.t)]);
-    const notaPre=gR.some(g=>/(^|[^*])\*(?!\*)/.test(g.t)),notaMac=gR.some(g=>g.t.includes('**')),nota=notaPre||notaMac;
+    // notas abaixo da tabela: * para a primeira que aparecer, ** para a segunda
+    const TXT_NOTA={[MARCA_PRE]:'Resultado preliminar: não foi possível, com as técnicas utilizadas, confirmá-lo de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar.',
+      [MARCA_MAC]:'Material identificado como Cannabis sativa L. (maconha), planta que possui entre seus constituintes o canabinoide THC (tetra-hidrocanabinol).'};
+    const ordem=[];gR.forEach(g=>[...g.t].forEach(ch=>{if(TXT_NOTA[ch]&&!ordem.includes(ch))ordem.push(ch)}));
+    const simb=ch=>'*'.repeat(ordem.indexOf(ch)+1),comSimb=t=>t.replace(/[\u0001\u0002]/g,simb);
+    const rows=gR.map(g=>[g.al?[T((g.al.length>1?'Alíquotas ':'Alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l)]:listaRuns(g.l),resRuns(comSimb(g.t))]);
+    const nota=ordem.length>0;
     B.push({t:'table',cols:[2900,6700],align:['center','left'],nota,header:[gR.length>1||gR[0].l.length>1?'Materiais':'Material','Resultado'],rows});
-    const notas=[];
-    if(notaPre)notas.push('* Resultado preliminar: não foi possível, com as técnicas utilizadas, confirmá-lo de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar.');
-    if(notaMac)notas.push('** Material identificado como Cannabis sativa L. (maconha), planta que possui entre seus constituintes o canabinoide THC (tetra-hidrocanabinol).');
-    notas.forEach((n,k)=>B.push({t:'nota',ultima:k===notas.length-1,runs:resRuns(n)}));
+    ordem.forEach((ch,k)=>B.push({t:'nota',ultima:k===ordem.length-1,runs:resRuns(simb(ch)+' '+TXT_NOTA[ch])}));
   }
   if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
 
