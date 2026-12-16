@@ -138,6 +138,8 @@ dialog::backdrop{background:#0006}
 .doc h2{font-size:12pt;margin:12pt 0 0;font-weight:700}
 .doc h2 u{text-decoration:underline}
 .doc .cap{font-size:9pt;line-height:1.2;margin-top:4pt;text-align:left}
+.doc .nota{font-size:9pt;line-height:1.2;margin:2pt 0 4pt;text-align:justify}
+.doc table.mass td.l{text-align:left}
 .doc table.mass{border-collapse:collapse;margin:2pt auto 0;width:16.4cm;font-size:11pt;line-height:1.15}
 .doc table.mass th,.doc table.mass td{text-align:center;padding:2px 4px;font-weight:400;vertical-align:middle}
 .doc table.mass thead th{border-top:1.2px solid #000;border-bottom:1.2px solid #000}
@@ -1079,7 +1081,6 @@ function montarLaudo(c){
   H(5,'RESULTADOS OBTIDOS');
   const se=mats.map((m,i)=>semEx(m)?L[i]:'').filter(Boolean),exq=exm.filter(i=>!semEx(mats[i])); // exq: materiais efetivamente examinados
   if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});
-  else if(exq.length)P('Após a realização dos exames, verificou-se que:',{ind:'first'});
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
   // item 5: nome da substância em minúsculas, mantendo siglas (THC, MDMA, NBOMe, L.) e gêneros de nomes científicos (Cannabis)
@@ -1096,11 +1097,12 @@ function montarLaudo(c){
     const parts=[];
     if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>nomeRes(s.neg))));
     if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>nomeRes(s.pos))));
-    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>nomeRes(s.pos))));
-    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>nomeRes(s.neg))));
+    // preliminar: asterisco na célula da tabela; a ressalva vai numa nota única abaixo da tabela
+    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>nomeRes(s.pos)))+'*');
+    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>nomeRes(s.neg)))+'*');
     let t=parts.join(' e ')||'[resultado]';
     const nPre=pPos.length+pNeg.length;
-    if(nPre)t+=`, não sendo possível, com as técnicas utilizadas, ${nPre>1?'confirmá-los':'confirmá-lo'} de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar`;
+    if(nPre);
     else if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
       t+=sid?', sendo identificada a presença de '+nomeRes(sid):', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
     return t};
@@ -1113,12 +1115,21 @@ function montarLaudo(c){
       if(divIguais(m))W.push(`Material ${L[i]}: resultados iguais em todas as alíquotas (desmarque "Resultados divergentes entre alíquotas").`);
       return}
     const t=resTxt(m,s=>(m.res&&m.res[s.id])||''),ro=ehResqObj(m);
-    let g=gR.find(x=>x.t===t&&!x.al&&!!x.ro===ro);if(!g)gR.push(g={t,l:[],ro});g.l.push(L[i]);
+    let g=gR.find(x=>x.t===t&&!x.al);if(!g)gR.push(g={t,l:[],ro:true});if(!ro)g.ro=false;g.l.push(L[i]);
   });
-  const rr=[];gR.forEach((g,k)=>{if(k)rr.push(T(' '));
-    if(g.al){const pa=g.al.length>1;rr.push(T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l),T(pa?' apresentaram resultado ':' apresentou resultado '),...resRuns(g.t+'.'));return}
-    const sj=g.ro?sujResq(g.l):sujeito(g.l);rr.push(...sj.runs,T(sj.pa?' apresentaram resultado ':' apresentou resultado '),...resRuns(g.t+'.'))});
-  if(rr.length)P(rr,{ind:'first'});
+  // resultados em tabela agrupada: uma linha por resultado (materiais com o mesmo resultado juntos; resultados divergentes, uma linha por grupo de alíquotas)
+  if(gR.length){
+    const nTab=B.filter(b=>b.t==='caption'&&/^Tabela \d/.test((b.runs[0]||{}).text||'')).length+1;
+    const pm=exq.length>1,pr=gR.length>1,pa=nAl(exq.map(i=>L[i]))>1,soResq=gR.every(g=>g.ro);
+    const suj=soResq?(pm?'os resquícios dos materiais questionados apresentaram':'os resquícios do material questionado apresentaram')
+      :(pa?'as alíquotas':'a alíquota')+(pm?' dos materiais questionados':' do material questionado')+(pa?' apresentaram':' apresentou');
+    P(`Após a realização dos exames, verificou-se que ${suj} ${pr?'os resultados descritos':'o resultado descrito'} na Tabela ${nTab}.`,{ind:'first'});
+    B.push({t:'caption',runs:[T(`Tabela ${nTab} – Indica ${pr?'os resultados obtidos':'o resultado obtido'} ${soResq?'nos resquícios':pa?'nas alíquotas':'na alíquota'} ${pm?'dos materiais questionados':'do material questionado'}.`)]});
+    const rows=gR.map(g=>[g.al?[T((g.al.length>1?'Alíquotas ':'Alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l)]:listaRuns(g.l),resRuns(g.t)]);
+    const nota=gR.some(g=>g.t.includes('*'));
+    B.push({t:'table',cols:[2900,6700],align:['center','left'],nota,header:[gR.length>1||gR[0].l.length>1?'Materiais':'Material','Resultado'],rows});
+    if(nota)B.push({t:'nota',runs:[T('* Resultado preliminar: não foi possível, com as técnicas utilizadas, confirmá-lo de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar.')]});
+  }
   if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
 
   // 6. Discussão
@@ -1312,7 +1323,8 @@ function blockHTML(b){
     case 'h':return `${b.pageBreak?'<div class="pb"></div>':''}<h2>${b.n}.&nbsp; <u>${esc(b.title)}</u></h2>`;
     case 'gap':return '<p>&nbsp;</p>';
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
-    case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map(c=>`<td>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    case 'nota':return `<p class="nota">${runsHTML(b.runs)}</p>`;
+    case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map((c,j)=>`<td${b.align&&b.align[j]==='left'?' class="l"':''}>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     case 'img':{let st='';if(b.w&&b.h){const wc=Math.min(10,7.5*b.w/b.h);st=` style="width:${wc.toFixed(2)}cm;height:${(wc*b.h/b.w).toFixed(2)}cm"`} // tamanho fixo: a prévia mede a página antes de a foto carregar
       return `<figure><img src="${b.src}" alt=""${st}><figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`}
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
@@ -3140,9 +3152,10 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
       case 'h':return xp([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{keepNext:true,before:240,pageBreak:b.pageBreak,align:'left'});
       case 'gap':return xp([],{});
       case 'caption':return xp(b.runs,{sz:18,line:240,keepNext:true,align:'left',before:80});
+      case 'nota':return xp(b.runs,{sz:18,line:240,align:'both',before:60,after:240});
       case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
-        const row=(cells,hdr)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:'center',line:240,sz:22})}</w:tc>`).join('')}</w:tr>`;
-        return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${xp([],{line:240})}`}
+        const row=(cells,hdr)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:!hdr&&b.align&&b.align[j]||'center',line:240,sz:22})}</w:tc>`).join('')}</w:tr>`;
+        return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${b.nota?'':xp([],{line:240})}`}
       case 'img':{const ext=b.src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(b.src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
         const[cw,ch]=fit(b.w,b.h,10*360000,7.5*360000);
         return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:360})} // 1 linha em branco (18 pt) após a legenda
@@ -3279,12 +3292,13 @@ async function montarPdf(d){
       case 'h':y+=12;paragrafo([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{align:'left',keep:true,keepExtra:36});break;
       case 'gap':cabe(18);y+=18;break;
       case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:40});break;
+      case 'nota':paragrafo(b.runs,{sz:9,lh:1.2,before:2,align:'justify'});y+=8;break;
       case 'table':{const sz=11,lh=sz*1.15,cols=b.cols.map(c=>c/20),tw=cols.reduce((a,c)=>a+c,0),x0=ML+(CW-tw)/2;
         const celulas=row=>row.map((runs,j)=>linhasDe(runs,sz,cols[j]-8,0));
         const altura=cs=>Math.max(...cs.map(c=>c.length))*lh+4;
         const desenharLinha=(cs,top,bottom)=>{const h=altura(cs);cabe(h);let x=x0;if(top)linha(x0,y,x0+tw,y,1.2);
-          cs.forEach((ls,j)=>{let yy=y+2+(h-4-ls.length*lh)/2;ls.forEach(l=>{escreverLinha(l,x+4,yy+sz*0.8+(lh-sz)/2,sz,'center');yy+=lh});x+=cols[j]});y+=h;linha(x0,y,x0+tw,y,bottom)};
-        const hdr=celulas(b.header.map(h=>[T(h)]));cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
+          cs.forEach((ls,j)=>{let yy=y+2+(h-4-ls.length*lh)/2;ls.forEach(l=>{escreverLinha(l,x+4,yy+sz*0.8+(lh-sz)/2,sz,cs.hdr||!b.align?'center':b.align[j]||'center');yy+=lh});x+=cols[j]});y+=h;linha(x0,y,x0+tw,y,bottom)};
+        const hdr=celulas(b.header.map(h=>[T(h)]));hdr.hdr=true;cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
         b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
       case 'img':{const k=await img(b.src),im=imgs[k];const f=Math.min(100*MM/im.w,75*MM/im.h);const w=im.w*f,h=im.h*f;
         const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+h+2+capL.length*12);y+=6;const x=ML+(CW-w)/2;
