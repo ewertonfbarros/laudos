@@ -1090,16 +1090,18 @@ function montarLaudo(c){
   const reCient=new RegExp('((?:'+GENEROS_CIENT.join('|')+')(?: [a-z]+)?)');
   const resRuns=t=>t.split(/\b(POSITIVO|NEGATIVO)\b/).filter(Boolean).flatMap(x=>x==='POSITIVO'||x==='NEGATIVO'?[Bd(x)]:x.split(reCient).map((y,k)=>k%2?It(y):T(y)).filter(r=>r.text));
   // texto do resultado de um material (ou de uma alíquota, nos resultados divergentes); val(s): 'P', 'N' ou ''
+  const THC_RES='THC (tetra-hidrocanabinol)';
   const resTxt=(m,val)=>{
     const marc=v=>cfg.subs.filter(s=>val(s)===v);
     const pos=marc('P').filter(s=>!ehPrelim(m,s)),neg=marc('N').filter(s=>!ehPrelim(m,s));
     const pPos=marc('P').filter(s=>ehPrelim(m,s)),pNeg=marc('N').filter(s=>ehPrelim(m,s));
     const parts=[];
-    if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>nomeRes(s.neg))));
-    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>nomeRes(s.pos))));
+    // maconha: na tabela o resultado é para o THC; a identificação da planta vai na nota "**" abaixo da tabela
+    if(neg.length)parts.push('NEGATIVO para a presença de '+juntar(neg.map(s=>s.id==='mac'?THC_RES:nomeRes(s.neg))));
+    if(pos.length)parts.push('POSITIVO para a presença de '+juntar(pos.map(s=>s.id==='mac'?THC_RES+'**':nomeRes(s.pos))));
     // preliminar: asterisco na célula da tabela; a ressalva vai numa nota única abaixo da tabela
-    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>nomeRes(s.pos)))+'*');
-    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>nomeRes(s.neg)))+'*');
+    if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>s.id==='mac'?THC_RES:nomeRes(s.pos)))+'*');
+    if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>s.id==='mac'?THC_RES:nomeRes(s.neg)))+'*');
     let t=parts.join(' e ')||'[resultado]';
     const nPre=pPos.length+pNeg.length;
     if(nPre);
@@ -1126,9 +1128,12 @@ function montarLaudo(c){
     P(`Após a realização dos exames, verificou-se que ${suj} ${pr?'os resultados descritos':'o resultado descrito'} na Tabela ${nTab}.`,{ind:'first'});
     B.push({t:'caption',runs:[T(`Tabela ${nTab} – Indica ${pr?'os resultados obtidos':'o resultado obtido'} ${soResq?'nos resquícios':pa?'nas alíquotas':'na alíquota'} ${pm?'dos materiais questionados':'do material questionado'}.`)]});
     const rows=gR.map(g=>[g.al?[T((g.al.length>1?'Alíquotas ':'Alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l)]:listaRuns(g.l),resRuns(g.t)]);
-    const nota=gR.some(g=>g.t.includes('*'));
+    const notaPre=gR.some(g=>/(^|[^*])\*(?!\*)/.test(g.t)),notaMac=gR.some(g=>g.t.includes('**')),nota=notaPre||notaMac;
     B.push({t:'table',cols:[2900,6700],align:['center','left'],nota,header:[gR.length>1||gR[0].l.length>1?'Materiais':'Material','Resultado'],rows});
-    if(nota)B.push({t:'nota',runs:[T('* Resultado preliminar: não foi possível, com as técnicas utilizadas, confirmá-lo de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar.')]});
+    const notas=[];
+    if(notaPre)notas.push('* Resultado preliminar: não foi possível, com as técnicas utilizadas, confirmá-lo de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar.');
+    if(notaMac)notas.push('** Material identificado como Cannabis sativa L. (maconha), planta que possui entre seus constituintes o canabinoide THC (tetra-hidrocanabinol).');
+    notas.forEach((n,k)=>B.push({t:'nota',ultima:k===notas.length-1,runs:resRuns(n)}));
   }
   if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
 
@@ -3152,7 +3157,7 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
       case 'h':return xp([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{keepNext:true,before:240,pageBreak:b.pageBreak,align:'left'});
       case 'gap':return xp([],{});
       case 'caption':return xp(b.runs,{sz:18,line:240,keepNext:true,align:'left',before:80});
-      case 'nota':return xp(b.runs,{sz:18,line:240,align:'both',before:60,after:240});
+      case 'nota':return xp(b.runs,{sz:18,line:240,align:'both',before:60,after:b.ultima?240:0});
       case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
         const row=(cells,hdr)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:!hdr&&b.align&&b.align[j]||'center',line:240,sz:22})}</w:tc>`).join('')}</w:tr>`;
         return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${b.nota?'':xp([],{line:240})}`}
@@ -3292,7 +3297,7 @@ async function montarPdf(d){
       case 'h':y+=12;paragrafo([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{align:'left',keep:true,keepExtra:36});break;
       case 'gap':cabe(18);y+=18;break;
       case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:40});break;
-      case 'nota':paragrafo(b.runs,{sz:9,lh:1.2,before:2,align:'justify'});y+=8;break;
+      case 'nota':paragrafo(b.runs,{sz:9,lh:1.2,before:2,align:'justify'});if(b.ultima)y+=8;break;
       case 'table':{const sz=11,lh=sz*1.15,cols=b.cols.map(c=>c/20),tw=cols.reduce((a,c)=>a+c,0),x0=ML+(CW-tw)/2;
         const celulas=row=>row.map((runs,j)=>linhasDe(runs,sz,cols[j]-8,0));
         const altura=cs=>Math.max(...cs.map(c=>c.length))*lh+4;
