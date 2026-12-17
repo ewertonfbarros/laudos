@@ -122,6 +122,7 @@ dialog::backdrop{background:#0006}
 .info-row input[data-ik="tipo"]{flex:2}.info-row input[data-ik="numero"]{flex:1}.info-n{min-width:18px;color:#667}
 .num-row{display:flex;gap:4px;align-items:center}.num-row select{flex:0 0 auto;width:auto}.num-row input{flex:1;min-width:0}.num-fixo{color:#445;font-weight:600;white-space:nowrap}
 .info-row input[data-af="id"]{flex:1;min-width:0}.info-row input[data-af="massa"]{flex:0 0 96px;min-width:0}
+.info-row input[data-af="un"]{flex:0 0 64px;min-width:0}.info-row:has(input[data-af="un"]){flex-wrap:wrap}.info-row:has(input[data-af="un"]) input[data-af="id"]{flex:1 1 calc(100% - 42px)}.info-row:has(input[data-af="un"]) input[data-af="un"]{margin-left:42px}.info-row:has(input[data-af="un"]) input[data-af="massa"]{flex:1 1 60px}
 .req-pags{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .req-pag{display:flex;align-items:center;gap:8px;padding:4px 6px;border:1px solid #d6dbe6;border-radius:6px;font-size:13px;background:#fff}
 .req-pag img{width:36px;height:46px;object-fit:cover;border-radius:3px;border:1px solid #ccd}
@@ -797,6 +798,12 @@ const resqDesc=m=>resquicio(m)&&(m.tipo==='solido'||m.tipo==='vegetal');
 /* ---- Modo "exames complementares": alíquotas em tubos cônicos, sem devolução ---- */
 const ehComp=c=>(c||caso)&&(c||caso).modo==='complementar';
 function aliqsDe(m){if(!Array.isArray(m.aliq)||!m.aliq.length){const n=Math.max(1,parseInt(m.qtd)||1);m.aliq=Array.from({length:n},(_,k)=>({id:'',massa:k===0?(m.massa||''):''}))}return m.aliq}
+// Unidades dentro de cada tubo (comprimidos, cápsulas e microselos; não fragmentos), campo a.un. Só vale com todos os tubos preenchidos
+// (microselo: tubo vazio = 1 unidade). Retorna a lista de quantidades ou null (texto de antes).
+const aceitaUnAliq=m=>ehSelo(m)||(ehCompr(m)&&m.compApres!=='fragmento');
+const unAliqs=m=>{if(!ehComp()||!aceitaUnAliq(m))return null;const v=aliqsDe(m).map(a=>parseInt(a.un));if(!v.some(x=>x>=1))return null;
+  if(ehSelo(m))return v.map(x=>x>=1?x:1);return v.every(x=>x>=1)?v:null};
+const unAliqIncompleto=m=>ehComp()&&ehCompr(m)&&aceitaUnAliq(m)&&aliqsDe(m).some(a=>parseInt(a.un)>=1)&&!unAliqs(m);
 const rotAliq=(L,k,n)=>n===1?L:L+(k+1); // alíquota única: só a letra (A); várias: A1, A2…
 const descLiquido=m=>{const t=tonsDe(m,'incolor');return t.length===1&&t[0]==='incolor'?'material líquido incolor':`material líquido ${tonTxt(m,'incolor')}`};
 function descConteudo(m){
@@ -816,7 +823,12 @@ function textoComplementar(m){
   if(!com)ident='sem identificação';
   else if(com===n)ident=pl?`identificados, respectivamente, como: ${juntar(ids.map(x=>`“${x}”`))}`:`identificado como: “${ids[0]}”`;
   else ident=`sendo ${juntar(A.map((_,k)=>ids[k]?`o tubo ${rots[k]} identificado como “${ids[k]}”`:'').filter(Boolean))}, e ${n-com>1?'os demais':'o tubo '+rots[ids.findIndex(x=>!x)]} sem identificação`;
-  const cont=ehSelo(m)?`constituída${s} por ${descConteudo(m).replace(/^microselo/,pl?'microselos':'microselo')}`:`de ${descConteudo(m)}`; // microselo: cada alíquota é um microselo
+  const un=unAliqs(m);let cont;
+  if(un){ // unidades informadas em cada tubo: "contendo 05 (cinco) comprimidos…" / "contendo, cada uma, …" / "contendo, respectivamente, 05 (cinco) e 03 (três) …"
+    const mx=Math.max(...un),fem=ehSelo(m)||nomeCompr(m,2).fem,num=q=>`${pad2(q)} (${extenso(q,fem)})`;
+    const desc=ehSelo(m)?(()=>{const c=corSelo(m,mx);return `${mx>1?'unidades de microselos':'unidade de microselo'} de papel do tipo mata-borrão${c?', '+c:''}`})():descCompr(m,mx);
+    cont=!pl?`contendo ${num(un[0])} ${desc}`:un.every(q=>q===un[0])?`contendo, cada uma, ${num(un[0])} ${desc}`:`contendo, respectivamente, ${juntar(un.map(num))} ${desc}`}
+  else cont=ehSelo(m)?`constituída${s} por ${descConteudo(m).replace(/^microselo/,pl?'microselos':'microselo')}`:`de ${descConteudo(m)}`; // microselo sem unidades: cada alíquota é um microselo
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} ${cont}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
 /* Objetos sem exame: o texto é montado pelos campos (sugestão editável) ou escrito livremente */
 const OBJETOS=[ // [id, singular, plural, feminino]
@@ -1092,6 +1104,7 @@ function montarLaudo0(c){
   const comp=ehComp(c);
   if(comp){
     const rows=[];
+    mats.forEach((m,i)=>{if(unAliqIncompleto(m))W.push(`Material ${L[i]}: informe as unidades (Unid.) de todas as alíquotas ou deixe todas vazias.`)});
     mats.forEach((m,i)=>!ehObj(m)&&!ehSelo(m)&&aliqsDe(m).forEach((a,k,A)=>{
       const v=parseNum(a.massa),r=rotAliq(L[i],k,A.length);
       if(isNaN(v)&&m.tipoMassa!=='Resquício')W.push(`Alíquota ${r}: massa recebida não informada.`);
@@ -1124,7 +1137,7 @@ function montarLaudo0(c){
   }
   let tabSelo=0; // nº da tabela de contagem dos microselos (citada no item 8)
   // microselos/papel impregnado: justificativa da ausência de aferição de massa (texto aprovado pelo Ewerton, 17/12/2026)
-  const justSelo=ref=>{const nS=selos.reduce((a,l)=>{const m=mats[L.indexOf(l)];return a+(comp?aliqsDe(m).length:Math.max(1,parseInt(m.qtd)||1))},0),pm=selos.length>1,pu=nS>1;
+  const justSelo=ref=>{const nS=selos.reduce((a,l)=>{const m=mats[L.indexOf(l)];return a+(comp?(unAliqs(m)||aliqsDe(m).map(()=>1)).reduce((x,y)=>x+y,0):Math.max(1,parseInt(m.qtd)||1))},0),pm=selos.length>1,pu=nS>1;
     return[T(pu?(pm?'Os microselos dos Materiais ':'Os microselos do Material '):'O microselo do Material '),...listaRuns(selos),
       T((pu?' não foram submetidos':' não foi submetido')+' à aferição de massa, uma vez que a substância eventualmente presente encontra-se em quantidade ínfima, impregnada ou depositada sobre o suporte de papel do tipo mata-borrão, de modo que a massa do conjunto corresponderia essencialmente à do papel, não sendo representativa da quantidade de droga apreendida. '
         +(pm?'Os materiais foram quantificados':'O material foi quantificado')+(pu?' pela contagem das unidades, ':' por contagem, ')+ref)]};
@@ -1794,9 +1807,9 @@ function itemHTML(m,i){
   if(m.emb==='livre')emb+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="embLivre" value="${esc(m.embLivre)}"></div>`;
   }
   const massaSec=ehObj(m)?'':comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
-       ${aliqsDe(m).map((a,k,A)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(L,k,A.length)}</b><input data-mi="${i}" data-ai="${k}" data-af="id" value="${esc(a.id)}" placeholder="Identificação no tubo (vazio = sem identificação)">${ehSelo(m)?'':`<input data-mi="${i}" data-ai="${k}" data-af="massa" value="${esc(a.massa)}" inputmode="decimal" placeholder="Massa 0,00">`}<button class="sm danger" data-act="delaliq" data-mi="${i}" data-k="${k}" title="Remover alíquota ${rotAliq(L,k,A.length)}" ${aliqsDe(m).length<2?'disabled':''}>✕</button></div>`).join('')}
+       ${aliqsDe(m).map((a,k,A)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(L,k,A.length)}</b><input data-mi="${i}" data-ai="${k}" data-af="id" value="${esc(a.id)}" placeholder="Identificação no tubo (vazio = sem identificação)">${aceitaUnAliq(m)?`<input data-mi="${i}" data-ai="${k}" data-af="un" value="${esc(a.un||'')}" type="number" min="1" inputmode="numeric" placeholder="Unid." title="Unidades dentro do tubo (vazio = texto sem contagem)">`:''}${ehSelo(m)?'':`<input data-mi="${i}" data-ai="${k}" data-af="massa" value="${esc(a.massa)}" inputmode="decimal" placeholder="Massa 0,00">`}<button class="sm danger" data-act="delaliq" data-mi="${i}" data-k="${k}" title="Remover alíquota ${rotAliq(L,k,A.length)}" ${aliqsDe(m).length<2?'disabled':''}>✕</button></div>`).join('')}
        <div class="c4"><button class="sm" data-act="addaliq" data-mi="${i}">+ Alíquota</button></div>
-       ${ehSelo(m)?'<div class="c8 hint" style="align-self:center">Microselos: cada alíquota é um microselo; não são pesados.</div>':sel('tipoMassa','Tipo de massa','c4',['Líquida','Bruta','Resquício'],false)}
+       ${ehSelo(m)?'<div class="c8 hint" style="align-self:center">Microselos: não são pesados. Unid. = microselos no tubo (vazio = 1).</div>':sel('tipoMassa','Tipo de massa','c4',['Líquida','Bruta','Resquício'],false)}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
    :ehSelo(m)?(()=>{const k=contaSelo(m),ph=(v,t)=>`placeholder="${pad2(v)}" title="${t}"`;
      return `<div class="sec">Contagem das unidades (microselos não são pesados)</div>
