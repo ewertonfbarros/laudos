@@ -13,6 +13,9 @@
    - Catálogo da equipe (etapa 6): o gestor publica substâncias, protocolos, textos fixos e listas; o app de cada perito
      PERGUNTA antes de aplicar uma versão nova. Ficam de fora dados pessoais, cabeçalho/rodapé, modelos rápidos e
      preferências. Itens que só o perito tem continuam; as listas são somadas. Usa também: atualizarCatalogo.
+   - Painel do gestor (etapa 8): laudos de todos os peritos, só leitura, com filtro por perito e período, e as
+     estatísticas da equipe. As cópias ficam guardadas no aparelho do gestor (chaves 'equipe:...'), sem as fotos;
+     a cada abertura só vem o que mudou. Usa também: montarLaudo, blockHTML, abrirEstatisticas.
    - Word/PDF gerado (etapa 5): uma cópia vai para documentos/<perito> no Drive (mesmo nome: a anterior vai para versoes).
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
@@ -363,9 +366,112 @@ window.Nuvem = (() => {
   async function desligar() {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
     clearTimeout(timer); fechar();
+    if (eq || await DB.get('equipeIdx').catch(() => null)) { await eqCarregar(); for (const k of Object.keys(eq.itens)) await DB.del('equipe:' + k).catch(() => {}); await DB.del('equipeIdx').catch(() => {}); eq = null; } // cópias da equipe saem do aparelho
     est = JSON.parse(JSON.stringify(EST0)); atualizarBotao();
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
     return true;
+  }
+
+
+  /* ---------- painel do gestor (etapa 8): laudos da equipe, só leitura ---------- */
+  const EQ0 = { cursor: 0, itens: {} }; // itens['dono|id'] = {dono, id, atualizadoEm, excluido}
+  let eq = null;
+  async function eqCarregar() { if (!eq) eq = Object.assign(JSON.parse(JSON.stringify(EQ0)), (await DB.get('equipeIdx').catch(() => null)) || {}); return eq; }
+  // traz do Drive o que mudou desde a última vez (laudos sem as fotos)
+  async function atualizarEquipe(progresso) {
+    if (!est.ligado || !est.gestor) throw new Error('só o gestor vê os laudos da equipe');
+    await eqCarregar();
+    const r = await chamar('listar', { desde: eq.cursor || 0, todos: true });
+    const mudou = (r.itens || []).filter(it => { const k = it.dono + '|' + it.id, a = eq.itens[k]; return !a || a.atualizadoEm !== it.atualizadoEm || !!a.excluido !== !!it.excluido; });
+    let n = 0;
+    for (const it of mudou) {
+      const k = it.dono + '|' + it.id;
+      if (progresso) progresso(`Baixando laudos da equipe: ${++n} de ${mudou.length}…`);
+      if (it.excluido) { await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; continue; }
+      const l = await chamar('ler', { id: it.id, dono: it.dono });
+      if (!l || !l.existe || l.excluido || !l.caso) continue;
+      l.caso._dono = it.dono;
+      await DB.set('equipe:' + k, l.caso);
+      eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm };
+      await DB.set('equipeIdx', eq); // guarda a cada laudo: se cair a conexão, continua de onde parou
+    }
+    eq.cursor = r.agora || eq.cursor; await DB.set('equipeIdx', eq);
+    return mudou.length;
+  }
+  async function casosEquipe() {
+    await eqCarregar();
+    const out = [];
+    for (const k of Object.keys(eq.itens)) { if (eq.itens[k].excluido) continue; const c = await DB.get('equipe:' + k); if (c) out.push(c); }
+    return out;
+  }
+  const dataRef = c => (typeof estDataRef === 'function' ? estDataRef(c) : new Date(c.criadoEm || 0).toISOString().slice(0, 10));
+  const nomePerito = c => String(c.perito || '').trim() || String(c._dono || '').split('@')[0];
+  let dlgEq = null, eqCasos = [];
+  function criarDialogo() {
+    dlgEq = document.createElement('dialog'); dlgEq.id = 'dlgEquipe';
+    dlgEq.innerHTML = `<div class="dlg-h"><h3>Laudos da equipe (somente leitura)</h3><button class="ghost" data-close>✕</button></div>
+      <div class="dlg-b" id="eqBody"></div>
+      <div class="dlg-f"><button id="eqEst" style="margin-right:auto" title="Estatísticas com os laudos de todos os peritos">📊 Estatísticas da equipe</button><button id="eqAtual">Atualizar</button><button data-close>Fechar</button></div>`;
+    document.body.appendChild(dlgEq);
+    dlgEq.querySelector('#eqAtual').onclick = () => abrirEquipe(true);
+    dlgEq.querySelector('#eqEst').onclick = () => { dlgEq.close(); if (typeof abrirEstatisticas === 'function') abrirEstatisticas('equipe'); };
+  }
+  let eqFiltro = { perito: '', de: '', ate: '', busca: '' };
+  function renderEquipe(msg) {
+    const box = dlgEq.querySelector('#eqBody');
+    const peritos = [...new Set(eqCasos.map(c => c._dono))].sort();
+    const nomes = {}; eqCasos.forEach(c => { nomes[c._dono] = nomePerito(c); });
+    const termos = eqFiltro.busca.toLowerCase().split(/\s+/).filter(Boolean);
+    const lista = eqCasos.filter(c => (!eqFiltro.perito || c._dono === eqFiltro.perito) && (!eqFiltro.de || dataRef(c) >= eqFiltro.de) && (!eqFiltro.ate || dataRef(c) <= eqFiltro.ate)
+      && termos.every(t => [c.numero, c.protocolo, c.investigados, c.municipio, nomes[c._dono], c._dono].join(' ').toLowerCase().includes(t)))
+      .sort((a, b) => dataRef(b) < dataRef(a) ? -1 : dataRef(b) > dataRef(a) ? 1 : (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
+    const br = d => d ? d.split('-').reverse().join('/') : '';
+    box.innerHTML = `<div class="est-filtro">
+        <div><label>Perito</label><select id="eqPerito"><option value="">Todos (${peritos.length})</option>${peritos.map(p => `<option value="${esc(p)}"${p === eqFiltro.perito ? ' selected' : ''}>${esc(nomes[p])} (${eqCasos.filter(c => c._dono === p).length})</option>`).join('')}</select></div>
+        <div><label>De</label><input type="date" id="eqDe" value="${esc(eqFiltro.de)}"></div>
+        <div><label>Até</label><input type="date" id="eqAte" value="${esc(eqFiltro.ate)}"></div>
+        <div style="flex:1 1 180px"><label>Buscar</label><input id="eqBusca" placeholder="nº, protocolo, nome, município…" value="${esc(eqFiltro.busca)}"></div>
+      </div>
+      <p class="hint" style="margin:6px 0">${msg ? esc(msg) + ' ' : ''}${lista.length} laudo(s). Data: recebimento do material (ou criação). Os laudos só podem ser alterados pelo perito autor.</p>
+      ${lista.length ? `<div style="overflow:auto"><table class="est-t" style="width:100%"><thead><tr><th>Perito</th><th>Nº do laudo</th><th>Protocolo</th><th>Data</th><th>Município</th><th>Modo</th><th></th></tr></thead><tbody>
+        ${lista.map(c => `<tr><td>${esc(nomes[c._dono])}</td><td>${esc(c.numero || '')}</td><td>${esc(c.protocolo || '')}</td><td>${br(dataRef(c))}</td><td>${esc(c.municipio || '')}</td><td>${c.modo === 'complementar' ? 'Complementar' : 'Padrão'}</td><td><button class="sm" data-eq-ver="${esc(c._dono + '|' + c.id)}">Ver</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="hint">Nenhum laudo encontrado.</p>'}`;
+    const upd = () => { eqFiltro = { perito: box.querySelector('#eqPerito').value, de: box.querySelector('#eqDe').value, ate: box.querySelector('#eqAte').value, busca: box.querySelector('#eqBusca').value }; };
+    box.querySelector('#eqPerito').onchange = box.querySelector('#eqDe').onchange = box.querySelector('#eqAte').onchange = () => { upd(); renderEquipe(); };
+    box.querySelector('#eqBusca').oninput = () => { upd(); clearTimeout(box._t); box._t = setTimeout(() => { renderEquipe(); const b = box.querySelector('#eqBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 300); };
+    box.onclick = e => { const b = e.target.closest('[data-eq-ver]'); if (b) verLaudo(b.dataset.eqVer); };
+  }
+  async function verLaudo(k) {
+    const box = dlgEq.querySelector('#eqBody');
+    const c0 = await DB.get('equipe:' + k); if (!c0) return;
+    box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>';
+    const c = JSON.parse(JSON.stringify(c0));
+    try { await comFotos(c, null, c._dono); } catch (e) {} // sem internet: mostra sem as fotos
+    // monta o texto com o nome e a matrícula do perito autor (o catálogo e o cabeçalho são os deste aparelho)
+    const guard = { perito: cfg.perito, matricula: cfg.matricula };
+    let html = '';
+    try { cfg.perito = c.perito || ''; cfg.matricula = c.matricula || ''; html = montarLaudo(c).blocks.map(b => blockHTML(b)).join(''); }
+    catch (e) { html = `<p class="hint">Não foi possível montar o laudo: ${esc(e.message)}</p>`; }
+    finally { cfg.perito = guard.perito; cfg.matricula = guard.matricula; }
+    box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="sm" id="eqVoltar">‹ Voltar à lista</button><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></div>
+      <div class="doc" style="--hc:${esc(cfg.cor)};background:#fff;padding:12px 16px;border:1px solid var(--line);border-radius:8px">${html}</div>`;
+    box.querySelector('#eqVoltar').onclick = () => renderEquipe();
+  }
+  async function abrirEquipe(atualizar) {
+    if (!dlgEq) criarDialogo();
+    if (!dlgEq.open) dlgEq.showModal();
+    const box = dlgEq.querySelector('#eqBody');
+    eqCasos = await casosEquipe();
+    let msg = '';
+    if (atualizar || !eqCasos.length || Date.now() - (eq.vistoEm || 0) > 5 * 60000) {
+      box.innerHTML = '<p class="hint">Procurando laudos novos no Drive…</p>';
+      try {
+        const n = await atualizarEquipe(t => { box.innerHTML = `<p class="hint">${esc(t)}</p>`; });
+        eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
+        eqCasos = await casosEquipe(); msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
+      } catch (e) { msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
+    }
+    renderEquipe(msg);
   }
 
   /* ---------- botão "Entrar no Google" na barra do topo (aparece só quando precisa de um toque para entrar) ---------- */
@@ -408,7 +514,7 @@ window.Nuvem = (() => {
     const txt = !i ? 'Catálogo da equipe: ainda não publicado.'
       : `Catálogo da equipe: versão ${i.versao}${i.atualizadoEm ? `, de ${new Date(i.atualizadoEm).toLocaleDateString('pt-BR')}` : ''}${i.por ? ` (${esc(i.por)})` : ''}. ${est.catVersao === i.versao ? 'Aplicada neste aparelho.' : 'Não aplicada neste aparelho.'}`;
     return `<div class="hint" style="margin:10px 0 6px">${txt}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${catNovo ? '<button class="sm pri" data-nv="catAplicar">Aplicar o catálogo da equipe</button>' : ''}${est.gestor ? '<button class="sm" data-nv="catPublicar" title="Substâncias, protocolos de exame, textos fixos e listas deste aparelho viram o catálogo da equipe. Cada perito é perguntado antes de aplicar.">Publicar o catálogo deste aparelho para a equipe</button>' : ''}<span class="hint" data-nv-cat></span></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${catNovo ? '<button class="sm pri" data-nv="catAplicar">Aplicar o catálogo da equipe</button>' : ''}${est.gestor ? '<button class="sm pri" data-nv="equipe">Laudos da equipe</button>' : ''}${est.gestor ? '<button class="sm" data-nv="catPublicar" title="Substâncias, protocolos de exame, textos fixos e listas deste aparelho viram o catálogo da equipe. Cada perito é perguntado antes de aplicar.">Publicar o catálogo deste aparelho para a equipe</button>' : ''}<span class="hint" data-nv-cat></span></div>`;
   }
   function renderCfg(el) {
     elCfg = el; atualizarCfg();
@@ -418,6 +524,7 @@ window.Nuvem = (() => {
       const acao = b.dataset.nv;
       if (acao === 'desligar') { if (await desligar()) atualizarCfg(); return; }
       if (acao === 'enviar') { est.precisaLogin = false; st('Enviando…'); await enviar(); return; }
+      if (acao === 'equipe') { el.closest('dialog')?.close(); abrirEquipe(); return; }
       if (acao === 'catAplicar' || acao === 'catPublicar') {
         const sc = t => { const s = el.querySelector('[data-nv-cat]'); if (s) s.textContent = t; };
         if (acao === 'catAplicar') { await perguntarCatalogo(); if (typeof abrirCfg === 'function' && !catNovo) abrirCfg(); return; }
@@ -458,5 +565,5 @@ window.Nuvem = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
 
-  return { salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, get estado() { return est; } };
+  return { salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; } };
 })();

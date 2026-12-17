@@ -5,7 +5,7 @@
    para a exportação, então o CSV fica leve.
    Depende do script principal (index.html): DB, indice, cfg, $, esc, parseNum, SUB_EXAME, baixar. */
 
-const EST = { linhas: [], laudos: [] };
+const EST = { linhas: [], laudos: [], fonte: 'aparelho' }; // fonte 'equipe': laudos de todos os peritos (painel do gestor, nuvem.js)
 
 /* Data de referência do laudo: recebimento do material; sem ela, a data de criação no app. */
 function estDataRef(c) {
@@ -63,8 +63,8 @@ function estNumExames(m, comp) {
 }
 
 /* Perito do laudo: o gravado no próprio laudo; laudos antigos sem essa informação usam o das Configurações. */
-const estPerito = c => String(c.perito || '').trim() || String(cfg.perito || '').trim();
-const estMatricula = c => String(c.perito || '').trim() ? String(c.matricula || '').trim() : String(cfg.matricula || '').trim();
+const estPerito = c => String(c.perito || '').trim() || (c._dono ? String(c._dono).split('@')[0] : String(cfg.perito || '').trim());
+const estMatricula = c => String(c.perito || '').trim() ? String(c.matricula || '').trim() : c._dono ? '' : String(cfg.matricula || '').trim();
 
 /* Substâncias do laudo: as das Configurações + as que vieram de outro aparelho (gravadas no laudo).
    Um resultado de substância desconhecida aparece com o próprio identificador, em vez de sumir. */
@@ -128,8 +128,9 @@ function estLinhasDoCaso(c) {
 
 async function estCarregar() {
   const linhas = [], laudos = [];
-  for (const x of indice) {
-    const c = await DB.get('caso:' + x.id);
+  const casos = EST.fonte === 'equipe' && window.Nuvem && Nuvem.casosEquipe ? await Nuvem.casosEquipe() : null;
+  for (const x of casos || indice) {
+    const c = casos ? x : await DB.get('caso:' + x.id);
     if (!c) continue;
     laudos.push({ id: c.id, perito: estPerito(c), data: estDataRef(c), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão', municipio: c.municipio || '' });
     linhas.push(...estLinhasDoCaso(c));
@@ -161,7 +162,7 @@ function estRender() {
   const L = EST.linhas.filter(r => noPer(r.data) && (inclComp || r.modo === 'Padrão'));
   const laudos = EST.laudos.filter(l => noPer(l.data) && (inclComp || l.modo === 'Padrão'));
   const box = $('#estBody');
-  if (!EST.laudos.length) { box.innerHTML = '<p class="hint">Ainda não há laudos salvos neste aparelho.</p>'; return; }
+  if (!EST.laudos.length) { box.innerHTML = EST.fonte === 'equipe' ? '<p class="hint">Ainda não há laudos da equipe neste aparelho. Abra “Laudos da equipe” e toque em Atualizar.</p>' : '<p class="hint">Ainda não há laudos salvos neste aparelho.</p>'; return; }
   if (!laudos.length) { box.innerHTML = '<p class="hint">Nenhum laudo no período escolhido.</p>'; return; }
 
   const comControl = L.filter(r => r.controladaPos.length);
@@ -288,15 +289,20 @@ function estCSV() {
 }
 
 /* ---------- Abertura ---------- */
-async function abrirEstatisticas() {
+async function abrirEstatisticas(fonte) {
   const dlg = $('#dlgEst');
+  EST.fonte = fonte === 'equipe' ? 'equipe' : 'aparelho';
+  dlg.querySelector('h3').textContent = EST.fonte === 'equipe' ? 'Estatísticas da equipe' : 'Estatísticas dos laudos';
+  const fh = $('#estFonte'); if (fh) fh.textContent = EST.fonte === 'equipe'
+    ? 'Data de referência: recebimento do material (ou criação do laudo, se não informada). Entram os laudos de todos os peritos guardados no Drive da instituição (última atualização do painel “Laudos da equipe”).'
+    : 'Data de referência: recebimento do material (ou criação do laudo, se não informada). Só entram os laudos salvos neste aparelho.';
   if (!$('#estDe').value && !$('#estAte').value) { const [a, b] = estPreset('ano'); $('#estDe').value = a; $('#estAte').value = b; }
   $('#estBody').innerHTML = '<p class="hint">Calculando…</p>';
   dlg.showModal();
   try { await estCarregar(); estRender(); }
   catch (e) { $('#estBody').innerHTML = `<p class="hint">Não foi possível calcular: ${esc(e.message)}</p>`; }
 }
-$('#bEst').onclick = abrirEstatisticas;
+$('#bEst').onclick = () => abrirEstatisticas();
 $('#estDe').onchange = $('#estAte').onchange = $('#estComp').onchange = estRender;
 document.querySelectorAll('[data-est-p]').forEach(b => b.onclick = () => { const [a, c] = estPreset(b.dataset.estP); $('#estDe').value = a; $('#estAte').value = c; estRender(); });
 $('#estCsv').onclick = estCSV;
