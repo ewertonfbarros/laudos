@@ -30,7 +30,7 @@ function estTecnicas(m, comp, semPad) { // semPad: sem os exames adicionais do l
   let textos;
   if (m.exame === 'livre' && String(m.exameLivre || '').trim()) textos = [m.exameLivre];
   else {
-    textos = textosExames(m); // inclui o nitrato de prata dos solventes clorados
+    textos = textosExames(m, comp); // solventes: solubilidade, nitrato de prata e FTIR
   }
   (m.exAdic || []).forEach(x => textos.push(typeof x === 'string' ? x : JSON.stringify(x)));
   // exames adicionais marcados por alíquota (CCD, GC-MS), só nos exames complementares

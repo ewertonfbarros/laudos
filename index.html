@@ -507,16 +507,16 @@ const DISC_PRELIM={clet:'O teste com nitrato de prata indica a presença de comp
 const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',F2:'de substâncias psicotrópicas de uso proscrito no Brasil',F3:'de substâncias precursoras de uso proscrito no Brasil',E:'de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas',B1:'de substâncias psicotrópicas'};
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
-// Solventes clorados: além do FTIR e da solubilidade, o teste com nitrato de prata (também em resquícios).
-// O cloreto de etila já tem exame próprio (nitrato de prata) e não ganha FTIR nem solubilidade.
-const SOLV_CLORADOS=new Set(['dcm','clf','tce']);
+// Solventes (todos, inclusive o cloreto de etila): teste de solubilidade, teste com nitrato de prata e FTIR, também em resquícios.
+// No plantão, o cloreto de etila só com resultado preliminar mantém o exame próprio (só o nitrato de prata).
 const TX_NITRATO_CL='ao teste com nitrato de prata para detecção de cloretos';
 // Textos dos exames de um material, a partir das substâncias marcadas (positivo ou negativo); usado no item 4 e nas estatísticas
-function textosExames(m){
+function textosExames(m,comp){
   const marc=cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
-  const ids=[...new Set(marc.map(s=>SUB_EXAME[s.id]||(s.solvente&&!cfg.exames.some(e=>e.id===s.id)?'solv':s.id)))];
+  const exSolv=s=>s.solvente&&!(cfg.exames.some(e=>e.id===s.id)&&!comp&&!!(m.prelim&&m.prelim[s.id]));
+  const ids=[...new Set(marc.map(s=>SUB_EXAME[s.id]||(exSolv(s)?'solv':s.id)))];
   const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
-  if(marc.some(s=>SOLV_CLORADOS.has(s.id))&&!tx.some(t=>/nitrato de prata/i.test(t)))tx.push(TX_NITRATO_CL);
+  if(marc.some(exSolv)&&!tx.some(t=>/nitrato de prata/i.test(t)))tx.push(TX_NITRATO_CL);
   return tx;
 }
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
@@ -868,7 +868,7 @@ const encComp=m=>semEx(m)||temPrelim(m)||(!!m.encComp&&semPositivo(m));
 const nivelExame=t=>/espectrometria de massas|gc-?ms|lc-?ms/i.test(t)?3:/infravermelho|ftir|camada delgada|\bccd\b/i.test(t)?2:1;
 function textoExame(m){
   if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
-  const tx=textosExames(m);
+  const tx=textosExames(m,ehComp());
   if(!ehComp())exPad(m).forEach(id=>tx.push(EX_ADIC.find(x=>x.id===id).texto)); // CCD e GC-MS no laudo padrão
   const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
