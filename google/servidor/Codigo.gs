@@ -19,7 +19,7 @@ const LIMITE_LAUDO = 20 * 1024 * 1024;                 // 20 MB por laudo (as fo
 /* ================= Configuração (rode uma vez pelo editor: escolha "configurar" e clique em Executar) ================= */
 function configurar() {
   const raiz = DriveApp.getFolderById(PASTA_RAIZ_ID), P = PropertiesService.getScriptProperties();
-  ['laudos', 'versoes', 'lixeira', 'config'].forEach(function (n) { P.setProperty('pasta:' + n, subpasta_(raiz, n).getId()); });
+  ['laudos', 'versoes', 'lixeira', 'config', 'fotos'].forEach(function (n) { P.setProperty('pasta:' + n, subpasta_(raiz, n).getId()); });
   if (!P.getProperty('planilha')) {
     const ss = SpreadsheetApp.create('Laudos - índice e registro');
     DriveApp.getFileById(ss.getId()).moveTo(raiz);
@@ -64,7 +64,10 @@ const ACOES_ = {
   catalogoLer: catalogoLer_,
   catalogoSalvar: catalogoSalvar_,
   pessoalLer: pessoalLer_,
-  pessoalSalvar: pessoalSalvar_
+  pessoalSalvar: pessoalSalvar_,
+  fotosFaltando: fotosFaltando_,
+  fotoSalvar: fotoSalvar_,
+  fotoLer: fotoLer_
 };
 
 /* ================= Quem está pedindo ================= */
@@ -151,6 +154,43 @@ function excluir_(u, d) {
   });
 }
 
+/* ================= Fotos (etapa 4) =================
+   As fotos vão como arquivos separados em fotos/<perito>, com o nome igual ao "hash" (impressão digital) do conteúdo.
+   No laudo guardado no Drive, a foto vira só a referência "@foto:<hash>". Foto igual não é enviada duas vezes. */
+const LIMITE_FOTO = 15 * 1024 * 1024;
+function hashValido_(h) {
+  h = String(h || '');
+  if (!/^[0-9a-f]{40}$/.test(h)) throw new Error('referência de foto inválida');
+  return h;
+}
+function hashDe_(texto) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 40);
+}
+function fotosFaltando_(u, d) {
+  const hs = (Array.isArray(d.hashes) ? d.hashes : []).slice(0, 500).map(hashValido_);
+  const pasta = pastaDoDono_('fotos', u.email);
+  return { faltando: hs.filter(function (h) { return !pasta.getFilesByName(h).hasNext(); }) };
+}
+function fotoSalvar_(u, d) {
+  const h = hashValido_(d.hash), dados = String(d.dados || '');
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+\/=]+)$/.exec(dados);
+  if (!m) throw new Error('foto inválida');
+  if (dados.length > LIMITE_FOTO) throw new Error('foto grande demais');
+  if (hashDe_(dados) !== h) throw new Error('a foto chegou incompleta; tente de novo');
+  const pasta = pastaDoDono_('fotos', u.email);
+  if (!pasta.getFilesByName(h).hasNext()) pasta.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], h));
+  return { gravada: h };
+}
+function fotoLer_(u, d) {
+  const h = hashValido_(d.hash), dono = d.dono ? minusc_(d.dono) : u.email;
+  if (dono !== u.email && !u.gestor) throw new Error('Sem permissão para ver fotos de outro perito.');
+  const it = pastaDoDono_('fotos', dono).getFilesByName(h);
+  if (!it.hasNext()) return { dados: null };
+  const b = it.next().getBlob();
+  return { dados: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
+}
+
 /* ================= Catálogo único da equipe (só o gestor altera) ================= */
 function catalogoLer_(u, d) {
   const a = arquivoConfig_('catalogo.json');
@@ -207,9 +247,12 @@ function subpasta_(pai, nome) {
   return it.hasNext() ? it.next() : pai.createFolder(nome);
 }
 function pasta_(nome) {
-  const id = PropertiesService.getScriptProperties().getProperty('pasta:' + nome);
-  if (!id) throw new Error('Servidor não configurado: rode a função "configurar" no editor.');
-  return DriveApp.getFolderById(id);
+  const P = PropertiesService.getScriptProperties(), id = P.getProperty('pasta:' + nome);
+  if (id) return DriveApp.getFolderById(id);
+  if (!P.getProperty('planilha')) throw new Error('Servidor não configurado: rode a função "configurar" no editor.');
+  const p = subpasta_(DriveApp.getFolderById(PASTA_RAIZ_ID), nome); // pasta nova de uma versão mais recente do servidor
+  P.setProperty('pasta:' + nome, p.getId());
+  return p;
 }
 // Subpasta por perito (laudos/<email>, versoes/<email>, lixeira/<email>); guarda o id para não procurar de novo.
 function pastaDoDono_(tipo, dono) {

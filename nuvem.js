@@ -6,6 +6,8 @@
    - Sincronização nos dois sentidos (etapa 3): envia o que mudou aqui e traz o que o mesmo perito mudou em outro
      aparelho. Vale a versão mais nova; a que perde fica guardada no Drive (pasta versoes).
    - Laudo excluído em outro aparelho sai da lista daqui também; a cópia fica na lixeira do Drive.
+   - Fotos (etapa 4): vão como arquivos separados (Drive: fotos/<perito>); no laudo do Drive ficam como "@foto:<hash>".
+     O aparelho guarda o laudo com as fotos dentro, como sempre, para abrir e gerar o Word sem internet.
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
    Usa do app: DB, indice, caso, entradaIndice, setStatus, esc, renderLista, renderForm, atualizarPreviewAgora, ordemLaudos, novoCaso. */
@@ -85,6 +87,45 @@ window.Nuvem = (() => {
     return r.r;
   }
 
+  /* ---------- fotos (etapa 4): vão como arquivos separados; no laudo enviado viram "@foto:<hash>" ---------- */
+  const REF = '@foto:';
+  async function hash(txt) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
+  }
+  // percorre o laudo e troca cada "src" de imagem; f(valor) devolve o novo valor (ou undefined para manter)
+  async function trocarSrc(o, f) {
+    if (Array.isArray(o)) { for (const x of o) await trocarSrc(x, f); return; }
+    if (!o || typeof o !== 'object') return;
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (k === 'src' && typeof v === 'string') { const n = await f(v); if (n !== undefined) o[k] = n; }
+      else if (v && typeof v === 'object') await trocarSrc(v, f);
+    }
+  }
+  async function semFotos(c) { // cópia do laudo para o Drive + fotos a enviar
+    const copia = JSON.parse(JSON.stringify(c)), fotos = {};
+    await trocarSrc(copia, async v => { if (!v.startsWith('data:image/')) return; const h = await hash(v); fotos[h] = v; return REF + h; });
+    return { copia, fotos };
+  }
+  async function enviarFotos(fotos) {
+    const hs = Object.keys(fotos); if (!hs.length) return;
+    const r = await chamar('fotosFaltando', { hashes: hs });
+    for (const h of r.faltando || []) await chamar('fotoSalvar', { hash: h, dados: fotos[h] });
+  }
+  async function comFotos(c, local, dono) { // laudo recebido: põe as fotos de volta (reaproveita as que já estão no aparelho)
+    const daqui = {};
+    if (local) await trocarSrc(JSON.parse(JSON.stringify(local)), async v => { if (v.startsWith('data:image/')) daqui[await hash(v)] = v; });
+    await trocarSrc(c, async v => {
+      if (!v.startsWith(REF)) return;
+      const h = v.slice(REF.length);
+      if (daqui[h]) return daqui[h];
+      const r = await chamar('fotoLer', { hash: h, dono });
+      return r && r.dados ? (daqui[h] = r.dados) : '';
+    });
+    return c;
+  }
+
   /* ---------- envio ---------- */
   function situacao() {
     if (!est.ligado) return '';
@@ -102,7 +143,11 @@ window.Nuvem = (() => {
     try {
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id], c = await DB.get('caso:' + id);
-        if (c) await chamar('salvar', { id, caso: c, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+        if (c) {
+          const { copia, fotos } = await semFotos(c);
+          await enviarFotos(fotos);
+          await chamar('salvar', { id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+        }
         if (est.pend[id] === quando) delete est.pend[id]; // alterado de novo durante o envio: fica para a próxima
         n++; await salvarEst();
       }
@@ -149,6 +194,7 @@ window.Nuvem = (() => {
       if (tLocal >= it.atualizadoEm) continue;
       const l = await chamar('ler', { id: it.id });
       if (!l || !l.existe || l.excluido || !l.caso) continue;
+      await comFotos(l.caso, local);
       await DB.set('caso:' + it.id, l.caso);
       const e = entradaIndice(l.caso), i = indice.findIndex(x => x.id === it.id);
       if (i >= 0) indice[i] = e; else indice.unshift(e);

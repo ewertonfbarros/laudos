@@ -94,3 +94,12 @@ Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em
 - O laudo aberto não é trocado enquanto o perito digita (espera 15 segundos sem digitação).
 - Laudo excluído num aparelho sai dos outros; a cópia continua na lixeira do Drive.
 - O gestor recebe no aparelho só os próprios laudos (ver os de todos é a etapa 8).
+
+## Etapa 4: fotos como arquivos separados
+
+- Ao enviar um laudo, cada foto vai como arquivo próprio para `fotos/<perito>` no Drive (nome = impressão digital
+  SHA-256 do conteúdo). No laudo guardado no Drive, a foto fica só como a referência `@foto:<código>`.
+- A mesma foto não é enviada duas vezes. Ao receber um laudo, o app reaproveita as fotos que já tem e baixa só as que faltam.
+- O aparelho continua guardando o laudo com as fotos dentro, para abrir e gerar o Word sem internet.
+- Laudos enviados antes desta etapa (com as fotos dentro) continuam funcionando; passam ao formato novo quando forem salvos de novo.
+- O servidor precisa estar atualizado ANTES do app (funções `fotosFaltando`, `fotoSalvar`, `fotoLer`).
