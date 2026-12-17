@@ -94,6 +94,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #lembreteBackup .lb-b{display:flex;gap:6px;margin-top:6px}#lembreteBackup .lb-b button{flex:1}
 #avisoGerado{margin:0 0 10px;padding:8px 10px;border:1px solid #e0a800;background:#fff7d6;border-radius:8px;font-size:13px;color:#5c3b00}
 #lista .gerado{font-style:normal;color:var(--ok)}#lista .gerado.alt{color:var(--warn)}
+#lista .nuvem{font-style:normal;color:var(--ok)}#lista .nuvem.pend{color:var(--warn)}
 #warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
 #warn li.ir{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}#warn li.ir:hover{color:#7a2e00}
 .pisca{animation:pisca 1.2s ease-out 1}@keyframes pisca{0%,40%{box-shadow:0 0 0 4px #e0a800}100%{box-shadow:0 0 0 0 transparent}}
@@ -545,8 +546,8 @@ async function gravarCaso(){
     const e=entradaIndice(caso);
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
-    setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
     if(window.Nuvem)Nuvem.salvo(caso); // conta institucional ligada: envia uma cópia ao Drive da instituição
+    setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
   }catch(err){setStatus('Erro ao salvar: '+err.message)}
 }
 const salvarCaso=debounce(gravarCaso,500);
@@ -2066,9 +2067,13 @@ function laudosVisiveis(){const q=normBusca($('#busca').value).trim();
 function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
-  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}${seloNuvem(x.id)}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
   renderSelBar();renderLembreteBackup();
 }
+// conta institucional ligada: mostra se o laudo já está no Drive da instituição ou ainda aguarda envio
+function seloNuvem(id){const s=window.Nuvem?.statusLaudo?.(id);if(!s)return'';
+  return s==='pend'?' · <em class="nuvem pend" title="Ainda não enviado ao Drive da instituição (vai assim que houver conexão)">☁ Aguardando envio</em>'
+    :' · <em class="nuvem" title="Este laudo está salvo no Drive da instituição">☁ Na nuvem</em>'}
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
   const n=selecao.size,vis=laudosVisiveis(),todos=vis.length&&vis.every(x=>selecao.has(x.id));b.hidden=false;
   b.innerHTML=`<div class="sb-top"><b>${n} selecionado${n===1?'':'s'}</b><button class="sm" data-sel="todos">${todos?'Nenhum':'Todos'}</button><button class="sm ghost" data-sel="sair" title="Sair da seleção">✕</button></div>
