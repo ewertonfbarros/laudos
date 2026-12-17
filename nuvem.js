@@ -507,6 +507,20 @@ window.Nuvem = (() => {
     catch (e) { setStatus('Não foi possível entrar: ' + e.message + '.'); }
   }
 
+  /* ---------- sair e apagar deste aparelho (celular trocado, devolvido ou emprestado) ---------- */
+  async function sairEApagar(st) {
+    if (!confirm('Sair e apagar deste aparelho?\n\nO app envia antes ao Drive da instituição o que ainda falta e depois apaga DESTE APARELHO todos os laudos, fotos, configurações e cópias da equipe.\n\nOs laudos continuam no Drive e aparecem de novo ao ligar a conta institucional em outro aparelho.')) return;
+    st('Enviando o que falta…');
+    try { if (enviando) await new Promise(r => setTimeout(r, 3000)); await enviar(); } catch (e) {}
+    const faltam = qtdPend() + ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
+    if (faltam && !confirm(`ATENÇÃO: ${faltam} item(ns) ainda NÃO foram enviados ao Drive (sem internet ou sem login).\n\nSe apagar agora, essas alterações serão PERDIDAS. É melhor cancelar, conectar à internet e tentar de novo.\n\nApagar mesmo assim?`)) { st('Cancelado. Nada foi apagado.'); return; }
+    if (!confirm('Última confirmação: apagar agora todos os dados do app deste aparelho? Esta ação não pode ser desfeita no aparelho.')) { st('Cancelado. Nada foi apagado.'); return; }
+    clearTimeout(timer); fechar();
+    await new Promise((ok, falha) => { const tx = DB.db.transaction('kv', 'readwrite'); tx.objectStore('kv').clear(); tx.oncomplete = ok; tx.onerror = () => falha(tx.error); });
+    alert('Pronto: os dados do app foram apagados deste aparelho.\n\nPara terminar, saia também da conta do Google institucional neste navegador (no Google: foto do perfil → Sair).');
+    location.reload();
+  }
+
   /* ---------- seção em Configurações ---------- */
   let elCfg = null;
   function atualizarCfg() {
@@ -514,7 +528,7 @@ window.Nuvem = (() => {
     const n = qtdPend();
     elCfg.innerHTML = est.ligado
       ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><span class="hint" data-nv-st></span></div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
          ${htmlCatalogo()}`
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button><button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
@@ -533,6 +547,7 @@ window.Nuvem = (() => {
       const st = t => { const s = el.querySelector('[data-nv-st]'); if (s) s.textContent = t; };
       const acao = b.dataset.nv;
       if (acao === 'desligar') { if (await desligar()) atualizarCfg(); return; }
+      if (acao === 'apagar') { await sairEApagar(st); return; }
       if (acao === 'enviar') { est.precisaLogin = false; st('Enviando…'); await enviar(); return; }
       if (acao === 'equipe') { el.closest('dialog')?.close(); abrirEquipe(); return; }
       if (acao === 'catAplicar' || acao === 'catPublicar') {
