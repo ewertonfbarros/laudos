@@ -260,14 +260,15 @@ window.Nuvem = (() => {
     if (!est.ligado || enviando || !pronto()) return;
     if (soEnvio && !qtdPend() && !est.pessoalPend) return;
     if (!navigator.onLine) { if (qtdPend()) setStatus(situacao()); return; }
-    enviando = true; let n = 0, recebidos = 0;
+    enviando = true; let n = 0, recebidos = 0; const conflitos = [];
     try {
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id], c = await DB.get('caso:' + id);
         if (c) {
           const { copia, fotos } = await semFotos(c);
           await enviarFotos(fotos);
-          await chamar('salvar', { id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+          const rs = await chamar('salvar', { id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+          if (rs && rs.vencedor === 'servidor') conflitos.push(typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id)); // outro aparelho gravou uma versão mais nova
         }
         if (est.pend[id] === quando) delete est.pend[id]; // alterado de novo durante o envio: fica para a próxima
         n++; await salvarEst();
@@ -284,6 +285,7 @@ window.Nuvem = (() => {
       est.precisaLogin = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
       if (n && !recebidos && typeof renderLista === 'function') renderLista(); // atualiza "☁ Na nuvem" na lista
+      if (conflitos.length) avisarConflito(conflitos);
       if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
       ultimoErro = e.message;
@@ -297,6 +299,11 @@ window.Nuvem = (() => {
       atualizarCfg(); atualizarBotao();
       if (qtdPend() && !ultimoErro) agendar(3000);
     }
+  }
+
+  // o mesmo laudo foi alterado em dois aparelhos: vale o mais novo; a versão deste aparelho fica guardada no Drive (versoes)
+  function avisarConflito(lista) {
+    setTimeout(() => alert(`Atenção: ${lista.length === 1 ? 'este laudo foi alterado' : 'estes laudos foram alterados'} em outro aparelho depois da alteração feita aqui:\n\n• ${lista.join('\n• ')}\n\nFicou valendo a versão mais nova (a do outro aparelho), que já está neste aparelho. A versão que estava aqui não se perdeu: foi guardada no Drive da instituição (Laudos › versoes › seu e-mail). Confira o laudo.`), 300);
   }
 
   /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
