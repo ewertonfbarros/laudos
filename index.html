@@ -784,6 +784,7 @@ const ehResqObj=m=>!!m&&m.tipo==='resqobj'&&!ehComp(); // resquício em objeto (
 const nAmostraHiper=N=>N<=1?1:N<=10?3:N<=60?4:5;
 const nAliqAuto=m=>nAmostraHiper(Math.max(1,parseInt(m.qtd)||1));
 const nAliqDe=m=>{const v=parseInt(m.nAliq);if(ehResqObj(m))return v>=1?v:1;return v>=1?v:nAliqAuto(m)};
+const aceitaSolv=m=>!!m&&(ehLiq(m)||m.tipo==='resqobj'||m.tipoMassa==='Resquício'); // solventes: líquidos e resquícios (ex.: resto de solvente em frasco)
 const resquicio=m=>!ehComp()&&!liqVol(m)&&(m.tipo==='resqobj'||m.tipoMassa==='Resquício');
 // Massa de devolução: em gramas precisa ser menor que a inicial (parte da alíquota é consumida no exame).
 // Em quilogramas pode ser igual (a balança de 5 g não registra alíquotas de 1–2 g); só não pode ser maior.
@@ -1310,9 +1311,11 @@ function montarLaudo(c){
 
   // 10. Glossário (cada teste colorimétrico só aparece se for citado no item 4 deste laudo)
   H(10,'GLOSSÁRIO',{pageBreak:true});
+  const usaSolv=mats.some(m=>Object.keys(m.res||{}).some(id=>(m.res[id]==='P'||m.res[id]==='N')&&(cfg.subs.find(x=>x.id===id)||{}).solvente)); // solvente em resquício também usa o teste de solubilidade
   [[Bd('MASSA:'),T(' Para efeito de medida de massas, considera-se massa bruta como sendo a massa da substância sob análise, acrescida da massa do material que a acondicione ou a envolva (embalagem); massa líquida, como sendo somente a massa da substância sob análise; resquício, como sendo resíduo de massa ínfima, desprezível e de difícil manuseio.')],
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado à medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
-   ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')],[Bd('TESTE DE SOLUBILIDADE:'),T(' Ensaio que avalia a capacidade de uma substância de se dissolver, ou de se misturar, em determinado solvente, como a água, auxiliando na caracterização de solventes orgânicos.')]]:[]),
+   ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')]]:[]),
+   ...(temLiq||usaSolv?[[Bd('TESTE DE SOLUBILIDADE:'),T(' Ensaio que avalia a capacidade de uma substância de se dissolver, ou de se misturar, em determinado solvente, como a água, auxiliando na caracterização de solventes orgânicos.')]]:[]),
    [Bd('ESPECTROSCOPIA NO INFRAVERMELHO COM TRANSFORMADA DE FOURIER (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro do infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al.'),T(', 2009).')],
    ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
@@ -1718,7 +1721,7 @@ function itemHTML(m,i){
        ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
-  const chips=cfg.subs.filter(s=>!!s.solvente===ehLiq(m)).map(s=>{ // líquidos: só solventes; demais: drogas e adulterantes
+  const chips=cfg.subs.filter(s=>s.solvente?aceitaSolv(m):!ehLiq(m)).map(s=>{ // líquidos: só solventes; resquícios: drogas, adulterantes e solventes; demais: drogas e adulterantes
     const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s),mix=v&&divAl(m)&&new Set(valoresSub(m,s.id)).size>1; // ±: diverge entre as alíquotas
     const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
@@ -1829,7 +1832,7 @@ function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não pa
     if(['trouxa','tubo','cigarro','fita','frasco','garrafa','blister','semtampa','ziplock'].includes(m.emb))m.emb='nenhuma';return}
   if(m.tipo==='resqobj'){m.tipoMassa='Resquício';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.override=false;m.nAliq='';
     if(!m.objNome||(!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()))m.objNome='balanca';
-    if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';return}
+    if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';return}
   if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa=massaPadrao();m.override=false;if(m.objJust===undefined)m.objJust=true;
     if(!m.objModo){m.objModo='campos';m.objNome=m.objNome||'balanca';m.objCor=m.objCor||'';m.objMat=m.objMat||''}return}
   if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.medida='volume';m.tipoMassa=massaPadrao();
@@ -1934,6 +1937,7 @@ function onEdit(e){
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
+    if((k==='tipoMassa'||k==='resqChk')&&!aceitaSolv(m)&&m.res)cfg.subs.filter(s=>s.solvente).forEach(s=>{delete m.res[s.id];if(m.prelim)delete m.prelim[s.id]}); // deixou de ser resquício: tira os solventes
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
     else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
