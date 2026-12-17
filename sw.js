@@ -1,5 +1,5 @@
 // Cache offline do app. Ao publicar uma nova versão, altere VERSAO.
-const VERSAO = 'laudos-20261217-0100';
+const VERSAO = 'laudos-20261217-1200';
 const ESPERA_REDE = 2500; // ms de espera pela rede antes de abrir a cópia do aparelho
 const ARQUIVOS = [
   './', './index.html', './listas.js', './estatisticas.js', './nuvem.js', './manifest.webmanifest', './icone-192.png', './icone-512.png', './modelo/brasao-politec.png',
@@ -23,7 +23,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (new URL(req.url).origin !== location.origin) return;
-  const pagina = req.mode === 'navigate' || /\/(index\.html|listas\.js|nuvem\.js|config-local\.js)?$/.test(new URL(req.url).pathname);
+  const pagina = req.mode === 'navigate' || /\/(index\.html|listas\.js|nuvem\.js|estatisticas\.js|config-local\.js)?$/.test(new URL(req.url).pathname);
   if (pagina) {
     // Rede primeiro, mas sem ficar esperando com sinal fraco: se a rede não responder em ESPERA_REDE ms,
     // abre a cópia guardada no aparelho; a resposta da rede, quando chegar, atualiza a cópia para a próxima abertura.
