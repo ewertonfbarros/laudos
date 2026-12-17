@@ -110,3 +110,13 @@ Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em
   para `documentos/<perito>` no Drive. Se já existir um arquivo com o mesmo nome, o anterior vai para `versoes/<perito>`.
 - Sem internet, o arquivo espera numa fila no aparelho e sobe quando a conexão voltar.
 - O envio ao Google Drive pessoal (ID do cliente OAuth) continua funcionando como antes, independente disto.
+
+## Etapa 7: dados pessoais do perito
+
+- Nome, cargo, matrícula, tratamento (Perito/Perita), cabeçalho, endereço, rodapé, cor e brasão ficam no Drive
+  (`config/pessoal/<e-mail>.json`).
+- Ao ligar a conta num aparelho novo (sem nome configurado), o app já fica configurado. Se o aparelho já tiver dados
+  diferentes, o app pergunta quais usar.
+- Ao clicar em "Salvar configurações", os dados vão para o Drive; os outros aparelhos do perito recebem a mudança
+  na sincronização (verificação a cada 30 minutos, no máximo).
+- O config-local.js continua funcionando (vale como ponto de partida no computador).

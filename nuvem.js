@@ -8,6 +8,8 @@
    - Laudo excluído em outro aparelho sai da lista daqui também; a cópia fica na lixeira do Drive.
    - Fotos (etapa 4): vão como arquivos separados (Drive: fotos/<perito>); no laudo do Drive ficam como "@foto:<hash>".
      O aparelho guarda o laudo com as fotos dentro, como sempre, para abrir e gerar o Word sem internet.
+   - Dados pessoais (etapa 7): nome, cargo, matrícula, tratamento, cabeçalho, rodapé, cor e brasão ficam no Drive;
+     num aparelho novo, ao ligar a conta, o app já fica configurado. Usa também: cfg, salvarCfg, renderMarca.
    - Word/PDF gerado (etapa 5): uma cópia vai para documentos/<perito> no Drive (mesmo nome: a anterior vai para versoes).
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
@@ -146,6 +148,40 @@ window.Nuvem = (() => {
     }
   }
 
+  /* ---------- dados pessoais (etapa 7): nome, cargo, matrícula, tratamento e cabeçalho/rodapé do perito ---------- */
+  const PESSOAIS = ['perito', 'cargo', 'matricula', 'peritoGenero', 'orgLinhas', 'endLinhas', 'missaoTitulo', 'missaoTexto', 'cor', 'logo', 'logoW', 'logoH'];
+  const meusDados = () => Object.fromEntries(PESSOAIS.map(k => [k, cfg[k] ?? '']));
+  let pessoalVisto = 0;
+  async function aplicarPessoais(d) {
+    PESSOAIS.forEach(k => { if (k in d) cfg[k] = d[k]; });
+    await salvarCfg(); if (typeof renderMarca === 'function') renderMarca();
+    if (typeof atualizarPreviewAgora === 'function') atualizarPreviewAgora();
+  }
+  async function enviarPessoais() {
+    if (!String(cfg.perito || '').trim()) return;
+    await chamar('pessoalSalvar', { dados: meusDados(), aparelho: aparelho() });
+    est.pessoalEm = Date.now(); await salvarEst();
+  }
+  // ao ligar: combina os dados deste aparelho com os do Drive
+  async function pessoaisAoLigar() {
+    const r = await chamar('pessoalLer');
+    const local = meusDados(), temLocal = !!String(local.perito).trim();
+    if (!r || !r.dados) { if (temLocal) await enviarPessoais(); return; }
+    est.pessoalEm = r.atualizadoEm; await salvarEst();
+    if (JSON.stringify(r.dados) === JSON.stringify(local)) return;
+    if (!temLocal || confirm(`Os seus dados no Drive da instituição (nome, cargo, matrícula, cabeçalho) estão diferentes dos deste aparelho.\n\nOK: usar os do Drive (${r.dados.perito || 'sem nome'}).\nCancelar: manter os deste aparelho e atualizar o Drive.`))
+      await aplicarPessoais(r.dados);
+    else await enviarPessoais();
+  }
+  // nas sincronizações: se o perito mudou os dados em outro aparelho, aplica aqui (no máximo a cada 30 minutos)
+  async function receberPessoais() {
+    if (Date.now() - pessoalVisto < 30 * 60000) return;
+    pessoalVisto = Date.now();
+    const r = await chamar('pessoalLer');
+    if (r && r.dados && r.atualizadoEm > (est.pessoalEm || 0)) { est.pessoalEm = r.atualizadoEm; await salvarEst(); await aplicarPessoais(r.dados); }
+  }
+  function configSalva() { if (est.ligado) { est.pessoalPend = true; salvarEst(); agendar(2000); } }
+
   /* ---------- envio ---------- */
   function situacao() {
     if (!est.ligado) return '';
@@ -157,7 +193,7 @@ window.Nuvem = (() => {
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
-    if (soEnvio && !qtdPend()) return;
+    if (soEnvio && !qtdPend() && !est.pessoalPend) return;
     if (!navigator.onLine) { if (qtdPend()) setStatus(situacao()); return; }
     enviando = true; let n = 0, recebidos = 0;
     try {
@@ -176,6 +212,8 @@ window.Nuvem = (() => {
         delete est.exc[id]; n++; await salvarEst();
       }
       n += await enviarDocumentos();
+      if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
+      if (!soEnvio) await receberPessoais();
       if (!soEnvio) recebidos = await receber();
       est.precisaLogin = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
@@ -254,6 +292,7 @@ window.Nuvem = (() => {
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, cursor: 0 });
     indice.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
     await salvarEst();
+    try { await pessoaisAoLigar(); pessoalVisto = Date.now(); } catch (e) {}
     enviar();
     return quem;
   }
@@ -313,5 +352,5 @@ window.Nuvem = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
 
-  return { salvo, excluidos, documento, renderCfg, enviar, situacao, get estado() { return est; } };
+  return { salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, get estado() { return est; } };
 })();

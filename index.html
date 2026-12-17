@@ -3127,7 +3127,7 @@ function coletarCfg(){
 }
 $('#bCfg').onclick=abrirCfg;
 $('#cfgExp').onclick=()=>{coletarCfg();baixar(new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos:[]})],{type:'application/json'}),'configuracoes-laudos.json')};
-$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();renderMarca();medirTopo();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
+$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();if(window.Nuvem)Nuvem.configSalva();renderMarca();medirTopo();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
 
 /* ================= ZIP (sem compressão) ================= */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
