@@ -283,6 +283,7 @@ window.Nuvem = (() => {
       if (!soEnvio) recebidos = await receber();
       est.precisaLogin = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
+      if (n && !recebidos && typeof renderLista === 'function') renderLista(); // atualiza "☁ Na nuvem" na lista
       if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
       ultimoErro = e.message;
@@ -336,6 +337,8 @@ window.Nuvem = (() => {
   }
 
   /* ---------- ganchos chamados pelo app ---------- */
+  // situação do laudo na lista: '' (conta desligada), 'pend' (aguardando envio) ou 'ok' (já no Drive)
+  function statusLaudo(id) { if (!est.ligado) return ''; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
   function salvo(c) { // laudo gravado neste aparelho
     if (!est.ligado || !c || !c.id) return;
     est.pend[c.id] = c.atualizadoEm || Date.now(); delete est.exc[c.id];
@@ -565,5 +568,5 @@ window.Nuvem = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
 
-  return { salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; } };
+  return { statusLaudo, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; } };
 })();
