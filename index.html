@@ -1952,7 +1952,11 @@ function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
     const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
-function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
+// Campos de descrição do material começam em minúscula no teclado do celular (o texto entra no meio da frase do laudo).
+// Ficam de fora: texto manual (frase completa), indicação na embalagem e marca do objeto (nomes comerciais).
+const MAIUSC_OK=new Set(['textoManual','indicacao','objMarca']);
+function semMaiuscula(raiz){raiz.querySelectorAll('input[data-mk]:not([autocapitalize]),textarea[data-mk]:not([autocapitalize])').forEach(e=>{if(!MAIUSC_OK.has(e.dataset.mk)&&(e.tagName==='TEXTAREA'||['text','search',''].includes((e.getAttribute('type')||'').toLowerCase())))e.setAttribute('autocapitalize','none')})}
+function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
 /* Foto do lacre de entrada (envelope como recebido): presa ao material (campo do lacre); no laudo, citada onde o envelope aparece */
 /* Embalagem secundária (mochila, bolsa, sacola…) em que o item estava dentro do lacre; itens seguidos podem compartilhar a mesma */
 function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
