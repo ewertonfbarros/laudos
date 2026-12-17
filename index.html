@@ -3127,7 +3127,7 @@ function coletarCfg(){
 }
 $('#bCfg').onclick=abrirCfg;
 $('#cfgExp').onclick=()=>{coletarCfg();baixar(new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos:[]})],{type:'application/json'}),'configuracoes-laudos.json')};
-$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();renderMarca();medirTopo();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
+$('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();window.Nuvem?.configSalva?.();renderMarca();medirTopo();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};
 
 /* ================= ZIP (sem compressão) ================= */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -3424,7 +3424,7 @@ const GD={
       aviso(`Enviando "${nome}" ao Google Drive…`);await GD.subir(blob,nome);
       aviso(`"${nome}" salvo no Google Drive em /${String(cfg.gdPasta||'').replace(/^\/+|\/+$/g,'')}.`)}
     catch(e){aviso(`Google Drive: não foi possível enviar "${nome}" (${e.message}). O arquivo continua salvo no aparelho.`,true)}},
-  enviarSeAtivo(blob,nome){if(cfg.gdAtivo&&cfg.gdClientId)GD.enviar(blob,nome);if(window.Nuvem)Nuvem.documento(blob,nome)}, // conta institucional ligada: cópia no Drive da instituição
+  enviarSeAtivo(blob,nome){if(cfg.gdAtivo&&cfg.gdClientId)GD.enviar(blob,nome);window.Nuvem?.documento?.(blob,nome)}, // conta institucional ligada: cópia no Drive da instituição
   async testar(){if(!await GD.acesso()){await GD.login(!(await DB.get('gdToken')));return'Abrindo o login do Google…'}
     const r=await GD.api('/about?fields=user(emailAddress,displayName)');await GD.pasta();return`Conectado: ${r.user.displayName} (${r.user.emailAddress}). Pasta pronta.`},
   async situacao(){const t=await DB.get('gdToken');return !cfg.gdClientId?'Informe o ID do cliente.':t&&t.email?'Conta conectada neste aparelho: '+t.email:'Não conectado.'},
