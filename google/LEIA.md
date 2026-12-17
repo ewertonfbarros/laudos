@@ -127,3 +127,15 @@ No iPhone (testado em 17/12/2026) o navegador bloqueia a conexão automática es
 Por isso, quando a conexão automática falha, aparece no topo do app o botão **Entrar no Google**. Basta tocar nele e escolher o
 e-mail funcional na janela que abre. Enquanto o app estiver aberto, essa janela fica aberta e os laudos continuam indo e vindo
 sem novos toques. Ao abrir o app de novo, toca-se outra vez. Os laudos são sempre salvos no aparelho, mesmo antes de entrar.
+
+## Etapa 6: catálogo da equipe
+
+- **Gestor:** em Configurações → Conta institucional, botão **Publicar o catálogo deste aparelho para a equipe**.
+  Vão: substâncias, protocolos de exame, textos fixos (diretoria, natureza, destino, balança, espectrômetro, sigla do lacre)
+  e listas (delegados e cargos, delegacias, municípios, balanças, espectrômetros, siglas).
+  Não vão: nome, cargo, matrícula, tratamento, cabeçalho, rodapé, cor, brasão, modelos rápidos, preferências.
+  Cada publicação é uma versão nova; a anterior fica em `versoes/_catalogo` no Drive.
+- **Perito:** quando sai uma versão nova, o app **pergunta** se deve aplicar (não pergunta enquanto o perito digita).
+  Ao aplicar: textos fixos, substâncias e protocolos da equipe substituem os do aparelho; substâncias e protocolos que só o
+  perito cadastrou continuam; as listas são somadas. Se o perito disser que não, o botão **Aplicar o catálogo da equipe**
+  fica em Configurações. Depois de aplicar, o perito pode ajustar os textos só para ele, como sempre.

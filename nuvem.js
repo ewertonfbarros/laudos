@@ -10,6 +10,9 @@
      O aparelho guarda o laudo com as fotos dentro, como sempre, para abrir e gerar o Word sem internet.
    - Dados pessoais (etapa 7): nome, cargo, matrícula, tratamento, cabeçalho, rodapé, cor e brasão ficam no Drive;
      num aparelho novo, ao ligar a conta, o app já fica configurado. Usa também: cfg, salvarCfg, renderMarca.
+   - Catálogo da equipe (etapa 6): o gestor publica substâncias, protocolos, textos fixos e listas; o app de cada perito
+     PERGUNTA antes de aplicar uma versão nova. Ficam de fora dados pessoais, cabeçalho/rodapé, modelos rápidos e
+     preferências. Itens que só o perito tem continuam; as listas são somadas. Usa também: atualizarCatalogo.
    - Word/PDF gerado (etapa 5): uma cópia vai para documentos/<perito> no Drive (mesmo nome: a anterior vai para versoes).
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
@@ -184,6 +187,61 @@ window.Nuvem = (() => {
     const r = await chamar('pessoalLer');
     if (r && r.dados && r.atualizadoEm > (est.pessoalEm || 0)) { est.pessoalEm = r.atualizadoEm; await salvarEst(); await aplicarPessoais(r.dados); }
   }
+  /* ---------- catálogo da equipe (etapa 6) ---------- */
+  const CAT_TEXTOS = ['diretoriaIntro', 'diretoriaGuarda', 'balanca', 'espectrometro', 'lacreSigla', 'lacreSiglaComp', 'natureza', 'destino', 'uf'];
+  const CAT_LISTAS = ['delegacias', 'municipios', 'balancas', 'espectrometros', 'siglasLacre', 'delegados'];
+  const CAT_ITENS = ['subs', 'exames']; // por id
+  const meuCatalogo = () => {
+    const d = { catalogoV: cfg.catalogoV || 1, cargoAut: JSON.parse(JSON.stringify(cfg.cargoAut || {})) };
+    [...CAT_TEXTOS, ...CAT_LISTAS, ...CAT_ITENS].forEach(k => { if (k in cfg) d[k] = JSON.parse(JSON.stringify(cfg[k])); });
+    return d;
+  };
+  const soma = (a, b) => { const v = [...(a || [])]; (b || []).forEach(x => { if (!v.includes(x)) v.push(x); }); return v; };
+  async function aplicarCatalogo(d) {
+    CAT_TEXTOS.forEach(k => { if (k in d) cfg[k] = d[k]; });
+    CAT_LISTAS.forEach(k => { if (Array.isArray(d[k])) cfg[k] = soma(d[k], cfg[k]); });
+    CAT_ITENS.forEach(k => {
+      if (!Array.isArray(d[k])) return;
+      const daqui = (cfg[k] || []).filter(x => !d[k].some(y => y.id === x.id)); // só o perito tem: continua
+      cfg[k] = [...JSON.parse(JSON.stringify(d[k])), ...daqui];
+    });
+    if (d.cargoAut) cfg.cargoAut = Object.assign({}, d.cargoAut, cfg.cargoAut || {});
+    if (typeof atualizarCatalogo === 'function') cfg = atualizarCatalogo(cfg, d.catalogoV || 1); // catálogo de versão mais antiga do app: acrescenta o que é novo
+    await salvarCfg();
+    if (typeof atualizarPreviewAgora === 'function') atualizarPreviewAgora();
+  }
+  let catVisto = 0, catNovo = null; // catNovo: versão da equipe ainda não aplicada (fica disponível em Configurações)
+  async function receberCatalogo(forcar) {
+    if (!forcar && Date.now() - catVisto < 30 * 60000) return;
+    catVisto = Date.now();
+    const r = await chamar('catalogoLer', { versao: est.catVersao || 0 });
+    if (!r || !r.versao || r.igual || !r.dados) return;
+    est.catInfo = { versao: r.versao, atualizadoEm: r.atualizadoEm, por: r.por }; await salvarEst();
+    if (r.versao <= (est.catVersao || 0)) return;
+    if (r.por === est.email) { est.catVersao = r.versao; await salvarEst(); return; } // publicado deste mesmo perito/gestor
+    catNovo = r;
+    if (r.versao <= (est.catRecusada || 0)) return; // já recusada: não pergunta de novo (continua em Configurações)
+    if (!forcar && (Date.now() - ultimaDigitacao < 15000 || document.hidden || document.getElementById('dlgCfg')?.open)) { catVisto = 0; return; }
+    const aberta = document.getElementById('dlgCfg')?.open;
+    if (await perguntarCatalogo() && aberta && typeof abrirCfg === 'function') abrirCfg(); // mostra o catálogo novo na tela aberta
+    return;
+  }
+  async function perguntarCatalogo() {
+    const r = catNovo; if (!r) return false;
+    const quando = r.atualizadoEm ? new Date(r.atualizadoEm).toLocaleDateString('pt-BR') : '';
+    const ok = confirm(`O gestor publicou o catálogo da equipe, versão ${r.versao}${quando ? ` (${quando})` : ''}: substâncias, protocolos de exame, textos fixos e listas.\n\nAplicar neste aparelho?\n\nOK: aplicar. Os seus dados (nome, cargo, matrícula), o cabeçalho, o rodapé e os modelos rápidos não mudam. Itens que só você cadastrou continuam e as listas são somadas.\nCancelar: manter o catálogo deste aparelho. Dá para aplicar depois em Configurações → Conta institucional.`);
+    if (ok) { await aplicarCatalogo(r.dados); est.catVersao = r.versao; catNovo = null; setStatus(`Catálogo da equipe (versão ${r.versao}) aplicado.`); }
+    else est.catRecusada = r.versao;
+    await salvarEst(); atualizarCfg();
+    return ok;
+  }
+  async function publicarCatalogo() {
+    if (!est.gestor) throw new Error('só o gestor publica o catálogo da equipe');
+    const r = await chamar('catalogoSalvar', { dados: meuCatalogo(), aparelho: aparelho() });
+    est.catVersao = r.versao; est.catInfo = { versao: r.versao, atualizadoEm: Date.now(), por: est.email }; catNovo = null;
+    await salvarEst(); return r.versao;
+  }
+
   function configSalva() { if (est.ligado) { est.pessoalPend = true; salvarEst(); agendar(2000); } }
 
   /* ---------- envio ---------- */
@@ -218,6 +276,7 @@ window.Nuvem = (() => {
       n += await enviarDocumentos();
       if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
       if (!soEnvio) await receberPessoais();
+      if (!soEnvio) await receberCatalogo();
       if (!soEnvio) recebidos = await receber();
       est.precisaLogin = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
@@ -297,6 +356,7 @@ window.Nuvem = (() => {
     indice.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
     await salvarEst();
     try { await pessoaisAoLigar(); pessoalVisto = Date.now(); } catch (e) {}
+    try { await receberCatalogo(true); } catch (e) {}
     enviar();
     return quem;
   }
@@ -338,9 +398,17 @@ window.Nuvem = (() => {
     const n = qtdPend();
     elCfg.innerHTML = est.ligado
       ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><span class="hint" data-nv-st></span></div>`
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><span class="hint" data-nv-st></span></div>
+         ${htmlCatalogo()}`
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button><button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
+  }
+  function htmlCatalogo() {
+    const i = est.catInfo;
+    const txt = !i ? 'Catálogo da equipe: ainda não publicado.'
+      : `Catálogo da equipe: versão ${i.versao}${i.atualizadoEm ? `, de ${new Date(i.atualizadoEm).toLocaleDateString('pt-BR')}` : ''}${i.por ? ` (${esc(i.por)})` : ''}. ${est.catVersao === i.versao ? 'Aplicada neste aparelho.' : 'Não aplicada neste aparelho.'}`;
+    return `<div class="hint" style="margin:10px 0 6px">${txt}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${catNovo ? '<button class="sm pri" data-nv="catAplicar">Aplicar o catálogo da equipe</button>' : ''}${est.gestor ? '<button class="sm" data-nv="catPublicar" title="Substâncias, protocolos de exame, textos fixos e listas deste aparelho viram o catálogo da equipe. Cada perito é perguntado antes de aplicar.">Publicar o catálogo deste aparelho para a equipe</button>' : ''}<span class="hint" data-nv-cat></span></div>`;
   }
   function renderCfg(el) {
     elCfg = el; atualizarCfg();
@@ -350,6 +418,17 @@ window.Nuvem = (() => {
       const acao = b.dataset.nv;
       if (acao === 'desligar') { if (await desligar()) atualizarCfg(); return; }
       if (acao === 'enviar') { est.precisaLogin = false; st('Enviando…'); await enviar(); return; }
+      if (acao === 'catAplicar' || acao === 'catPublicar') {
+        const sc = t => { const s = el.querySelector('[data-nv-cat]'); if (s) s.textContent = t; };
+        if (acao === 'catAplicar') { await perguntarCatalogo(); if (typeof abrirCfg === 'function' && !catNovo) abrirCfg(); return; }
+        if (!confirm('Publicar o catálogo deste aparelho para a equipe?\n\nVão: substâncias, protocolos de exame, textos fixos (diretoria, natureza, destino, balança, espectrômetro, sigla do lacre) e listas (delegados, delegacias, municípios, balanças, espectrômetros, siglas).\nNão vão: nome, cargo, matrícula, cabeçalho, rodapé, brasão e modelos rápidos.\n\nCada perito será perguntado antes de aplicar. A versão anterior fica guardada no Drive. As configurações abertas nesta tela são salvas antes.')) return;
+        if (typeof coletarCfg === 'function') { coletarCfg(); await salvarCfg(); configSalva(); }
+        b.disabled = true; sc('Publicando…');
+        try { const v = await publicarCatalogo(); atualizarCfg(); const s = el.querySelector('[data-nv-cat]'); if (s) s.textContent = `Versão ${v} publicada.`; }
+        catch (err) { sc('Não foi possível publicar: ' + err.message + '.'); }
+        finally { b.disabled = false; }
+        return;
+      }
       b.disabled = true;
       try {
         if (acao === 'janela') {
