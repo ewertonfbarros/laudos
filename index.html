@@ -673,7 +673,7 @@ function embUnidades(m,n,fem){const k=nEmbUn(m,n);
   e=e.replace(/^(acondicionad|envolt|adicionad)as?\b/,(_,r)=>g(r));
   if(m.emb==='trouxa'||m.emb==='cigarro')e=e.replace(/\b(fechad)as?\b/,(_,r)=>g(r)); // trouxa/cigarro: "fechado" concorda com os itens
   return e}
-/* Microselos (LSD): papel do tipo mata-borrão; contados em unidades (sem massa). Qtd = nº de unidades */
+/* Microselos / papel impregnado (LSD e outras drogas sintéticas): papel do tipo mata-borrão; contados em unidades (sem massa). Qtd = nº de unidades */
 const ehSelo=m=>!!m&&m.tipo==='microselo';
 const SELO_FORMATOS=[['','(não informar)'],['quadrangular','quadrangular'],['retangular','retangular'],['circular','circular'],['triangular','triangular'],['irregular','irregular']];
 const corSelo=(m,n=1)=>corTxt(coresDe(m,'seloCor'),n);
@@ -1072,8 +1072,14 @@ function montarLaudo(c){
     B.push({t:'nota',ultima:true,runs:[T('* Volumes aproximados, medidos em proveta. Por se tratar de material passível de evaporação, medições posteriores podem resultar em valores diferentes dos registrados.')]})}
   }
   let tabSelo=0; // nº da tabela de contagem dos microselos (citada no item 8)
+  // microselos/papel impregnado: justificativa da ausência de aferição de massa (texto aprovado pelo Ewerton, 17/12/2026)
+  const justSelo=ref=>{const nS=selos.reduce((a,l)=>{const m=mats[L.indexOf(l)];return a+(comp?aliqsDe(m).length:Math.max(1,parseInt(m.qtd)||1))},0),pm=selos.length>1,pu=nS>1;
+    return[T(pu?(pm?'Os microselos dos Materiais ':'Os microselos do Material '):'O microselo do Material '),...listaRuns(selos),
+      T((pu?' não foram submetidos':' não foi submetido')+' à aferição de massa, uma vez que a substância eventualmente presente encontra-se em quantidade ínfima, impregnada ou depositada sobre o suporte de papel do tipo mata-borrão, de modo que a massa do conjunto corresponderia essencialmente à do papel, não sendo representativa da quantidade de droga apreendida. '
+        +(pm?'Os materiais foram quantificados':'O material foi quantificado')+(pu?' pela contagem das unidades, ':' por contagem, ')+ref)]};
   if(selos.length&&!comp){ // microselos: contados em unidades, sem massa
     tabSelo=1+(temSol?1:0)+(temLiq?1:0);
+    P(justSelo(`conforme Tabela ${tabSelo}.`),{ind:'first'});
     B.push({t:'caption',runs:[T(`Tabela ${tabSelo} – Indica a quantidade de unidades de microselos dos materiais, contadas nesta Gerência.`)]});
     const p2=x=>T(pad2(x));
     B.push({t:'table',cols:[1200,1500,1700,2000,1700,1500],header:['Material','Recebidas','Utilizadas nos exames','Encaminhadas p/ exame complementar','Contraprova armazenada','Devolvidas'],
@@ -1081,8 +1087,7 @@ function montarLaudo(c){
         if(k.dev<0)W.push(`Material ${l}: a contagem dos microselos não fecha (utilizadas + encaminhadas + contraprova = ${k.uso+k.enc+k.cp}, recebidas = ${k.n}).`);
         return[[Bd(l)],[p2(k.n)],[k.se?T('—'):p2(k.uso)],[p2(k.enc)],[p2(k.cp)],[p2(Math.max(0,k.dev))]]})})}
   else if(selos.length){ // complementar: cada alíquota é um microselo
-    const nS=selos.reduce((a,l)=>{const m=mats[L.indexOf(l)];return a+(comp?aliqsDe(m).length:Math.max(1,parseInt(m.qtd)||1))},0),pm=selos.length>1;
-    P([T(nS>1?(pm?'Os microselos dos Materiais ':'Os microselos do Material '):'O microselo do Material '),...listaRuns(selos),T(nS>1?' não foram submetidos à aferição de massa, tendo sido apenas contados, conforme descrito no item 2.':' não foi submetido à aferição de massa.')],{ind:'first'})}
+    P(justSelo('conforme descrito no item 2.'),{ind:'first'})}
 
   if(plantas.length){ // planta in natura: sem aferição de massa (alto teor de umidade); quantificada pela contagem e pela altura (item 2)
     const pm=plantas.length>1,nE=plantas.reduce((a,l)=>a+Math.max(1,parseInt(mats[L.indexOf(l)].qtd)||1),0);
@@ -1773,7 +1778,7 @@ function itemHTML(m,i){
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
-     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['comprimido','Comprimido / cápsula'],['microselo','Microselo (LSD)'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],...(comp&&m.tipo!=='resqobj'?[]:[['resqobj','Resquício em objeto']]),...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],m.tipo)}</select>
+     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],...(comp&&m.tipo!=='resqobj'?[]:[['resqobj','Resquício em objeto']]),...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],m.tipo)}</select>
      ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">${ehResqObj(m)?'Objetos':'Qtd'}</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">${ehObj(m)?'':ehResqObj(m)?`<label style="margin:0" title="Alíquotas de resquícios retiradas. Vazio = 01.">Alíq.</label><input data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="1" title="Alíquotas de resquícios retiradas. Vazio = 01." style="width:56px">`:`<label style="margin:0" title="Alíquotas retiradas (amostragem hipergeométrica, k = 0,5). Vazio = automático pela tabela.">Alíq.</label><input id="nal${i}" data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="${nAliqAuto(m)}" title="Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)" style="width:56px">`}`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
