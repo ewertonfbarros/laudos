@@ -294,6 +294,7 @@ window.Nuvem = (() => {
       setStatus(situacao() + (est.precisaLogin ? '' : ' Erro: ' + e.message));
       agendar(120000); // tenta de novo em 2 minutos
     } finally {
+      await pulsar().catch(() => {});
       enviando = false;
       if (con && con.modo === 'janela' && !qtdPend() && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
       atualizarCfg(); atualizarBotao();
@@ -304,6 +305,19 @@ window.Nuvem = (() => {
   // o mesmo laudo foi alterado em dois aparelhos: vale o mais novo; a versão deste aparelho fica guardada no Drive (versoes)
   function avisarConflito(lista) {
     setTimeout(() => alert(`Atenção: ${lista.length === 1 ? 'este laudo foi alterado' : 'estes laudos foram alterados'} em outro aparelho depois da alteração feita aqui:\n\n• ${lista.join('\n• ')}\n\nFicou valendo a versão mais nova (a do outro aparelho), que já está neste aparelho. A versão que estava aqui não se perdeu: foi guardada no Drive da instituição (Laudos › versoes › seu e-mail). Confira o laudo.`), 300);
+  }
+
+  /* Situação deste aparelho para o painel do gestor: a cada 30 min, ou logo que mudar o que aguarda envio ou o erro */
+  let ultimoPulso = { t: 0, chave: '' };
+  async function pulsar() {
+    if (!est.ligado || est.precisaLogin || !navigator.onLine) return;
+    if (!est.aparelhoId) { est.aparelhoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); await salvarEst(); }
+    const docs = ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
+    const d = { aparelhoId: est.aparelhoId, aparelho: aparelho(), pendentes: qtdPend(), docsPendentes: docs, ultimoEnvio: est.ultimoEnvio || 0, erro: ultimoErro };
+    const chave = [d.pendentes, d.docsPendentes, d.erro].join('|');
+    if (chave === ultimoPulso.chave && Date.now() - ultimoPulso.t < 30 * 60000) return;
+    ultimoPulso = { t: Date.now(), chave }; // mesmo se falhar: tenta de novo só daqui a 30 min ou quando mudar
+    await chamar('pulso', d);
   }
 
   /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
@@ -416,7 +430,28 @@ window.Nuvem = (() => {
   }
   const dataRef = c => (typeof estDataRef === 'function' ? estDataRef(c) : new Date(c.criadoEm || 0).toISOString().slice(0, 10));
   const nomePerito = c => String(c.perito || '').trim() || String(c._dono || '').split('@')[0];
-  let dlgEq = null, eqCasos = [];
+  let dlgEq = null, eqCasos = [], eqAparelhos = null;
+  // avisos sobre cada aparelho: envios presos, erro no envio, muitos dias sem contato
+  function avisosAparelho(a, agora) {
+    const dias = t => Math.floor((agora - t) / 86400000), falta = a.pendentes + a.docsPendentes, out = [];
+    if (falta && a.erro) out.push(`erro no envio: ${a.erro}`);
+    if (falta && agora - a.ultimoContato > 86400000) out.push(`${falta} item(ns) sem enviar; sem contato há ${dias(a.ultimoContato)} dia(s)`);
+    else if (falta && a.ultimoEnvio && agora - a.ultimoEnvio > 86400000) out.push(`${falta} item(ns) presos: último envio há ${dias(a.ultimoEnvio)} dia(s)`);
+    if (!falta && agora - a.ultimoContato > 3 * 86400000) out.push(`sem contato há ${dias(a.ultimoContato)} dias`);
+    return out;
+  }
+  function htmlAparelhos(nomes) {
+    if (!eqAparelhos) return '';
+    const agora = eqAparelhos.agora || Date.now(), lista = eqAparelhos.aparelhos || [];
+    if (!lista.length) return '<p class="hint" style="margin:6px 0">Aparelhos: nenhum aparelho informou a situação ainda.</p>';
+    const linhas = lista.map(a => ({ a, av: avisosAparelho(a, agora) })).sort((x, y) => y.av.length - x.av.length || y.a.ultimoContato - x.a.ultimoContato);
+    const nAv = linhas.filter(x => x.av.length).length;
+    const quando = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
+    return `<details ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${lista.length} aparelho(s))</summary>
+      <div style="overflow:auto"><table class="est-t" style="width:100%;margin-top:6px"><thead><tr><th>Perito</th><th>Aparelho</th><th>Último contato</th><th>Aguardando envio</th><th>Situação</th></tr></thead><tbody>
+      ${linhas.map(({ a, av }) => `<tr><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${a.pendentes + a.docsPendentes}</td><td style="text-align:left;${av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
+      </tbody></table></div></details>`;
+  }
   function criarDialogo() {
     dlgEq = document.createElement('dialog'); dlgEq.id = 'dlgEquipe';
     dlgEq.innerHTML = `<div class="dlg-h"><h3>Laudos da equipe (somente leitura)</h3><button class="ghost" data-close>✕</button></div>
@@ -436,7 +471,7 @@ window.Nuvem = (() => {
       && termos.every(t => [c.numero, c.protocolo, c.investigados, c.municipio, nomes[c._dono], c._dono].join(' ').toLowerCase().includes(t)))
       .sort((a, b) => dataRef(b) < dataRef(a) ? -1 : dataRef(b) > dataRef(a) ? 1 : (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
     const br = d => d ? d.split('-').reverse().join('/') : '';
-    box.innerHTML = `<div class="est-filtro">
+    box.innerHTML = `${htmlAparelhos(nomes)}<div class="est-filtro">
         <div><label>Perito</label><select id="eqPerito"><option value="">Todos (${peritos.length})</option>${peritos.map(p => `<option value="${esc(p)}"${p === eqFiltro.perito ? ' selected' : ''}>${esc(nomes[p])} (${eqCasos.filter(c => c._dono === p).length})</option>`).join('')}</select></div>
         <div><label>De</label><input type="date" id="eqDe" value="${esc(eqFiltro.de)}"></div>
         <div><label>Até</label><input type="date" id="eqAte" value="${esc(eqFiltro.ate)}"></div>
@@ -479,6 +514,7 @@ window.Nuvem = (() => {
         const n = await atualizarEquipe(t => { box.innerHTML = `<p class="hint">${esc(t)}</p>`; });
         eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
         eqCasos = await casosEquipe(); msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
+        try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
       } catch (e) { msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
     }
     renderEquipe(msg);

@@ -68,7 +68,9 @@ const ACOES_ = {
   fotosFaltando: fotosFaltando_,
   fotoSalvar: fotoSalvar_,
   fotoLer: fotoLer_,
-  documentoSalvar: documentoSalvar_
+  documentoSalvar: documentoSalvar_,
+  pulso: pulso_,
+  aparelhosListar: aparelhosListar_
 };
 
 /* ================= Quem está pedindo ================= */
@@ -232,6 +234,38 @@ function catalogoSalvar_(u, d) {
     registrar_(u.email, 'catalogoSalvar', 'v' + novo.versao, '', 'gravado', d.aparelho);
     return { versao: novo.versao };
   });
+}
+
+/* ================= Situação dos aparelhos (painel do gestor) =================
+   Cada aparelho com a conta ligada informa de tempos em tempos: quantos laudos/arquivos aguardam envio,
+   o último envio e o último erro. Fica na aba "aparelhos" da planilha (uma linha por aparelho). */
+const COLS_APARELHOS = ['conta', 'aparelhoId', 'aparelho', 'ultimoContato', 'pendentes', 'docsPendentes', 'ultimoEnvio', 'erro'];
+function abaAparelhos_() {
+  const ss = planilha_();
+  let a = ss.getSheetByName('aparelhos');
+  if (!a) { a = ss.insertSheet('aparelhos'); a.appendRow(COLS_APARELHOS); }
+  return a;
+}
+function pulso_(u, d) {
+  const id = String(d.aparelhoId || '');
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(id)) throw new Error('aparelho inválido');
+  return comTrava_(function () {
+    const a = abaAparelhos_(), v = a.getDataRange().getValues();
+    const vals = [u.email, id, String(d.aparelho || '').slice(0, 80), Date.now(), Number(d.pendentes) || 0, Number(d.docsPendentes) || 0,
+      Number(d.ultimoEnvio) || 0, String(d.erro || '').slice(0, 300)];
+    for (let i = 1; i < v.length; i++) if (String(v[i][0]) === u.email && String(v[i][1]) === id) { a.getRange(i + 1, 1, 1, vals.length).setValues([vals]); return {}; }
+    a.appendRow(vals); return {};
+  });
+}
+function aparelhosListar_(u) {
+  if (!u.gestor) throw new Error('Só o gestor vê a situação dos aparelhos.');
+  const v = abaAparelhos_().getDataRange().getValues(), out = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i]; if (!r[0]) continue;
+    out.push({ conta: String(r[0]), aparelhoId: String(r[1]), aparelho: String(r[2]), ultimoContato: Number(r[3]) || 0, pendentes: Number(r[4]) || 0,
+      docsPendentes: Number(r[5]) || 0, ultimoEnvio: Number(r[6]) || 0, erro: String(r[7] || '') });
+  }
+  return { aparelhos: out, agora: Date.now() };
 }
 
 /* ================= Dados pessoais do perito (nome, cargo, matrícula, órgão) ================= */
