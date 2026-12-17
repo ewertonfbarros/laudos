@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Teste: conexão com o Google institucional</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:16px;color:#222}
+h1{font-size:1.2em}input{width:100%;box-sizing:border-box;padding:8px;font-size:1em}
+button{padding:10px 14px;font-size:1em;margin:8px 8px 0 0}
+table{border-collapse:collapse;width:100%;margin-top:12px}td,th{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top;font-size:.92em}
+.ok{color:#0a7a2f;font-weight:bold}.er{color:#b00020;font-weight:bold}small{color:#666}
+</style></head><body>
+<h1>Teste da conexão com o Google institucional</h1>
+<p><small>Página só de teste, separada do app de laudos. Não lê nem envia nenhum laudo: só grava e lê um arquivo de teste no Drive. Passo a passo em <code>google/LEIA.md</code>.</small></p>
+<label>Endereço do app da Web (termina em <b>/exec</b>)</label>
+<input id="url" placeholder="https://script.google.com/a/macros/.../exec" autocomplete="off">
+<div><button id="tudo">Testar tudo</button><button id="limpar">Limpar resultados</button></div>
+<table><thead><tr><th>Caminho</th><th>Resultado</th></tr></thead><tbody id="res"></tbody></table>
+<p id="info"><small></small></p>
+<script>
+const $=s=>document.querySelector(s);
+const ORIGENS=/^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
+$('#url').value=localStorage.getItem('testeGoogleUrl')||'';
+$('#info small').textContent='Aparelho: '+navigator.userAgent;
+function linha(nome){const tr=document.createElement('tr');tr.innerHTML=`<td>${nome}</td><td>testando…</td>`;$('#res').appendChild(tr);return t=>tr.lastChild.innerHTML=t}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function okTxt(r){return `<span class="ok">✓ funcionou</span><br>conta: ${esc(r.quem.email)}<br>gravou e leu: “${esc(r.lido&&r.lido.texto||'')}”`}
+function erTxt(e){return `<span class="er">✗ não funcionou</span><br>${esc(e&&e.message||e)}`}
+
+// Conversa com a ponte (modos janela e moldura): espera "pronto", depois manda os pedidos.
+function conversar(alvoPronto,tempo){return new Promise((resolve,reject)=>{
+  let fonte=null,origem='',n=0;const pend={};
+  const fim=setTimeout(()=>{sair();reject(new Error('sem resposta em '+tempo/1000+' s (bloqueado, ou login não concluído)'))},tempo);
+  function sair(){clearTimeout(fim);removeEventListener('message',ouvir)}
+  function pedir(acao,dados){return new Promise((ok,er)=>{const id=++n;pend[id]={ok,er};fonte.postMessage({tipo:'pedido',id,acao,dados},origem)})}
+  function ouvir(ev){if(!ORIGENS.test(ev.origin)||!ev.data)return;
+    if(ev.data.tipo==='pronto'&&!fonte&&ev.data.modo===alvoPronto){fonte=ev.source;origem=ev.origin;
+      (async()=>{const q=await pedir('quem');if(!q.ok)throw new Error(q.erro);
+        const texto='teste '+alvoPronto+' '+new Date().toLocaleString('pt-BR');
+        const g=await pedir('gravar',texto);if(!g.ok)throw new Error(g.erro);
+        const l=await pedir('ler');if(!l.ok)throw new Error(l.erro);
+        return{quem:q.r,lido:l.r.lido}})().then(r=>{sair();resolve(r)},e=>{sair();reject(e)})}
+    if(ev.data.tipo==='resposta'&&pend[ev.data.id]){pend[ev.data.id].ok(ev.data.r);delete pend[ev.data.id]}}
+  addEventListener('message',ouvir)})}
+
+async function testeJanela(url){const w=open(url+'?modo=janela','ponteGoogle','width=480,height=600');
+  if(!w)throw new Error('o navegador bloqueou a janela (permita pop-ups deste site)');
+  try{return await conversar('janela',90000)}finally{try{w.close()}catch(e){}}}
+async function testeMoldura(url){const f=document.createElement('iframe');f.style.cssText='width:1px;height:1px;border:0;position:absolute;left:-9999px';
+  f.src=url+'?modo=moldura';document.body.appendChild(f);try{return await conversar('moldura',25000)}finally{f.remove()}}
+function jsonp(url,acao,dados){return new Promise((ok,er)=>{const cb='cb'+Math.random().toString(36).slice(2);const s=document.createElement('script');
+  const t=setTimeout(()=>{limpa();er(new Error('sem resposta (bloqueado ou login exigido)'))},20000);
+  function limpa(){clearTimeout(t);delete window[cb];s.remove()}
+  window[cb]=r=>{limpa();r.ok?ok(r.r):er(new Error(r.erro))};s.onerror=()=>{limpa();er(new Error('o Google recusou (login não reconhecido nesta forma)'))};
+  s.src=url+'?modo=jsonp&callback='+cb+'&acao='+acao+(dados?'&dados='+encodeURIComponent(dados):'');document.head.appendChild(s)})}
+async function testeScript(url){const quem=await jsonp(url,'quem');await jsonp(url,'gravar','teste script '+new Date().toLocaleString('pt-BR'));
+  const l=await jsonp(url,'ler');return{quem,lido:l.lido}}
+
+$('#limpar').onclick=()=>$('#res').innerHTML='';
+$('#tudo').onclick=async()=>{const url=$('#url').value.trim().replace(/\?.*$/,'');
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){alert('Cole o endereço do app da Web, que começa com https://script.google.com/ e termina em /exec');return}
+  localStorage.setItem('testeGoogleUrl',url);
+  const tJ=linha('1. Janela (pop-up)');try{tJ(okTxt(await testeJanela(url)))}catch(e){tJ(erTxt(e))} // primeiro: abre a janela enquanto o toque ainda vale
+  const tM=linha('2. Moldura oculta');try{tM(okTxt(await testeMoldura(url)))}catch(e){tM(erTxt(e))}
+  const tS=linha('3. Script direto');try{tS(okTxt(await testeScript(url)))}catch(e){tS(erTxt(e))}};
+</script>
+</body></html>
