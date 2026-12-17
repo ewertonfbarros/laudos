@@ -74,3 +74,14 @@ Como instalar (o Claude pode fazer no navegador do PC; só a tela de permissão 
 
 Ao mudar o código depois: **Implantar** → **Gerenciar implantações** → editar (lápis) → Versão: **Nova versão**.
 Assim o endereço `/exec` continua o mesmo.
+
+## Etapa 2: conta institucional no app (`nuvem.js`)
+
+Configurações → **Conta institucional (Google do Estado)** → **Ligar e entrar**. Começa desligada.
+- Ao ligar, o app copia os laudos do aparelho para o Drive da instituição (pergunta antes) e, daí em diante,
+  envia cada laudo salvo. Laudo excluído no aparelho vai para a lixeira do Drive (não é apagado).
+- Envio só de ida: trazer os laudos de outros aparelhos é a etapa 3.
+- Sem internet, os envios ficam pendentes e saem quando a conexão volta. A barra de status mostra a situação.
+- Se o navegador não deixar a conexão automática (moldura oculta), aparece **Entrar pela janela do Google**.
+- O endereço do servidor fica em `URL_SERVIDOR`, no topo de `nuvem.js`. Se o servidor for reimplantado como
+  "Nova versão" da mesma implantação, o endereço não muda.

@@ -1,0 +1,206 @@
+'use strict';
+/* ================= Conta institucional (Google do Estado) — etapa 2 da versão online =================
+   Envia ao Drive compartilhado da instituição uma cópia dos laudos salvos neste aparelho.
+   - Começa DESLIGADA. O perito liga em Configurações → "Conta institucional".
+   - O aparelho continua sendo a cópia principal: nada é apagado aqui por causa do envio, e o app funciona sem internet.
+   - Envio só de ida (aparelho → Drive). Trazer os laudos de outros aparelhos é a etapa 3.
+   - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
+     se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
+   Usa do app: DB, indice, entradaIndice, setStatus, aviso, esc. */
+window.Nuvem = (() => {
+  const URL_SERVIDOR = 'https://script.google.com/a/macros/politec.mt.gov.br/s/AKfycbx_uOvTEe7XbdrlaPexZd6GIX_KmksvoULcCvnbPFqBMJF3lzyFd5Z3_VbeEchV37hrhg/exec';
+  const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
+  const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
+  // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
+  let est = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false };
+  let con = null;          // conexão aberta: {fonte, origem, el (iframe) ou janela, aberta}
+  let abrindo = null;      // promessa da conexão em andamento
+  let enviando = false, timer = null, ultimoErro = '';
+  const respostas = {}; let nPedido = 0;
+
+  const pronto = () => typeof DB !== 'undefined' && DB.db;
+  const salvarEst = () => DB.set('nuvem', est).catch(() => {});
+  const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const qtdPend = () => Object.keys(est.pend).length + Object.keys(est.exc).length;
+  function aparelho() {
+    const u = navigator.userAgent;
+    const so = /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'outro';
+    const nav = /Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Safari/.test(u) ? 'Safari' : '';
+    return (so + ' ' + nav).trim();
+  }
+
+  /* ---------- conexão com a ponte ---------- */
+  addEventListener('message', ev => {
+    if (!ORIGENS.test(ev.origin) || !ev.data || typeof ev.data !== 'object') return;
+    const d = ev.data;
+    if (d.tipo === 'pronto' && abrindo && abrindo.esperando && abrindo.modo === d.modo) {
+      abrindo.esperando = false; abrindo.ok({ fonte: ev.source, origem: ev.origin, modo: d.modo, el: abrindo.el });
+    } else if (d.tipo === 'resposta' && con && ev.source === con.fonte && respostas[d.id]) {
+      const r = respostas[d.id]; delete respostas[d.id]; clearTimeout(r.t); r.ok(d.r);
+    }
+  });
+  function fechar() {
+    if (con) { try { con.modo === 'janela' ? con.el.close() : con.el.remove(); } catch (e) {} }
+    con = null;
+  }
+  // modo 'moldura' (automático) ou 'janela' (precisa ser chamado direto do toque do perito)
+  function conectar(modo) {
+    if (con && (con.modo === 'moldura' || !con.el.closed)) return Promise.resolve(con);
+    if (abrindo) return abrindo.p;
+    fechar();
+    const a = { modo, esperando: true };
+    a.p = new Promise((ok, falha) => {
+      a.ok = c => { clearTimeout(a.t); abrindo = null; con = c; ok(c); };
+      a.t = setTimeout(() => { abrindo = null; try { modo === 'janela' ? a.el && a.el.close() : a.el && a.el.remove(); } catch (e) {}
+        falha(new Error(modo === 'janela' ? 'o login não foi concluído' : 'o navegador não deixou conectar automaticamente')); }, modo === 'janela' ? ESPERA_JANELA : ESPERA_MOLDURA);
+      if (modo === 'janela') {
+        a.el = open(URL_SERVIDOR + '?modo=janela', 'laudosGoogle', 'width=480,height=640');
+        if (!a.el) { clearTimeout(a.t); abrindo = null; falha(new Error('o navegador bloqueou a janela do Google (permita pop-ups deste site)')); }
+      } else {
+        a.el = document.createElement('iframe');
+        a.el.title = 'Conexão com o Google'; a.el.setAttribute('aria-hidden', 'true');
+        a.el.style.cssText = 'position:absolute;left:-9999px;top:0;width:1px;height:1px;border:0';
+        a.el.src = URL_SERVIDOR + '?modo=moldura';
+        document.body.appendChild(a.el);
+      }
+    });
+    abrindo = a; a.p.catch(() => {});
+    return a.p;
+  }
+  async function chamar(acao, dados) {
+    const c = await conectar('moldura');
+    if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error('a janela do Google foi fechada'); }
+    const r = await new Promise((ok, falha) => {
+      const id = ++nPedido;
+      respostas[id] = { ok, t: setTimeout(() => { delete respostas[id]; fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) };
+      c.fonte.postMessage({ tipo: 'pedido', id, acao, dados }, c.origem);
+    });
+    if (!r || !r.ok) throw new Error((r && r.erro) || 'erro no servidor');
+    return r.r;
+  }
+
+  /* ---------- envio ---------- */
+  function situacao() {
+    if (!est.ligado) return '';
+    const n = qtdPend();
+    if (est.precisaLogin) return `Drive da instituição: entre de novo na conta institucional (Configurações).${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
+    if (n) return `Drive da instituição: ${n} laudo(s) aguardando envio${navigator.onLine ? '' : ' (sem internet)'}.`;
+    return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
+  }
+  function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
+  async function enviar() {
+    if (!est.ligado || enviando || !pronto()) return;
+    if (!qtdPend()) return;
+    if (!navigator.onLine) { setStatus(situacao()); return; }
+    enviando = true; let n = 0;
+    try {
+      for (const id of Object.keys(est.pend)) {
+        const quando = est.pend[id], c = await DB.get('caso:' + id);
+        if (c) await chamar('salvar', { id, caso: c, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+        if (est.pend[id] === quando) delete est.pend[id]; // alterado de novo durante o envio: fica para a próxima
+        n++; await salvarEst();
+      }
+      for (const id of Object.keys(est.exc)) {
+        await chamar('excluir', { id, atualizadoEm: est.exc[id], aparelho: aparelho() });
+        delete est.exc[id]; n++; await salvarEst();
+      }
+      est.precisaLogin = false; ultimoErro = '';
+      if (n) { est.ultimoEnvio = Date.now(); await salvarEst(); }
+      setStatus(situacao());
+    } catch (e) {
+      ultimoErro = e.message;
+      if (/não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true;
+      await salvarEst();
+      setStatus(situacao() + (est.precisaLogin ? '' : ' Erro: ' + e.message));
+      agendar(120000); // tenta de novo em 2 minutos
+    } finally {
+      enviando = false;
+      if (con && con.modo === 'janela' && !qtdPend()) fechar(); // a janela de login só fica aberta enquanto precisa
+      atualizarCfg();
+      if (qtdPend() && !ultimoErro) agendar(3000);
+    }
+  }
+
+  /* ---------- ganchos chamados pelo app ---------- */
+  function salvo(c) { // laudo gravado neste aparelho
+    if (!est.ligado || !c || !c.id) return;
+    est.pend[c.id] = c.atualizadoEm || Date.now(); delete est.exc[c.id];
+    salvarEst(); agendar(5000);
+  }
+  function excluidos(ids) {
+    if (!est.ligado) return;
+    const agora = Date.now();
+    ids.forEach(id => { delete est.pend[id]; est.exc[id] = agora; });
+    salvarEst(); agendar(3000);
+  }
+
+  /* ---------- ligar / desligar (Configurações) ---------- */
+  async function ligar(modo) {
+    const quem = await (async () => { await conectar(modo); return chamar('quem'); })();
+    const n = indice.length;
+    if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho para o Drive da instituição?\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado.`)) {
+      fechar(); return null;
+    }
+    est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false });
+    indice.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
+    await salvarEst();
+    enviar();
+    return quem;
+  }
+  async function desligar() {
+    if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
+    clearTimeout(timer); fechar();
+    est = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false };
+    await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
+    return true;
+  }
+
+  /* ---------- seção em Configurações ---------- */
+  let elCfg = null;
+  function atualizarCfg() {
+    if (!elCfg || !elCfg.isConnected) return;
+    const n = qtdPend();
+    elCfg.innerHTML = est.ligado
+      ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><span class="hint" data-nv-st></span></div>`
+      : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição e cada laudo salvo também passa a ser enviado. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button><button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
+  }
+  function renderCfg(el) {
+    elCfg = el; atualizarCfg();
+    el.onclick = async e => {
+      const b = e.target.closest('[data-nv]'); if (!b) return;
+      const st = t => { const s = el.querySelector('[data-nv-st]'); if (s) s.textContent = t; };
+      const acao = b.dataset.nv;
+      if (acao === 'desligar') { if (await desligar()) atualizarCfg(); return; }
+      if (acao === 'enviar') { est.precisaLogin = false; st('Enviando…'); await enviar(); return; }
+      b.disabled = true;
+      try {
+        if (acao === 'janela') {
+          st('Entre na janela do Google que abriu…');
+          if (est.ligado) { fechar(); await conectar('janela'); est.precisaLogin = false; await salvarEst(); st('Conectado. Enviando…'); await enviar(); }
+          else { const q = await ligar('janela'); if (q) atualizarCfg(); else st('Cancelado.'); }
+        } else { // ligar
+          st('Conectando à conta institucional…');
+          const q = await ligar('moldura'); if (q) atualizarCfg(); else st('Cancelado.');
+        }
+      } catch (err) {
+        st('Não foi possível conectar: ' + err.message + '.');
+        const j = el.querySelector('[data-nv="janela"]'); if (j) j.hidden = false; // reserva: login pela janela (precisa de um toque)
+      } finally { b.disabled = false; }
+    };
+  }
+
+  /* ---------- início ---------- */
+  (async () => {
+    while (!pronto()) await new Promise(r => setTimeout(r, 300));
+    const s = await DB.get('nuvem').catch(() => null);
+    if (s) est = Object.assign(est, s);
+    if (!est.ligado) return;
+    setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
+  })();
+  addEventListener('online', () => agendar(2000));
+  setInterval(() => { if (est.ligado && qtdPend() && !enviando) enviar(); }, 5 * 60000);
+
+  return { salvo, excluidos, renderCfg, enviar, situacao, get estado() { return est; } };
+})();
