@@ -109,7 +109,7 @@ Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em
 - Com a conta institucional ligada, cada Word/PDF entregue (Salvar, Compartilhar, vários laudos de uma vez) também vai
   para `documentos/<perito>` no Drive. Se já existir um arquivo com o mesmo nome, o anterior vai para `versoes/<perito>`.
 - Sem internet, o arquivo espera numa fila no aparelho e sobe quando a conexão voltar.
-- O envio ao Google Drive pessoal (ID do cliente OAuth) continua funcionando como antes, independente disto.
+- A antiga opção de enviar ao Google Drive pessoal (ID do cliente OAuth) foi retirada do app em 17/12/2026: o envio oficial é só pela conta institucional.
 
 ## Etapa 7: dados pessoais do perito
 
