@@ -44,3 +44,33 @@ Se o navegador estiver conectado a mais de uma conta Google (pessoal e funcional
 numa janela anônima entrando só com a conta funcional: o Google às vezes usa a primeira conta conectada.
 
 Para desfazer o teste: apague o projeto em script.google.com e o Drive compartilhado `Laudos (teste)`.
+
+## Etapa 1: servidor (`google/servidor/`)
+
+O servidor guarda os laudos no Drive compartilhado e confere quem pede. O app ainda não usa o
+servidor (isso entra na etapa 2), então publicar o servidor não muda nada no app.
+
+Regras do servidor:
+- só entram contas `@politec.mt.gov.br` (e, se a lista `PERITOS` for preenchida, só elas e os gestores);
+- cada perito lê e grava só os seus laudos; o gestor (lista `GESTORES`) lê os de todos, mas não altera os de outro perito;
+- os peritos não recebem acesso à pasta do Drive: quem lê e grava é o script, publicado como "Executar como: Eu";
+- vale a versão mais nova do laudo; a versão substituída vai para a pasta `versoes`;
+- laudo excluído vai para a pasta `lixeira` (não é apagado);
+- catálogo de textos único: só o gestor altera, e cada versão anterior fica guardada;
+- dados pessoais de cada perito (nome, cargo, matrícula, órgão) num arquivo por perito;
+- planilha "Laudos - índice e registro": aba `indice` (uma linha por laudo) e aba `registro` (quem fez o quê e quando).
+
+Como instalar (o Claude pode fazer no navegador do PC; só a tela de permissão do Google precisa de você):
+1. Drive compartilhado novo `Laudos` (separado do de teste). Deixe como participantes só você
+   (e, mais tarde, o e-mail do setor). Os outros peritos **não** entram nele.
+2. Projeto novo em script.google.com: `Laudos - servidor`. Cole `servidor/Codigo.gs` em `Código.gs`
+   e crie o arquivo HTML `Ponte` com `servidor/Ponte.html`.
+3. Em `PASTA_RAIZ_ID`, o código do Drive compartilhado `Laudos` (o trecho do endereço depois de `/folders/`).
+   Em `GESTORES`, acrescente o e-mail do outro gestor.
+4. Escolha a função `configurar` e clique em **Executar** (autorize na primeira vez). Ela cria as pastas
+   `laudos`, `versoes`, `lixeira`, `config` e a planilha.
+5. **Implantar** → **Nova implantação** → **App da Web**: Executar como **Eu**; Quem pode acessar:
+   **Qualquer pessoa em MTI** (é a organização do Google do Estado). Guarde o endereço `/exec`.
+
+Ao mudar o código depois: **Implantar** → **Gerenciar implantações** → editar (lápis) → Versão: **Nova versão**.
+Assim o endereço `/exec` continua o mesmo.
