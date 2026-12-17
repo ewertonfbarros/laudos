@@ -547,6 +547,7 @@ async function gravarCaso(){
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
+    if(window.Nuvem)Nuvem.salvo(caso); // conta institucional ligada: envia uma cópia ao Drive da instituição
   }catch(err){setStatus('Erro ao salvar: '+err.message)}
 }
 const salvarCaso=debounce(gravarCaso,500);
@@ -2171,6 +2172,7 @@ async function excluirLaudoAberto(){
 async function excluirLaudos(ids){const del=new Set(ids);
   for(const id of del)await DB.del('caso:'+id);
   indice=indice.filter(x=>!del.has(x.id));await DB.set('indice',indice);
+  if(window.Nuvem)Nuvem.excluidos([...del]); // no Drive da instituição o laudo vai para a lixeira (não é apagado)
   if(caso&&del.has(caso.id)){if(indice.length)await abrirCaso(ordemLaudos()[0].id);else{caso=novoCaso();caso._vazio=true;try{await DB.set('atual','')}catch(e){}renderForm();atualizarPreviewAgora()}}
   if(selecao)ids.forEach(id=>selecao.delete(id));
   renderLista();setStatus(del.size===1?'Laudo excluído.':`${del.size} laudos excluídos.`)}
@@ -2256,7 +2258,7 @@ $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
     const mantidos=[],gravados=new Set(); // laudos em que a versão deste aparelho é mais nova que a do backup: ficam como estão
     for(const c of d.casos){const atual=await DB.get('caso:'+c.id);
       if(atual&&(atual.atualizadoEm||0)>(c.atualizadoEm||0)){mantidos.push(rotuloLaudo(atual));continue}
-      carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);gravados.add(c.id);const e2=entradaIndice(c);const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
+      carimbarCaso(c,d.cfg);await DB.set('caso:'+c.id,c);gravados.add(c.id);if(window.Nuvem)Nuvem.salvo(c);const e2=entradaIndice(c);const i=indice.findIndex(x=>x.id===c.id);if(i>=0)indice[i]=e2;else indice.push(e2)}
     if(caso&&gravados.has(caso.id)){const c=await DB.get('caso:'+caso.id);if(c)caso=c} // laudo aberto substituído pelo do backup: a tela mostra a versão restaurada
     await DB.set('indice',indice);if(trocarCfg){const id={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero};cfg=atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),d.cfg,id),d.cfg.catalogoV);await salvarCfg()}renderForm();renderLista();atualizarPreviewAgora();const nm=mantidos.length;alert(trocarCfg?'Configurações aplicadas (perito deste aparelho mantido).':`Backup restaurado: ${d.casos.length-nm} laudo(s) gravado(s). As configurações deste aparelho foram mantidas.`+(nm?`\n\n${nm} laudo(s) mantido(s) como estavam, porque a versão deste aparelho é mais nova que a do backup:\n• ${mantidos.slice(0,30).join('\n• ')}${nm>30?`\n… e mais ${nm-30}`:''}`:''))}
   catch(err){alert('Falha ao restaurar: '+err.message)}};
@@ -3072,6 +3074,8 @@ function abrirCfg(){
    <div class="sec">Salvar Word/PDF neste aparelho</div>
    ${IOS?'<div class="c12 hint">No iPhone, o botão Salvar abre as opções do iOS: toque em <b>Salvar em Arquivos</b> e escolha a pasta (o iOS sugere a última usada). O Backup funciona do mesmo jeito.</div>'
    :`<div class="c12 hint">${FS_SAVE?'O botão Salvar sempre pergunta onde salvar ("Salvar como"); o navegador sugere a última pasta usada. Com vários laudos, você escolhe a pasta uma vez. O app não cria pastas sozinho.':'Este navegador não permite escolher a pasta: o Word/PDF vai para Downloads (ou o navegador pergunta, conforme as configurações dele).'} O Backup também pergunta onde salvar.</div>`}
+   <div class="sec">Conta institucional (Google do Estado)</div>
+   <div class="c12" id="nuvemCfg"></div>
    <div class="sec">Google Drive</div>
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="gdAtivo" ${c.gdAtivo?'checked':''}> Ao salvar ou compartilhar o Word/PDF, enviar também para o Google Drive</label></div>
    <div class="c6"><label>ID do cliente OAuth (Google Cloud)</label><input data-cfg="gdClientId" value="${esc(c.gdClientId)}" placeholder="000000000000-xxxxxxxx.apps.googleusercontent.com" autocomplete="off"></div>
@@ -3102,6 +3106,7 @@ function abrirCfg(){
   $('#gdCon').onclick=async()=>{coletarCfg();await salvarCfg();$('#gdSt').textContent='Conectando…';try{const r=await GD.testar();$('#gdSt').textContent=r}catch(e){$('#gdSt').textContent='Erro: '+e.message}};
   $('#gdDes').onclick=async()=>{await GD.sair();$('#gdSt').textContent='Desconectado.'};
   GD.situacao().then(t=>{const e=$('#gdSt');if(e)e.textContent=t});
+  if(window.Nuvem)Nuvem.renderCfg($('#nuvemCfg'));
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
   $('#addSub').onclick=()=>{coletarCfg();cfg.subs.push({id:uid(),rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
@@ -3454,6 +3459,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 })();
 </script>
+<script src="nuvem.js"></script>
 <script src="estatisticas.js"></script>
 </body>
 </html>
