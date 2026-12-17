@@ -508,7 +508,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -600,8 +600,9 @@ function textoEmbalagem(m,n){
     case 'fita':return `envolta${s} ${ind}em fragmento${s} de fita adesiva ${cor()}${formando(tipoForm)}`;
     case 'ziplock':return `acondicionada${s} ${ind}em ${emb} plástica${s} ${cor()}, fechada${s} por pressão, do tipo “ziplock”`;
     case 'tubo':{const id=(m.tuboId||'').trim();return id?`adicionada${s} ${ind}no interior de tubo${s} plástico${s}, cônico${s}, tampado${s} e identificado${s} como: ${id}`:`adicionada${s} ${ind}no interior de tubo${s} plástico${s}, cônico${s} e tampado${s}`}
-    case 'frasco':case 'garrafa':{const fem=m.emb==='garrafa',vid=m.envMat==='vidro';
-      return `acondicionada${s} ${ind}em ${m.emb}${s} ${vid?'de vidro':(fem?'plástica':'plástico')+s} ${cor()}, ${fem?'tampada':'tampado'}${s}`}
+    case 'frasco':case 'garrafa':case 'pote':case 'recipiente':{const fem=m.emb==='garrafa',vid=m.emb!=='recipiente'&&m.envMat==='vidro',o=fem?'a':'o';
+      const f=fechTampas(m,n),fe=f?`fechad${o}${s} por ${f}`:`tampad${o}${s}`; // caixa "Tem fechamento" desmarcada: "tampado(a)", como antes
+      return `acondicionada${s} ${ind}em ${m.emb}${s} ${vid?'de vidro':(fem?'plástica':'plástico')+s} ${cor()}, ${fe}`}
     case 'semtampa':return `acondicionada${s} ${ind}em ${emb} plástica${s} ${cor()}, sem tampa`;
     case 'cigarro':return `envolta${s} ${ind}em fragmento${s} de papel ${(o=>ce.includes('cores diversas')?'de cores diversas':o.length>1?`de cores predominantes ${juntar(o)}`:`de cor predominante ${o[0]||'branca'}`)(ce.filter(c=>c!=='transparente'))}, fechada${s} por dobradura do próprio papel, formando ${emb} do tipo “${m.cigTipo||'cigarro artesanal'}”`;
     case 'blister':return `acondicionada${s} ${ind}em cartela${s} do tipo “blister”`;
@@ -610,6 +611,25 @@ function textoEmbalagem(m,n){
     default:return '';
   }
 }
+/* Fechamento de frasco, garrafa, pote e recipiente plástico (caixa "Tem fechamento", m.tampaChk).
+   Um ou mais fechamentos (m.tampaN, máx. 3); campos do 1º: tampaTipo/tampaMat/tampaCor(+tampaCores)/tampaLivre; do 2º: tampa2Tipo…; do 3º: tampa3Tipo…
+   Ex.: "fechado por tampa rosqueável plástica de cor predominante branca e lacre de alumínio". n>1 = um por recipiente: "tampas rosqueáveis plásticas…". */
+const TAMPA_TIPOS=[['rosca','Tampa rosqueável'],['pressao','Tampa de pressão'],['tampa','Tampa (sem especificar)'],['rompe','Tampa com lacre de rompimento'],['lacre','Lacre de alumínio'],['rolha','Rolha'],['batoque','Batoque'],['livre','Texto livre']];
+const TAMPA_NOMES={rosca:['tampa rosqueável','tampas rosqueáveis',true],pressao:['tampa de pressão','tampas de pressão',true],tampa:['tampa','tampas',true],
+  rompe:['tampa com lacre de rompimento','tampas com lacres de rompimento',true],lacre:['lacre de alumínio','lacres de alumínio',false],rolha:['rolha','rolhas',true],batoque:['batoque','batoques',false]};
+const TAMPA_MATS=[['','(não informar)'],['plastico','plástico'],['metal','metal'],['borracha','borracha'],['cortica','cortiça']];
+const EMB_TAMPA=['frasco','garrafa','pote','recipiente'];
+const tampaK=(j,k)=>(j?'tampa'+(j+1):'tampa')+k; // j=0: tampaTipo; j=1: tampa2Tipo…
+const nTampas=m=>Math.min(3,Math.max(1,parseInt(m.tampaN)||1));
+function fechTampas(m,n=1){if(!m.tampaChk||!EMB_TAMPA.includes(m.emb))return '';const pl=n>1,s=pl?'s':'',r=[];
+  for(let j=0;j<nTampas(m);j++){const t=m[tampaK(j,'Tipo')]||'';
+    if(t==='livre'){const l=String(m[tampaK(j,'Livre')]||'').trim().replace(/^fechad[ao]s? por /i,'').replace(/[.,;]$/,'');if(l)r.push(l);continue}
+    const nm=TAMPA_NOMES[t];if(!nm)continue;const[sg,pv,fem]=nm,p=[pl?pv:sg];
+    if(t!=='lacre'){const mt=m[tampaK(j,'Mat')];
+      if(mt==='plastico')p.push((fem?'plástica':'plástico')+s);else if(mt==='metal')p.push((fem?'metálica':'metálico')+s);
+      else if(mt==='borracha')p.push('de borracha');else if(mt==='cortica')p.push('de cortiça')}
+    const c=corTxt(coresDe(m,tampaK(j,'Cor')),n);if(c)p.push(c);r.push(p.join(' '))}
+  return juntar(r)}
 /* Comprimidos / cápsulas: contagem por unidade; a cor é a externa (revestimento ou cápsula); massa é a total */
 const COMP_APRES=[['comprimido','Comprimido'],['revestido','Comprimido revestido'],['capsula','Cápsula'],['fragmento','Fragmentos de comprimido']];
 const COMP_FORMATOS=[['','(não informar)'],['circular','circular'],['oval','oval'],['oblongo','oblongo'],['retangular','retangular'],['quadrado','quadrado'],['triangular','triangular'],['pentagonal','pentagonal'],['hexagonal','hexagonal'],['irregular','irregular']];
@@ -632,7 +652,7 @@ function textoCompr(m){const n=Math.max(1,parseInt(m.qtd)||1),{fem}=nomeCompr(m,
 /* Embalagem de itens contados (comprimidos, cápsulas, microselos): m.embQtd = nº de embalagens (vazio = 1, todos na mesma).
    1: "03 (três) comprimidos…, acondicionados em embalagem plástica…"; igual à Qtd: "…, acondicionados individualmente em embalagens plásticas…";
    entre os dois: "…, acondicionados em 02 (duas) embalagens plásticas…". O 1º particípio (e o "fechado" da trouxa/cigarro) concorda com os itens. */
-const EMB_CONTAVEL=['trouxa','fita','ziplock','tubo','frasco','garrafa','semtampa','cigarro','blister'];
+const EMB_CONTAVEL=['trouxa','fita','ziplock','tubo','frasco','garrafa','pote','recipiente','semtampa','cigarro','blister'];
 const nEmbUn=(m,n)=>EMB_CONTAVEL.includes(m.emb)?Math.min(n,Math.max(1,parseInt(m.embQtd)||1)):1;
 function embUnidades(m,n,fem){const k=nEmbUn(m,n);
   let e=textoEmbalagem(m,k);if(!e)return e;
@@ -1486,7 +1506,7 @@ function textoInfo(x){const t=(x.tipo||'').trim(),n=(x.numero||'').trim().replac
 const TONS=['esbranquiçada','branca','amarelada','bege','amarronzada','rosada','acinzentada','castanho-esverdeada','esverdeada','castanha','marrom'];
 const FORMAS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras','pedra','fragmentos','massa compacta','pasta'];
 const CORES=['transparente','preta','branca','azul','vermelha','verde','amarela','rosa','laranja','marrom','cinza','prata','dourada','lilás','roxa'];
-const EMBS=[['trouxa','Fragmento plástico/papel (trouxa)'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['tubo','Tubo plástico cônico tampado'],['frasco','Frasco tampado'],['garrafa','Garrafa tampada'],['semtampa','Embalagem plástica sem tampa'],['cigarro','Cigarro (papel)'],['blister','Cartela tipo "blister" (comprimidos)'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
+const EMBS=[['trouxa','Fragmento plástico/papel (trouxa)'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['tubo','Tubo plástico cônico tampado'],['frasco','Frasco'],['garrafa','Garrafa'],['pote','Pote'],['recipiente','Recipiente plástico (embalagem rígida)'],['semtampa','Embalagem plástica sem tampa'],['cigarro','Cigarro (papel)'],['blister','Cartela tipo "blister" (comprimidos)'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
 const FECHS=[['no_plastico','Nó do próprio material'],['linha','Nó de linha têxtil'],['aquecimento','Aquecimento do próprio material'],['dobradura','Dobradura do próprio material'],['fita','Fita adesiva'],['grampo','Grampos metálicos'],['fragmento','Fragmento plástico'],['livre','Texto livre'],['nenhum','(sem fechamento)']];
 const FORMANDO=[['','(não informar)'],['trouxa','"trouxa"'],['tablete','"tablete"']];
 const CIGTIPOS=['cigarro artesanal','cigarro','cigarro parcialmente comburido'];
@@ -1677,11 +1697,18 @@ function itemHTML(m,i){
   if(rq&&sup==='livre')emb+=`<div class="c12"><label>Suporte (texto livre, entra depois da vírgula)</label><input data-mi="${i}" data-mk="resqSupLivre" value="${esc(m.resqSupLivre)}" placeholder="ex.: aderido às paredes internas de 01 (um) recipiente plástico"></div>`;
   if(!comp&&!ehObj(m)&&!ehResqObj(m)&&!(rq&&sup!=='emb')){
   if(m.emb==='trouxa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['papel','papel']]);
-  if(m.emb==='frasco'||m.emb==='garrafa')emb+=sel('envMat','Material','c3',[['plastico','plástico'],['vidro','vidro']]);
-  if(['trouxa','fita','ziplock','semtampa','cigarro','frasco','garrafa'].includes(m.emb))emb+=coresHTML(m,i,'embCor',m.emb==='frasco'?'Cor do frasco':m.emb==='garrafa'?'Cor da garrafa':m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4');
+  if(['frasco','garrafa','pote'].includes(m.emb))emb+=sel('envMat','Material','c3',[['plastico','plástico'],['vidro','vidro']]);
+  if(['trouxa','fita','ziplock','semtampa','cigarro','frasco','garrafa','pote','recipiente'].includes(m.emb))emb+=coresHTML(m,i,'embCor',m.emb==='frasco'?'Cor do frasco':m.emb==='garrafa'?'Cor da garrafa':m.emb==='pote'?'Cor do pote':m.emb==='recipiente'?'Cor do recipiente':m.emb==='cigarro'||m.envMat==='papel'&&m.emb==='trouxa'?'Cor do papel':m.emb==='fita'?'Cor da fita':'Cor do plástico','c4');
   if(m.emb==='trouxa'){emb+=sel('fech','Fechamento','c4',FECHS);
     if(m.fech==='linha'||m.fech==='fita'||m.fech==='fragmento')emb+=coresHTML(m,i,'fechCor',m.fech==='linha'?'Cor da linha':m.fech==='fita'?'Cor da fita (opcional)':'Cor do fragmento (opcional)','c4');
     if(m.fech==='livre')emb+=`<div class="c12"><label>Fechamento (texto livre, entra depois de "fechada(s) por")</label><input data-mi="${i}" data-mk="fechLivre" value="${esc(m.fechLivre)}" placeholder="ex.: elástico de borracha de cor amarela"></div>`}
+  if(EMB_TAMPA.includes(m.emb)){emb+=`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="tampaChk" data-rr ${m.tampaChk?'checked':''}> <b>Tem fechamento</b> <small>(desmarcado: sai só “${m.emb==='garrafa'?'tampada':'tampado'}”)</small></label></div>`;
+    if(m.tampaChk){const nt=nTampas(m);for(let j=0;j<nt;j++){const t=m[tampaK(j,'Tipo')]||'';
+      emb+=`<div class="c4"><label>${nt>1?(j+1)+'º fechamento':'Fechamento'}${j?` <button class="sm danger" data-act="deltampa" data-mi="${i}" data-j="${j}" title="Remover este fechamento" style="padding:0 6px">✕</button>`:''}</label><select data-mi="${i}" data-mk="${tampaK(j,'Tipo')}" data-rr>${opt([['','— escolha —'],...TAMPA_TIPOS],t)}</select></div>`;
+      if(t==='livre'){emb+=`<div class="c8"><label>Texto livre (entra depois de "fechado(a) por")</label><input data-mi="${i}" data-mk="${tampaK(j,'Livre')}" value="${esc(m[tampaK(j,'Livre')])}" placeholder="ex.: tampa plástica de cor azul envolta em fita adesiva"></div>`;continue}
+      if(t&&t!=='lacre')emb+=sel(tampaK(j,'Mat'),'Material','c3',TAMPA_MATS);
+      if(t)emb+=coresHTML(m,i,tampaK(j,'Cor'),t==='lacre'?'Cor do lacre (opcional)':t==='rolha'?'Cor da rolha (opcional)':t==='batoque'?'Cor do batoque (opcional)':'Cor da tampa (opcional)','c4')}
+      if(nt<3)emb+=`<div class="c12"><button class="sm" data-act="addtampa" data-mi="${i}">+ fechamento</button></div>`}}
   if(m.emb==='trouxa'||m.emb==='fita'){const fv=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');emb+=`<div class="c4"><label>Formando embalagem do tipo</label><select data-mi="${i}" data-mk="formando">${opt(FORMANDO,fv)}</select></div>`}
   if(m.emb==='cigarro')emb+=sel('cigTipo','Tipo','c4',CIGTIPOS,false);
   if(m.emb==='tubo')emb+=mk('tuboId','Identificado como (opcional)','c7');
@@ -1819,24 +1846,24 @@ function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
 let _balSig='';
 function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),sig=`${caso.id}|${u.g}|${u.kg}`;if(sig===_balSig&&b.innerHTML)return;_balSig=sig;b.innerHTML=balBoxHTML()}
 
-function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});['tonalidadees','compCores'].forEach(k=>{if(!(k in c))delete m[k]});if(!c.constituicao)m.constituicao=CONSTIT;
+function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});['tonalidadees','compCores','tampaChk'].forEach(k=>{if(!(k in c))delete m[k]});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
   if(ehLiq(m))m.unid=m.medida==='massa'?(['g','kg'].includes(m.unid)?m.unid:'g'):(['mL','L'].includes(m.unid)?m.unid:'mL')}
 const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
 function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não passam de um tipo para outro
   if(ehSelo(m)){m.massa='';m.massaDev='';m.unid='g';m.tipoMassa='';m.nAliq='';if(m.seloFormato===undefined)m.seloFormato='quadrangular';
     m.exame='lsd';m.res={lsd:'P'};m.prelim=ehComp()?{}:{lsd:true}; // no plantão, só o Ehrlich: resultado preliminar
-    if(['trouxa','tubo','cigarro','fita','frasco','garrafa'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}return}
+    if(['trouxa','tubo','cigarro','fita','frasco','garrafa','pote','recipiente'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}return}
   if(m.tipo==='planta'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='';m.override=false;m.exame='mac';m.res={mac:'P'};m.prelim={};
     if(!m.plRaiz)m.plRaiz='sim';if(m.plRecip===undefined)m.plRecip='vaso';if(!m.plRecipMat)m.plRecipMat='plástico';if(!m.plFolMin)m.plFolMin='5';if(!m.plFolMax)m.plFolMax='7';
-    if(['trouxa','tubo','cigarro','fita','frasco','garrafa','blister','semtampa','ziplock'].includes(m.emb))m.emb='nenhuma';return}
+    if(['trouxa','tubo','cigarro','fita','frasco','garrafa','pote','recipiente','blister','semtampa','ziplock'].includes(m.emb))m.emb='nenhuma';return}
   if(m.tipo==='resqobj'){m.tipoMassa='Resquício';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.override=false;m.nAliq='';
     if(!m.objNome||(!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()))m.objNome='balanca';
     if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';return}
   if(ehObj(m)){m.res={};m.exame='';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa=massaPadrao();m.override=false;if(m.objJust===undefined)m.objJust=true;
     if(!m.objModo){m.objModo='campos';m.objNome=m.objNome||'balanca';m.objCor=m.objCor||'';m.objMat=m.objMat||''}return}
   if(ehLiq(m)){m.tonalidade='incolor';m.res={};m.exame='';m.unid='mL';m.medida='volume';m.tipoMassa=massaPadrao();
-    if(!['frasco','garrafa','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
+    if(!['frasco','garrafa','pote','recipiente','livre','nenhuma'].includes(m.emb)){m.emb='frasco';m.envMat='plastico';m.embCor='transparente'}return}
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
   if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};
   if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
@@ -1994,6 +2021,10 @@ F.addEventListener('click',async e=>{
     case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
     case 'up':if(i>0){[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
+    case 'addtampa':{const m=M[i];m.tampaN=Math.min(3,nTampas(m)+1);break}
+    case 'deltampa':{const m=M[i],j=+b.dataset.j,nt=nTampas(m),ks=['Tipo','Mat','Cor','Cores','Livre'];
+      for(let x=j;x<nt;x++)ks.forEach(k=>{const de=tampaK(x+1,k),pa=tampaK(x,k);if(x+1<nt)m[pa]=m[de];else delete m[pa]});
+      Object.keys(m).filter(k=>/^_outro_tampa/.test(k)).forEach(k=>delete m[k]);m.tampaN=nt-1;break}
     case 'addcor':{const k=b.dataset.k+'es';(M[i][k]=M[i][k]||[]).push('');break}
     case 'delcor':{const k=b.dataset.k+'es',j=+b.dataset.j,a=M[i][k]||[];a.splice(j,1);for(let x=j;x<=a.length;x++)delete M[i]['_outro_'+k+'.'+x];break}
     case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
