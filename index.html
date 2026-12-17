@@ -775,7 +775,7 @@ function textoComplementar(m){
   else if(com===n)ident=pl?`identificados, respectivamente, como: ${juntar(ids.map(x=>`“${x}”`))}`:`identificado como: “${ids[0]}”`;
   else ident=`sendo ${juntar(A.map((_,k)=>ids[k]?`o tubo ${rots[k]} identificado como “${ids[k]}”`:'').filter(Boolean))}, e ${n-com>1?'os demais':'o tubo '+rots[ids.findIndex(x=>!x)]} sem identificação`;
   const cont=ehSelo(m)?`constituída${s} por ${descConteudo(m).replace(/^microselo/,pl?'microselos':'microselo')}`:`de ${descConteudo(m)}`; // microselo: cada alíquota é um microselo
-  return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} (${juntar(rots)}) ${cont}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
+  return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} ${cont}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
 /* Objetos sem exame: o texto é montado pelos campos (sugestão editável) ou escrito livremente */
 const OBJETOS=[ // [id, singular, plural, feminino]
   ['balanca','balança de precisão digital','balanças de precisão digitais',true],['deschavador','deschavador','deschavadores',false],['mochila','mochila','mochilas',true],['bolsa','bolsa','bolsas',true],
