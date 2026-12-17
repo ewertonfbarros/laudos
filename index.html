@@ -507,6 +507,18 @@ const DISC_PRELIM={clet:'O teste com nitrato de prata indica a presença de comp
 const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',F2:'de substâncias psicotrópicas de uso proscrito no Brasil',F3:'de substâncias precursoras de uso proscrito no Brasil',E:'de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas',B1:'de substâncias psicotrópicas'};
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
+// Solventes (todos, inclusive o cloreto de etila): teste de solubilidade, teste com nitrato de prata e FTIR, também em resquícios.
+// No plantão, o cloreto de etila só com resultado preliminar mantém o exame próprio (só o nitrato de prata).
+const TX_NITRATO_CL='ao teste com nitrato de prata para detecção de cloretos';
+// Textos dos exames de um material, a partir das substâncias marcadas (positivo ou negativo); usado no item 4 e nas estatísticas
+function textosExames(m,comp){
+  const marc=cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
+  const exSolv=s=>s.solvente&&!(cfg.exames.some(e=>e.id===s.id)&&!comp&&!!(m.prelim&&m.prelim[s.id]));
+  const ids=[...new Set(marc.map(s=>SUB_EXAME[s.id]||(exSolv(s)?'solv':s.id)))];
+  const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  if(marc.some(exSolv)&&!tx.some(t=>/nitrato de prata/i.test(t)))tx.push(TX_NITRATO_CL);
+  return tx;
+}
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
 const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
@@ -856,8 +868,7 @@ const encComp=m=>semEx(m)||temPrelim(m)||(!!m.encComp&&semPositivo(m));
 const nivelExame=t=>/espectrometria de massas|gc-?ms|lc-?ms/i.test(t)?3:/infravermelho|ftir|camada delgada|\bccd\b/i.test(t)?2:1;
 function textoExame(m){
   if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
-  const ids=[...new Set(cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N')).map(s=>SUB_EXAME[s.id]||(s.solvente&&!cfg.exames.some(e=>e.id===s.id)?'solv':s.id)))];
-  const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  const tx=textosExames(m,ehComp());
   if(!ehComp())exPad(m).forEach(id=>tx.push(EX_ADIC.find(x=>x.id===id).texto)); // CCD e GC-MS no laudo padrão
   const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
@@ -1339,6 +1350,7 @@ function montarLaudo(c){
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento destinado à medição de massa gravitacional de um determinado corpo com alta precisão em condições ambientais controladas. A leitura da aferição é indicada através de um '),It('Display'),T(' (mostrador) a partir de um miligrama (1 mg = 0,001 g), permitindo ao operador a acurácia de um centigrama (1 cg = 0,01 g).')],
    ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')]]:[]),
    ...(temLiq||usaSolv?[[Bd('TESTE DE SOLUBILIDADE:'),T(' Ensaio que avalia a capacidade de uma substância de se dissolver, ou de se misturar, em determinado solvente, como a água, auxiliando na caracterização de solventes orgânicos.')]]:[]),
+   ...(/nitrato de prata/i.test(txEx)?[[Bd('TESTE COM NITRATO DE PRATA:'),T(' Ensaio no qual o nitrato de prata reage com íons cloreto, formando precipitado branco de cloreto de prata, o que indica a presença de compostos clorados no material.')]]:[]),
    [Bd('ESPECTROSCOPIA NO INFRAVERMELHO COM TRANSFORMADA DE FOURIER (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro do infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al.'),T(', 2009).')],
    ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
