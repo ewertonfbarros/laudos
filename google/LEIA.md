@@ -157,3 +157,13 @@ arquivos aguardam envio, o último envio e o último erro. Fica na aba `aparelho
 (criada sozinha). No painel **Laudos da equipe**, o gestor vê no topo "⚠ N aparelho(s) precisam de atenção" quando há:
 erro no envio, itens sem enviar com o aparelho sem contato há mais de 1 dia, envios presos há mais de 1 dia, ou aparelho
 sem contato há mais de 7 dias (regime de plantão). Exige o servidor publicado com as ações `pulso` e `aparelhosListar`.
+
+## Lista de autorizados e pedido de acesso
+
+Só entram no app online as contas autorizadas. Gestores (`GESTORES`) e `PERITOS` do editor entram sempre; as demais ficam na aba **autorizados** da planilha (e-mail, nome, situação, pedido em, decidido em, decidido por), mantida pelo gestor no app.
+
+- Conta do domínio fora da lista: ao tocar em **Ligar e entrar**, o app mostra **Acesso não autorizado** e o botão **Pedir acesso**. Nada é ligado nem enviado ao Drive.
+- O pedido aparece para o gestor em Configurações → Conta institucional → **Laudos da equipe**, no bloco "Acesso ao app", com **Aprovar** e **Recusar**. O botão "Laudos da equipe" mostra quantos pedidos aguardam.
+- O gestor também pode **Incluir** um e-mail @politec.mt.gov.br direto e **Remover** o acesso. Quem é removido para de enviar e receber; os laudos dessa conta continuam no Drive e no aparelho, aguardando envio, e o app mostra o botão **Pedir acesso**.
+- A situação de cada conta fica 2 minutos em cache no servidor: uma aprovação pode levar até 2 minutos para valer.
+- Servidor publicado com esta função: implantação **Versão 6**.

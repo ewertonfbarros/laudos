@@ -251,6 +251,7 @@ window.Nuvem = (() => {
   function situacao() {
     if (!est.ligado) return '';
     const n = qtdPend();
+    if (est.semAcesso) return `Drive da instituição: acesso não autorizado para ${est.email}. Peça acesso em Configurações → Conta institucional.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
     if (est.precisaLogin) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
     if (n) return `Drive da instituição: ${n} laudo(s) aguardando envio${navigator.onLine ? '' : ' (sem internet)'}.`;
     return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
@@ -282,16 +283,18 @@ window.Nuvem = (() => {
       if (!soEnvio) await receberPessoais();
       if (!soEnvio) await receberCatalogo();
       if (!soEnvio) recebidos = await receber();
-      est.precisaLogin = false; ultimoErro = '';
+      if (!soEnvio && est.gestor) await contarPedidos();
+      est.precisaLogin = false; est.semAcesso = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
       if (n && !recebidos && typeof renderLista === 'function') renderLista(); // atualiza "☁ Na nuvem" na lista
       if (conflitos.length) avisarConflito(conflitos);
       if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
       ultimoErro = e.message;
-      if (/não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true;
+      if (/Acesso não autorizado/.test(e.message)) est.semAcesso = true; // o gestor ainda não liberou (ou retirou) o acesso desta conta
+      else if (/não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true;
       await salvarEst();
-      setStatus(situacao() + (est.precisaLogin ? '' : ' Erro: ' + e.message));
+      setStatus(situacao() + (est.precisaLogin || est.semAcesso ? '' : ' Erro: ' + e.message));
       agendar(120000); // tenta de novo em 2 minutos
     } finally {
       await pulsar().catch(() => {});
@@ -310,7 +313,7 @@ window.Nuvem = (() => {
   /* Situação deste aparelho para o painel do gestor: a cada 30 min, ou logo que mudar o que aguarda envio ou o erro */
   let ultimoPulso = { t: 0, chave: '' };
   async function pulsar() {
-    if (!est.ligado || est.precisaLogin || !navigator.onLine) return;
+    if (!est.ligado || est.precisaLogin || est.semAcesso || !navigator.onLine) return;
     if (!est.aparelhoId) { est.aparelhoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); await salvarEst(); }
     const docs = ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
     const d = { aparelhoId: est.aparelhoId, aparelho: aparelho(), pendentes: qtdPend(), docsPendentes: docs, ultimoEnvio: est.ultimoEnvio || 0, erro: ultimoErro };
@@ -318,6 +321,18 @@ window.Nuvem = (() => {
     if (chave === ultimoPulso.chave && Date.now() - ultimoPulso.t < 30 * 60000) return;
     ultimoPulso = { t: Date.now(), chave }; // mesmo se falhar: tenta de novo só daqui a 30 min ou quando mudar
     await chamar('pulso', d);
+  }
+
+  /* Gestor: quantos pedidos de acesso ao app aguardam (no máximo a cada 30 min) */
+  let pedidosVistoEm = 0;
+  async function contarPedidos(forcar) {
+    if (!forcar && Date.now() - pedidosVistoEm < 30 * 60000) return;
+    pedidosVistoEm = Date.now();
+    let r; try { r = await chamar('acessosListar'); } catch (e) { return; } // servidor de versão anterior
+    const n = (r.lista || []).filter(x => x.situacao === 'pedido').length, antes = est.pedidosAcesso || 0;
+    est.pedidosAcesso = n; await salvarEst();
+    if (n > antes) setTimeout(() => setStatus(`${n} pedido(s) de acesso ao app aguardando: Configurações → Conta institucional → Laudos da equipe.`), 2500);
+    return r;
   }
 
   /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
@@ -375,11 +390,13 @@ window.Nuvem = (() => {
   /* ---------- ligar / desligar (Configurações) ---------- */
   async function ligar(modo) {
     const quem = await (async () => { await conectar(modo); return chamar('quem'); })();
+    if (quem.autorizado === false) return { semAcesso: quem }; // conta do domínio ainda não liberada pelo gestor: nada é ligado
     const n = indice.length;
     if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho para o Drive da instituição?\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado, e os seus laudos de outros aparelhos aparecem aqui.`)) {
       fechar(); return null;
     }
-    est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, cursor: 0 });
+    est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
+    semAcessoInfo = null;
     indice.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
     await salvarEst();
     try { await pessoaisAoLigar(); pessoalVisto = Date.now(); } catch (e) {}
@@ -430,7 +447,7 @@ window.Nuvem = (() => {
   }
   const dataRef = c => (typeof estDataRef === 'function' ? estDataRef(c) : new Date(c.criadoEm || 0).toISOString().slice(0, 10));
   const nomePerito = c => String(c.perito || '').trim() || String(c._dono || '').split('@')[0];
-  let dlgEq = null, eqCasos = [], eqAparelhos = null;
+  let dlgEq = null, eqCasos = [], eqAparelhos = null, eqAcessos = null;
   // avisos sobre cada aparelho: envios presos, erro no envio, muitos dias sem contato
   function avisosAparelho(a, agora) {
     const dias = t => Math.floor((agora - t) / 86400000), falta = a.pendentes + a.docsPendentes, out = [];
@@ -452,6 +469,40 @@ window.Nuvem = (() => {
       ${linhas.map(({ a, av }) => `<tr><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${a.pendentes + a.docsPendentes}</td><td style="text-align:left;${av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
       </tbody></table></div></details>`;
   }
+  // acesso ao app: pedidos (Aprovar/Recusar), autorizados (Remover) e incluir um e-mail
+  function htmlAcessos(nomes) {
+    if (!eqAcessos) return '';
+    const lista = eqAcessos.lista || [], data = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const nome = x => nomes[x.email] || x.nome || '';
+    const ped = lista.filter(x => x.situacao === 'pedido'), aut = lista.filter(x => x.situacao === 'autorizado'), outros = lista.filter(x => x.situacao === 'recusado' || x.situacao === 'removido');
+    const bt = (a, x, t, cls) => `<button class="sm ${cls || ''}" data-ac="${a}" data-email="${esc(x.email)}">${t}</button>`;
+    return `<details ${ped.length ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${ped.length ? 'color:var(--warn)' : ''}">${ped.length ? `⚠ ${ped.length} pedido(s) de acesso ao app` : 'Acesso ao app'} (${aut.length} autorizado(s))</summary>
+      <p class="hint" style="margin:6px 0">Só entram no app online as contas desta lista. Quem não está nela vê "Acesso não autorizado" e pode pedir acesso, que aparece aqui.</p>
+      ${ped.length ? `<table class="est-t" style="width:100%;margin-bottom:8px"><thead><tr><th>Pedido de</th><th>E-mail</th><th>Quando</th><th></th></tr></thead><tbody>
+        ${ped.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td>${esc(x.email)}</td><td>${data(x.pedidoEm)}</td><td style="white-space:nowrap">${bt('autorizado', x, 'Aprovar', 'pri')} ${bt('recusado', x, 'Recusar', 'danger')}</td></tr>`).join('')}</tbody></table>` : ''}
+      <div style="overflow:auto"><table class="est-t" style="width:100%"><thead><tr><th>Autorizado</th><th>E-mail</th><th></th></tr></thead><tbody>
+        ${aut.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td>${esc(x.email)}</td><td>${x.fixo ? `<span class="hint">${x.fixo === 'gestor' ? 'gestor' : 'fixo'}</span>` : bt('removido', x, 'Remover', 'danger')}</td></tr>`).join('')}
+        ${outros.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td style="color:var(--mut)">${esc(x.email)} (${x.situacao})</td><td>${bt('autorizado', x, 'Autorizar')}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center"><input id="acNovo" type="email" placeholder="nome@politec.mt.gov.br" style="flex:1 1 220px"><button class="sm pri" data-ac="incluir">Incluir</button><span class="hint" id="acSt"></span></div>
+    </details>`;
+  }
+  async function decidirAcesso(b) {
+    const box = dlgEq.querySelector('#eqBody'), st = t => { const s = box.querySelector('#acSt'); if (s) s.textContent = t; };
+    let email = b.dataset.email, sit = b.dataset.ac;
+    if (sit === 'incluir') {
+      email = (box.querySelector('#acNovo').value || '').trim().toLowerCase(); sit = 'autorizado';
+      if (!/^[a-z0-9._%+-]+@politec\.mt\.gov\.br$/.test(email)) { st('Digite um e-mail @politec.mt.gov.br.'); return; }
+    }
+    if (sit === 'removido' && !confirm(`Remover o acesso de ${email} ao app online?\n\nOs laudos dessa conta continuam no Drive. Os aparelhos dela param de enviar e receber até o acesso ser liberado de novo.`)) return;
+    if (sit === 'recusado' && !confirm(`Recusar o pedido de acesso de ${email}?`)) return;
+    b.disabled = true; st('Gravando…');
+    try {
+      await chamar('acessoDecidir', { email, situacao: sit, aparelho: aparelho() });
+      eqAcessos = await contarPedidos(true) || eqAcessos; atualizarCfg();
+      renderEquipe(`${email}: ${sit === 'autorizado' ? 'acesso liberado' : sit === 'recusado' ? 'pedido recusado' : 'acesso removido'}.`);
+    } catch (e) { st('Não foi possível: ' + e.message + '.'); b.disabled = false; }
+  }
   function criarDialogo() {
     dlgEq = document.createElement('dialog'); dlgEq.id = 'dlgEquipe';
     dlgEq.innerHTML = `<div class="dlg-h"><h3>Laudos da equipe (somente leitura)</h3><button class="ghost" data-close>✕</button></div>
@@ -471,7 +522,7 @@ window.Nuvem = (() => {
       && termos.every(t => [c.numero, c.protocolo, c.investigados, c.municipio, nomes[c._dono], c._dono].join(' ').toLowerCase().includes(t)))
       .sort((a, b) => dataRef(b) < dataRef(a) ? -1 : dataRef(b) > dataRef(a) ? 1 : (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
     const br = d => d ? d.split('-').reverse().join('/') : '';
-    box.innerHTML = `${htmlAparelhos(nomes)}<div class="est-filtro">
+    box.innerHTML = `${htmlAcessos(nomes)}${htmlAparelhos(nomes)}<div class="est-filtro">
         <div><label>Perito</label><select id="eqPerito"><option value="">Todos (${peritos.length})</option>${peritos.map(p => `<option value="${esc(p)}"${p === eqFiltro.perito ? ' selected' : ''}>${esc(nomes[p])} (${eqCasos.filter(c => c._dono === p).length})</option>`).join('')}</select></div>
         <div><label>De</label><input type="date" id="eqDe" value="${esc(eqFiltro.de)}"></div>
         <div><label>Até</label><input type="date" id="eqAte" value="${esc(eqFiltro.ate)}"></div>
@@ -484,7 +535,8 @@ window.Nuvem = (() => {
     const upd = () => { eqFiltro = { perito: box.querySelector('#eqPerito').value, de: box.querySelector('#eqDe').value, ate: box.querySelector('#eqAte').value, busca: box.querySelector('#eqBusca').value }; };
     box.querySelector('#eqPerito').onchange = box.querySelector('#eqDe').onchange = box.querySelector('#eqAte').onchange = () => { upd(); renderEquipe(); };
     box.querySelector('#eqBusca').oninput = () => { upd(); clearTimeout(box._t); box._t = setTimeout(() => { renderEquipe(); const b = box.querySelector('#eqBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 300); };
-    box.onclick = e => { const b = e.target.closest('[data-eq-ver]'); if (b) verLaudo(b.dataset.eqVer); };
+    box.onclick = e => { const a = e.target.closest('[data-ac]'); if (a) return decidirAcesso(a); const b = e.target.closest('[data-eq-ver]'); if (b) verLaudo(b.dataset.eqVer); };
+    const novo = box.querySelector('#acNovo'); if (novo) novo.onkeydown = e => { if (e.key === 'Enter') box.querySelector('[data-ac="incluir"]').click(); };
   }
   async function verLaudo(k) {
     const box = dlgEq.querySelector('#eqBody');
@@ -517,6 +569,7 @@ window.Nuvem = (() => {
         try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
       } catch (e) { msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
     }
+    if (navigator.onLine) eqAcessos = await contarPedidos(true) || null; // pedidos e lista de acesso: sempre atualizados ao abrir
     renderEquipe(msg);
   }
 
@@ -563,18 +616,38 @@ window.Nuvem = (() => {
     if (!elCfg || !elCfg.isConnected) return;
     const n = qtdPend();
     elCfg.innerHTML = est.ligado
-      ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
+      ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin && !est.semAcesso ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${est.semAcesso ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
          ${htmlCatalogo()}`
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button><button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
+         ${htmlSemAcesso()}
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button>${semAcessoInfo && semAcessoInfo.situacao !== 'pedido' ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}<button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
+  }
+  // conta do domínio que o gestor ainda não liberou (resposta de "quem" ao tentar ligar)
+  let semAcessoInfo = null;
+  function htmlSemAcesso() {
+    const q = semAcessoInfo; if (!q) return '';
+    const quando = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const txt = q.situacao === 'pedido' ? `Pedido de acesso enviado${q.pedidoEm ? ' em ' + quando(q.pedidoEm) : ''}. Aguarde o gestor aprovar e depois toque de novo em "Ligar e entrar".`
+      : q.situacao === 'recusado' ? 'O gestor recusou o pedido de acesso desta conta. Se for engano, fale com ele e peça de novo.'
+      : 'Esta conta ainda não está liberada para o app online. Toque em "Pedir acesso": o pedido vai para o gestor, que aprova pelo app.';
+    return `<div class="hint" style="margin:0 0 8px;padding:8px 10px;border:1px solid var(--warn);border-radius:8px"><b style="color:var(--warn)">Acesso não autorizado</b> para ${esc(q.email)}. ${esc(txt)} Nada foi enviado ao Drive.</div>`;
+  }
+  async function pedirAcesso(st) {
+    st('Enviando o pedido ao gestor…');
+    try {
+      const r = await chamar('pedirAcesso', { nome: (typeof cfg === 'object' && cfg.perito) || '', aparelho: aparelho() });
+      if (r.situacao === 'autorizado') { semAcessoInfo = null; est.semAcesso = false; await salvarEst(); atualizarCfg(); st('O acesso já está liberado.'); if (est.ligado) enviar(); return; }
+      if (semAcessoInfo) Object.assign(semAcessoInfo, r); else semAcessoInfo = Object.assign({ email: est.email }, r);
+      atualizarCfg(); st('Pedido enviado. Você pode fechar o app: quando o gestor aprovar, toque em "Ligar e entrar"' + (est.ligado ? ' ou "Enviar agora".' : '.'));
+    } catch (e) { st('Não foi possível pedir: ' + e.message + '.'); }
   }
   function htmlCatalogo() {
     const i = est.catInfo;
     const txt = !i ? 'Catálogo da equipe: ainda não publicado.'
       : `Catálogo da equipe: versão ${i.versao}${i.atualizadoEm ? `, de ${new Date(i.atualizadoEm).toLocaleDateString('pt-BR')}` : ''}${i.por ? ` (${esc(i.por)})` : ''}. ${est.catVersao === i.versao ? 'Aplicada neste aparelho.' : 'Não aplicada neste aparelho.'}`;
     return `<div class="hint" style="margin:10px 0 6px">${txt}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${catNovo ? '<button class="sm pri" data-nv="catAplicar">Aplicar o catálogo da equipe</button>' : ''}${est.gestor ? '<button class="sm pri" data-nv="equipe">Laudos da equipe</button>' : ''}${est.gestor ? '<button class="sm" data-nv="catPublicar" title="Substâncias, protocolos de exame, textos fixos e listas deste aparelho viram o catálogo da equipe. Cada perito é perguntado antes de aplicar.">Publicar o catálogo deste aparelho para a equipe</button>' : ''}<span class="hint" data-nv-cat></span></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${catNovo ? '<button class="sm pri" data-nv="catAplicar">Aplicar o catálogo da equipe</button>' : ''}${est.gestor ? `<button class="sm pri" data-nv="equipe">Laudos da equipe${est.pedidosAcesso ? ` · ${est.pedidosAcesso} pedido(s) de acesso` : ''}</button>` : ''}${est.gestor ? '<button class="sm" data-nv="catPublicar" title="Substâncias, protocolos de exame, textos fixos e listas deste aparelho viram o catálogo da equipe. Cada perito é perguntado antes de aplicar.">Publicar o catálogo deste aparelho para a equipe</button>' : ''}<span class="hint" data-nv-cat></span></div>`;
   }
   function renderCfg(el) {
     elCfg = el; atualizarCfg();
@@ -584,6 +657,7 @@ window.Nuvem = (() => {
       const acao = b.dataset.nv;
       if (acao === 'desligar') { if (await desligar()) atualizarCfg(); return; }
       if (acao === 'apagar') { await sairEApagar(st); return; }
+      if (acao === 'pedir') { b.disabled = true; try { if (!con) await conectar('janela'); await pedirAcesso(st); } catch (err) { st('Não foi possível conectar: ' + err.message + '.'); } finally { b.disabled = false; } return; }
       if (acao === 'enviar') { est.precisaLogin = false; st('Enviando…'); await enviar(); return; }
       if (acao === 'equipe') { el.closest('dialog')?.close(); abrirEquipe(); return; }
       if (acao === 'catAplicar' || acao === 'catPublicar') {
@@ -602,10 +676,10 @@ window.Nuvem = (() => {
         if (acao === 'janela') {
           st('Entre na janela do Google que abriu…');
           if (est.ligado) { fechar(); await conectar('janela'); est.precisaLogin = false; await salvarEst(); atualizarBotao(); st('Conectado. Enviando…'); await enviar(); }
-          else { const q = await ligar('janela'); if (q) atualizarCfg(); else st('Cancelado.'); }
+          else { const q = await ligar('janela'); semAcessoInfo = q && q.semAcesso || null; if (q) atualizarCfg(); else st('Cancelado.'); }
         } else { // ligar
           st('Conectando à conta institucional…');
-          const q = await ligar('moldura'); if (q) atualizarCfg(); else st('Cancelado.');
+          const q = await ligar('moldura'); semAcessoInfo = q && q.semAcesso || null; if (q) atualizarCfg(); else st('Cancelado.');
         }
       } catch (err) {
         st('Não foi possível conectar: ' + err.message + '.');

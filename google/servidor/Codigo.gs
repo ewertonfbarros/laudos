@@ -3,7 +3,8 @@
  * Guarda os laudos no Drive compartilhado da instituição e confere quem pede:
  *  - cada perito lê e grava só os seus laudos;
  *  - o gestor lê os laudos de todos, mas não altera os de outro perito;
- *  - só contas do DOMINIO entram (e, se PERITOS tiver nomes, só elas e os gestores).
+ *  - só contas do DOMINIO entram, e só as autorizadas (aba "autorizados" da planilha, mantida pelo gestor no app;
+ *    quem não está na lista pode "Pedir acesso", e o gestor aprova ou recusa). Gestores e PERITOS entram sempre.
  * Os peritos não recebem acesso à pasta do Drive: quem lê e grava é este script.
  * Nada é apagado: a versão substituída vai para "versoes" e o laudo excluído vai para "lixeira".
  *
@@ -13,7 +14,7 @@ const PASTA_RAIZ_ID = 'COLE_AQUI_O_ID_DA_PASTA';      // pasta do Drive comparti
 const ORIGEM = 'https://ewertonfbarros.github.io';     // única página que pode conversar com o servidor
 const DOMINIO = 'politec.mt.gov.br';
 const GESTORES = ['ewertonbarros@politec.mt.gov.br'];  // acrescente o e-mail do outro gestor, entre aspas e separado por vírgula
-const PERITOS = [];                                    // vazio = qualquer conta do DOMINIO; com e-mails = só eles (e os gestores)
+const PERITOS = [];                                    // autorizados fixos (além dos da aba "autorizados", que o gestor mantém pelo app)
 const LIMITE_LAUDO = 20 * 1024 * 1024;                 // 20 MB por laudo (as fotos ainda vão dentro do laudo até a etapa 4)
 
 /* ================= Configuração (rode uma vez pelo editor: escolha "configurar" e clique em Executar) ================= */
@@ -47,6 +48,7 @@ function api(acao, dados) {
     u = usuario_();
     const f = ACOES_[acao];
     if (!f) throw new Error('ação desconhecida: ' + acao);
+    if (!u.autorizado && LIVRES_.indexOf(acao) < 0) throw new Error('Acesso não autorizado: peça acesso ao gestor pelo app (Configurações → Conta institucional).');
     return { ok: true, r: f(u, dados || {}) };
   } catch (e) {
     const msg = String(e && e.message || e);
@@ -56,7 +58,10 @@ function api(acao, dados) {
 }
 
 const ACOES_ = {
-  quem: function (u) { return { email: u.email, gestor: u.gestor, dono: Session.getEffectiveUser().getEmail() }; },
+  quem: function (u) { return { email: u.email, gestor: u.gestor, autorizado: u.autorizado, situacao: u.situacao, pedidoEm: u.pedidoEm, dono: Session.getEffectiveUser().getEmail() }; },
+  pedirAcesso: pedirAcesso_,
+  acessosListar: acessosListar_,
+  acessoDecidir: acessoDecidir_,
   listar: listar_,
   ler: ler_,
   salvar: salvar_,
@@ -72,6 +77,7 @@ const ACOES_ = {
   pulso: pulso_,
   aparelhosListar: aparelhosListar_
 };
+const LIVRES_ = ['quem', 'pedirAcesso']; // o que uma conta do domínio ainda não autorizada pode fazer
 
 /* ================= Quem está pedindo ================= */
 function usuario_() {
@@ -80,8 +86,71 @@ function usuario_() {
   const gestor = GESTORES.map(minusc_).indexOf(email) >= 0;
   if (!gestor && !/@/.test(email)) throw new Error('conta inválida');
   if (!gestor && email.split('@')[1] !== DOMINIO) throw new Error('Só contas @' + DOMINIO + ' podem usar o app online.');
-  if (!gestor && PERITOS.length && PERITOS.map(minusc_).indexOf(email) < 0) throw new Error('Esta conta não está na lista de peritos do app.');
-  return { email: email, gestor: gestor };
+  if (gestor || PERITOS.map(minusc_).indexOf(email) >= 0) return { email: email, gestor: gestor, autorizado: true, situacao: 'autorizado' };
+  const a = acessoDe_(email);
+  return { email: email, gestor: false, autorizado: a.situacao === 'autorizado', situacao: a.situacao, pedidoEm: a.pedidoEm };
+}
+
+/* ================= Lista de autorizados (aba "autorizados"): situação = autorizado | pedido | recusado | removido ================= */
+const COLS_AUTORIZADOS = ['email', 'nome', 'situacao', 'pedidoEm', 'decididoEm', 'decididoPor'];
+function abaAutorizados_() {
+  const ss = planilha_();
+  let a = ss.getSheetByName('autorizados');
+  if (!a) { a = ss.insertSheet('autorizados'); a.appendRow(COLS_AUTORIZADOS); }
+  return a;
+}
+function linhasAutorizados_() {
+  const v = abaAutorizados_().getDataRange().getValues(), out = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i]; if (!r[0]) continue;
+    out.push({ linha: i + 1, email: minusc_(r[0]), nome: String(r[1] || ''), situacao: String(r[2] || ''), pedidoEm: Number(r[3]) || 0, decididoEm: Number(r[4]) || 0, decididoPor: String(r[5] || '') });
+  }
+  return out;
+}
+// consultado em toda chamada: guarda 2 minutos no cache (limpo quando o gestor decide)
+function acessoDe_(email) {
+  const c = CacheService.getScriptCache(), k = 'acesso:' + email, v = c.get(k);
+  if (v) return JSON.parse(v);
+  const l = linhasAutorizados_().filter(function (x) { return x.email === email; })[0];
+  const r = { situacao: l ? l.situacao : '', pedidoEm: l ? l.pedidoEm : 0 };
+  c.put(k, JSON.stringify(r), 120);
+  return r;
+}
+function gravarAcesso_(email, campos) {
+  const a = abaAutorizados_(), l = linhasAutorizados_().filter(function (x) { return x.email === email; })[0];
+  const o = Object.assign({ email: email, nome: '', situacao: '', pedidoEm: 0, decididoEm: 0, decididoPor: '' }, l || {}, campos);
+  const vals = [o.email, o.nome, o.situacao, o.pedidoEm, o.decididoEm, o.decididoPor];
+  if (l) a.getRange(l.linha, 1, 1, vals.length).setValues([vals]); else a.appendRow(vals);
+  CacheService.getScriptCache().remove('acesso:' + email);
+  return o;
+}
+function pedirAcesso_(u, d) {
+  if (u.autorizado) return { situacao: 'autorizado' };
+  return comTrava_(function () {
+    const o = gravarAcesso_(u.email, { situacao: 'pedido', pedidoEm: Date.now(), nome: String(d.nome || '').slice(0, 120) });
+    registrar_(u.email, 'pedirAcesso', '', u.email, 'pedido', d.aparelho);
+    return { situacao: o.situacao, pedidoEm: o.pedidoEm };
+  });
+}
+function acessosListar_(u) {
+  if (!u.gestor) throw new Error('Só o gestor vê a lista de acesso.');
+  const fixos = GESTORES.map(minusc_).map(function (e) { return { email: e, situacao: 'autorizado', fixo: 'gestor' }; })
+    .concat(PERITOS.map(minusc_).map(function (e) { return { email: e, situacao: 'autorizado', fixo: 'perito' }; }));
+  const lista = linhasAutorizados_().filter(function (x) { return !fixos.some(function (f) { return f.email === x.email; }); })
+    .map(function (x) { return { email: x.email, nome: x.nome, situacao: x.situacao, pedidoEm: x.pedidoEm, decididoEm: x.decididoEm, decididoPor: x.decididoPor }; });
+  return { lista: fixos.concat(lista) };
+}
+function acessoDecidir_(u, d) {
+  if (!u.gestor) throw new Error('Só o gestor libera ou retira o acesso.');
+  const email = minusc_(d.email), sit = String(d.situacao || '');
+  if (!/^[a-z0-9._%+-]+@/.test(email) || email.split('@')[1] !== DOMINIO) throw new Error('Use um e-mail @' + DOMINIO + '.');
+  if (['autorizado', 'recusado', 'removido'].indexOf(sit) < 0) throw new Error('situação inválida');
+  if (GESTORES.map(minusc_).concat(PERITOS.map(minusc_)).indexOf(email) >= 0) throw new Error('Esta conta está fixa no servidor (GESTORES/PERITOS) e só muda pelo editor.');
+  return comTrava_(function () {
+    gravarAcesso_(email, { situacao: sit, decididoEm: Date.now(), decididoPor: u.email });
+    registrar_(u.email, 'acessoDecidir', '', email, sit, d.aparelho);
+    return { email: email, situacao: sit };
+  });
 }
 
 /* ================= Laudos ================= */
