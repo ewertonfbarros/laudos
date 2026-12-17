@@ -80,8 +80,17 @@ Assim o endereço `/exec` continua o mesmo.
 Configurações → **Conta institucional (Google do Estado)** → **Ligar e entrar**. Começa desligada.
 - Ao ligar, o app copia os laudos do aparelho para o Drive da instituição (pergunta antes) e, daí em diante,
   envia cada laudo salvo. Laudo excluído no aparelho vai para a lixeira do Drive (não é apagado).
-- Envio só de ida: trazer os laudos de outros aparelhos é a etapa 3.
 - Sem internet, os envios ficam pendentes e saem quando a conexão volta. A barra de status mostra a situação.
 - Se o navegador não deixar a conexão automática (moldura oculta), aparece **Entrar pela janela do Google**.
 - O endereço do servidor fica em `URL_SERVIDOR`, no topo de `nuvem.js`. Se o servidor for reimplantado como
   "Nova versão" da mesma implantação, o endereço não muda.
+
+## Etapa 3: sincronização nos dois sentidos
+
+Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em todos.
+- O app procura novidades ao abrir, ao voltar para a tela do app, quando a internet volta e a cada 2 minutos.
+- Primeiro envia o que mudou no aparelho; depois traz o que mudou em outro aparelho.
+- Vale a versão mais nova; a que perde fica guardada no Drive (pasta `versoes`).
+- O laudo aberto não é trocado enquanto o perito digita (espera 15 segundos sem digitação).
+- Laudo excluído num aparelho sai dos outros; a cópia continua na lixeira do Drive.
+- O gestor recebe no aparelho só os próprios laudos (ver os de todos é a etapa 8).

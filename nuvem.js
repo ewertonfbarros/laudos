@@ -3,16 +3,22 @@
    Envia ao Drive compartilhado da instituição uma cópia dos laudos salvos neste aparelho.
    - Começa DESLIGADA. O perito liga em Configurações → "Conta institucional".
    - O aparelho continua sendo a cópia principal: nada é apagado aqui por causa do envio, e o app funciona sem internet.
-   - Envio só de ida (aparelho → Drive). Trazer os laudos de outros aparelhos é a etapa 3.
+   - Sincronização nos dois sentidos (etapa 3): envia o que mudou aqui e traz o que o mesmo perito mudou em outro
+     aparelho. Vale a versão mais nova; a que perde fica guardada no Drive (pasta versoes).
+   - Laudo excluído em outro aparelho sai da lista daqui também; a cópia fica na lixeira do Drive.
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
-   Usa do app: DB, indice, entradaIndice, setStatus, aviso, esc. */
+   Usa do app: DB, indice, caso, entradaIndice, setStatus, esc, renderLista, renderForm, atualizarPreviewAgora, ordemLaudos, novoCaso. */
 window.Nuvem = (() => {
   const URL_SERVIDOR = 'https://script.google.com/a/macros/politec.mt.gov.br/s/AKfycbx_uOvTEe7XbdrlaPexZd6GIX_KmksvoULcCvnbPFqBMJF3lzyFd5Z3_VbeEchV37hrhg/exec';
   const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
   const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
-  let est = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false };
+  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0 };
+  let est = JSON.parse(JSON.stringify(EST0));
+  const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
+  let ultimaDigitacao = 0;       // não troca o laudo aberto enquanto o perito digita
+  addEventListener('input', e => { if (e.target.closest && e.target.closest('#form')) ultimaDigitacao = Date.now(); }, true);
   let con = null;          // conexão aberta: {fonte, origem, el (iframe) ou janela, aberta}
   let abrindo = null;      // promessa da conexão em andamento
   let enviando = false, timer = null, ultimoErro = '';
@@ -88,11 +94,11 @@ window.Nuvem = (() => {
     return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
   }
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
-  async function enviar() {
+  async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
-    if (!qtdPend()) return;
-    if (!navigator.onLine) { setStatus(situacao()); return; }
-    enviando = true; let n = 0;
+    if (soEnvio && !qtdPend()) return;
+    if (!navigator.onLine) { if (qtdPend()) setStatus(situacao()); return; }
+    enviando = true; let n = 0, recebidos = 0;
     try {
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id], c = await DB.get('caso:' + id);
@@ -104,9 +110,10 @@ window.Nuvem = (() => {
         await chamar('excluir', { id, atualizadoEm: est.exc[id], aparelho: aparelho() });
         delete est.exc[id]; n++; await salvarEst();
       }
+      if (!soEnvio) recebidos = await receber();
       est.precisaLogin = false; ultimoErro = '';
-      if (n) { est.ultimoEnvio = Date.now(); await salvarEst(); }
-      setStatus(situacao());
+      if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
+      if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
       ultimoErro = e.message;
       if (/não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true;
@@ -119,6 +126,42 @@ window.Nuvem = (() => {
       atualizarCfg();
       if (qtdPend() && !ultimoErro) agendar(3000);
     }
+  }
+
+  /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
+  async function receber() {
+    const r = await chamar('listar', { desde: est.cursor || 0 });
+    let n = 0, mudouLista = false, mudouAberto = false, adiar = false;
+    for (const it of r.itens || []) {
+      if (est.pend[it.id] || est.exc[it.id]) continue; // há mudança daqui ainda não enviada: ela é que vai ao servidor primeiro
+      const local = await DB.get('caso:' + it.id);
+      const tLocal = local ? (local.atualizadoEm || 0) : -1;
+      const aberto = typeof caso !== 'undefined' && caso && caso.id === it.id;
+      if (aberto && Date.now() - ultimaDigitacao < 15000) { adiar = true; continue; } // perito digitando: este laudo fica para a próxima rodada
+      if (aberto && (caso.atualizadoEm || 0) > it.atualizadoEm) continue;
+      if (it.excluido) {
+        if (!local || tLocal > it.atualizadoEm) continue;
+        await DB.del('caso:' + it.id);
+        indice = indice.filter(x => x.id !== it.id); mudouLista = true; n++;
+        if (aberto) mudouAberto = 'excluido';
+        continue;
+      }
+      if (tLocal >= it.atualizadoEm) continue;
+      const l = await chamar('ler', { id: it.id });
+      if (!l || !l.existe || l.excluido || !l.caso) continue;
+      await DB.set('caso:' + it.id, l.caso);
+      const e = entradaIndice(l.caso), i = indice.findIndex(x => x.id === it.id);
+      if (i >= 0) indice[i] = e; else indice.unshift(e);
+      mudouLista = true; n++;
+      if (aberto) mudouAberto = l.caso;
+    }
+    if (mudouLista) await DB.set('indice', indice);
+    if (!adiar) { est.cursor = r.agora || est.cursor; await salvarEst(); } else agendar(20000);
+    if (mudouAberto === 'excluido') {
+      if (indice.length) await abrirCaso(ordemLaudos()[0].id); else { caso = novoCaso(); caso._vazio = true; renderForm(); atualizarPreviewAgora(); }
+    } else if (mudouAberto) { caso = mudouAberto; renderForm(); atualizarPreviewAgora(); }
+    if (mudouLista) renderLista();
+    return n;
   }
 
   /* ---------- ganchos chamados pelo app ---------- */
@@ -138,10 +181,10 @@ window.Nuvem = (() => {
   async function ligar(modo) {
     const quem = await (async () => { await conectar(modo); return chamar('quem'); })();
     const n = indice.length;
-    if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho para o Drive da instituição?\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado.`)) {
+    if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho para o Drive da instituição?\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado, e os seus laudos de outros aparelhos aparecem aqui.`)) {
       fechar(); return null;
     }
-    est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false });
+    est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, cursor: 0 });
     indice.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
     await salvarEst();
     enviar();
@@ -150,7 +193,7 @@ window.Nuvem = (() => {
   async function desligar() {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
     clearTimeout(timer); fechar();
-    est = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false };
+    est = JSON.parse(JSON.stringify(EST0));
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
     return true;
   }
@@ -163,7 +206,7 @@ window.Nuvem = (() => {
     elCfg.innerHTML = est.ligado
       ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><span class="hint" data-nv-st></span></div>`
-      : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição e cada laudo salvo também passa a ser enviado. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
+      : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button><button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
   }
   function renderCfg(el) {
@@ -200,7 +243,8 @@ window.Nuvem = (() => {
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
   })();
   addEventListener('online', () => agendar(2000));
-  setInterval(() => { if (est.ligado && qtdPend() && !enviando) enviar(); }, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
+  setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
 
   return { salvo, excluidos, renderCfg, enviar, situacao, get estado() { return est; } };
 })();
