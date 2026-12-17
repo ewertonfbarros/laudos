@@ -1613,8 +1613,10 @@ function encDevHTML(){
   const sd=m=>semDev(m)||resquicio(m);
   // itens sem exame (objetos e material encaminhado por inteiro ao complementar) não entram na escolha de "sem devolução"
   const fora=m=>ehObj(m)||(semEx(m)&&m.encTodo),E=M.filter(m=>!fora(m));
-  const todos=E.length>0&&E.every(sd),algum=M.some(m=>ehObj(m))||E.some(m=>!sd(m));
-  const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="Resquício: sem devolução; a contraprova fica armazenada">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
+  // objeto devolvido mesmo sem devolução de material: resquício em objeto, objeto suporte de resquício e embalagem secundária
+  const objDev=m=>ehObj(m)||ehResqObj(m)||(resquicio(m)&&m.resqSup==='obj')||!!emb2De(m);
+  const todos=E.length>0&&E.every(sd),algum=M.some(objDev)||E.some(m=>!sd(m));
+  const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="${objDev(m)?'Resquício: o objeto é devolvido; a contraprova fica armazenada':'Resquício: sem devolução; a contraprova fica armazenada'}">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${E.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
     ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
