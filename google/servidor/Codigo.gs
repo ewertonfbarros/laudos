@@ -1,0 +1,260 @@
+/* Laudos de entorpecentes: SERVIDOR no Google institucional (etapa 1 da versão online).
+ *
+ * Guarda os laudos no Drive compartilhado da instituição e confere quem pede:
+ *  - cada perito lê e grava só os seus laudos;
+ *  - o gestor lê os laudos de todos, mas não altera os de outro perito;
+ *  - só contas do DOMINIO entram (e, se PERITOS tiver nomes, só elas e os gestores).
+ * Os peritos não recebem acesso à pasta do Drive: quem lê e grava é este script.
+ * Nada é apagado: a versão substituída vai para "versoes" e o laudo excluído vai para "lixeira".
+ *
+ * Passo a passo em google/LEIA.md (seção "Etapa 1").
+ */
+const PASTA_RAIZ_ID = 'COLE_AQUI_O_ID_DA_PASTA';      // pasta do Drive compartilhado (trecho do endereço depois de /folders/)
+const ORIGEM = 'https://ewertonfbarros.github.io';     // única página que pode conversar com o servidor
+const DOMINIO = 'politec.mt.gov.br';
+const GESTORES = ['ewertonbarros@politec.mt.gov.br'];  // acrescente o e-mail do outro gestor, entre aspas e separado por vírgula
+const PERITOS = [];                                    // vazio = qualquer conta do DOMINIO; com e-mails = só eles (e os gestores)
+const LIMITE_LAUDO = 20 * 1024 * 1024;                 // 20 MB por laudo (as fotos ainda vão dentro do laudo até a etapa 4)
+
+/* ================= Configuração (rode uma vez pelo editor: escolha "configurar" e clique em Executar) ================= */
+function configurar() {
+  const raiz = DriveApp.getFolderById(PASTA_RAIZ_ID), P = PropertiesService.getScriptProperties();
+  ['laudos', 'versoes', 'lixeira', 'config'].forEach(function (n) { P.setProperty('pasta:' + n, subpasta_(raiz, n).getId()); });
+  if (!P.getProperty('planilha')) {
+    const ss = SpreadsheetApp.create('Laudos - índice e registro');
+    DriveApp.getFileById(ss.getId()).moveTo(raiz);
+    const ind = ss.getSheets()[0]; ind.setName('indice'); ind.appendRow(COLS_INDICE);
+    ss.insertSheet('registro').appendRow(['quando', 'conta', 'ação', 'laudo', 'dono', 'resultado', 'aparelho']);
+    P.setProperty('planilha', ss.getId());
+  }
+  Logger.log('Pronto. Pasta: ' + raiz.getName() + ' · planilha: ' + P.getProperty('planilha') + ' · dono: ' + Session.getEffectiveUser().getEmail());
+}
+
+/* ================= Página-ponte (o app abre este endereço numa moldura oculta ou numa janela) ================= */
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  const t = HtmlService.createTemplateFromFile('Ponte');
+  t.modo = p.modo === 'moldura' ? 'moldura' : 'janela';
+  t.origem = ORIGEM;
+  return t.evaluate().setTitle('Laudos: conexão com o Google')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/* Única porta de entrada, chamada pela ponte (google.script.run.api). */
+function api(acao, dados) {
+  let u = null;
+  try {
+    u = usuario_();
+    const f = ACOES_[acao];
+    if (!f) throw new Error('ação desconhecida: ' + acao);
+    return { ok: true, r: f(u, dados || {}) };
+  } catch (e) {
+    const msg = String(e && e.message || e);
+    try { registrar_(u ? u.email : '?', acao, dados && dados.id, dados && dados.dono, 'erro: ' + msg, dados && dados.aparelho); } catch (e2) {}
+    return { ok: false, erro: msg };
+  }
+}
+
+const ACOES_ = {
+  quem: function (u) { return { email: u.email, gestor: u.gestor, dono: Session.getEffectiveUser().getEmail() }; },
+  listar: listar_,
+  ler: ler_,
+  salvar: salvar_,
+  excluir: excluir_,
+  catalogoLer: catalogoLer_,
+  catalogoSalvar: catalogoSalvar_,
+  pessoalLer: pessoalLer_,
+  pessoalSalvar: pessoalSalvar_
+};
+
+/* ================= Quem está pedindo ================= */
+function usuario_() {
+  const email = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (!email) throw new Error('O Google não informou a conta. Entre com o e-mail funcional.');
+  const gestor = GESTORES.map(minusc_).indexOf(email) >= 0;
+  if (!gestor && !/@/.test(email)) throw new Error('conta inválida');
+  if (!gestor && email.split('@')[1] !== DOMINIO) throw new Error('Só contas @' + DOMINIO + ' podem usar o app online.');
+  if (!gestor && PERITOS.length && PERITOS.map(minusc_).indexOf(email) < 0) throw new Error('Esta conta não está na lista de peritos do app.');
+  return { email: email, gestor: gestor };
+}
+
+/* ================= Laudos ================= */
+// Índice (aba "indice" da planilha): uma linha por laudo. "gravadoEm" é a hora do servidor (para a sincronização).
+const COLS_INDICE = ['dono', 'id', 'arquivoId', 'atualizadoEm', 'excluido', 'gravadoEm', 'aparelho', 'resumo'];
+
+/* Laudos alterados desde "desde" (hora do servidor devolvida na listagem anterior).
+   Gestor com {todos:true} recebe os de todos os peritos. */
+function listar_(u, d) {
+  const desde = Number(d.desde) || 0, todos = !!d.todos && u.gestor;
+  const itens = linhasIndice_().filter(function (l) { return (todos || l.dono === u.email) && l.gravadoEm > desde; })
+    .map(function (l) { return { dono: l.dono, id: l.id, atualizadoEm: l.atualizadoEm, excluido: l.excluido, resumo: l.resumo }; });
+  return { itens: itens, agora: Date.now() };
+}
+
+function ler_(u, d) {
+  const id = idValido_(d.id), dono = d.dono ? minusc_(d.dono) : u.email;
+  if (dono !== u.email && !u.gestor) throw new Error('Sem permissão para ver laudos de outro perito.');
+  const l = acharLinha_(dono, id);
+  if (!l) return { existe: false };
+  if (l.excluido) return { existe: true, excluido: true, atualizadoEm: l.atualizadoEm };
+  const caso = JSON.parse(DriveApp.getFileById(l.arquivoId).getBlob().getDataAsString());
+  return { existe: true, excluido: false, atualizadoEm: l.atualizadoEm, caso: caso };
+}
+
+/* Grava o laudo do próprio perito. Vale o mais novo (atualizadoEm); a versão que perde fica em "versoes". */
+function salvar_(u, d) {
+  const id = idValido_(d.id), caso = d.caso;
+  if (!caso || typeof caso !== 'object' || caso.id !== id) throw new Error('laudo inválido');
+  const atualizadoEm = Number(d.atualizadoEm || caso.atualizadoEm) || 0;
+  const json = JSON.stringify(caso);
+  if (json.length > LIMITE_LAUDO) throw new Error('Laudo grande demais para enviar (' + Math.round(json.length / 1048576) + ' MB). Reduza as fotos.');
+  return comTrava_(function () {
+    const l = acharLinha_(u.email, id), agora = Date.now(), nome = id + '.json';
+    if (l && l.atualizadoEm > atualizadoEm) { // o servidor já tem uma versão mais nova: guarda a que chegou e mantém a atual
+      pastaDoDono_('versoes', u.email).createFile(id + '-' + atualizadoEm + '-recebida.json', json, 'application/json');
+      registrar_(u.email, 'salvar', id, u.email, 'servidor mais novo', d.aparelho);
+      return { vencedor: 'servidor', atualizadoEm: l.atualizadoEm };
+    }
+    if (l && l.atualizadoEm === atualizadoEm && !l.excluido) return { vencedor: 'igual', atualizadoEm: atualizadoEm };
+    let arquivoId;
+    if (l && l.arquivoId) {
+      const arq = DriveApp.getFileById(l.arquivoId);
+      if (l.excluido) arq.moveTo(pastaDoDono_('laudos', u.email)); // laudo excluído editado depois em outro aparelho: volta
+      else arq.makeCopy(id + '-' + l.atualizadoEm + '.json', pastaDoDono_('versoes', u.email));
+      arq.setContent(json); arquivoId = l.arquivoId;
+    } else {
+      arquivoId = pastaDoDono_('laudos', u.email).createFile(nome, json, 'application/json').getId();
+    }
+    gravarLinha_(l, { dono: u.email, id: id, arquivoId: arquivoId, atualizadoEm: atualizadoEm, excluido: false, gravadoEm: agora,
+      aparelho: String(d.aparelho || '').slice(0, 80), resumo: d.resumo || null });
+    registrar_(u.email, 'salvar', id, u.email, 'gravado', d.aparelho);
+    return { vencedor: 'aparelho', atualizadoEm: atualizadoEm };
+  });
+}
+
+/* Exclusão: o arquivo vai para a lixeira do Drive compartilhado (não é apagado) e o índice marca "excluido",
+   para os outros aparelhos do perito também tirarem o laudo da lista. */
+function excluir_(u, d) {
+  const id = idValido_(d.id), quando = Number(d.atualizadoEm) || Date.now();
+  return comTrava_(function () {
+    const l = acharLinha_(u.email, id);
+    if (l && l.atualizadoEm > quando && !l.excluido) {
+      registrar_(u.email, 'excluir', id, u.email, 'servidor mais novo', d.aparelho);
+      return { vencedor: 'servidor', atualizadoEm: l.atualizadoEm };
+    }
+    if (l && l.excluido) return { vencedor: 'igual', atualizadoEm: l.atualizadoEm };
+    if (l && l.arquivoId) DriveApp.getFileById(l.arquivoId).moveTo(pastaDoDono_('lixeira', u.email));
+    gravarLinha_(l, { dono: u.email, id: id, arquivoId: l ? l.arquivoId : '', atualizadoEm: quando, excluido: true,
+      gravadoEm: Date.now(), aparelho: String(d.aparelho || '').slice(0, 80), resumo: l ? l.resumo : null });
+    registrar_(u.email, 'excluir', id, u.email, 'enviado à lixeira', d.aparelho);
+    return { vencedor: 'aparelho', atualizadoEm: quando };
+  });
+}
+
+/* ================= Catálogo único da equipe (só o gestor altera) ================= */
+function catalogoLer_(u, d) {
+  const a = arquivoConfig_('catalogo.json');
+  if (!a) return { versao: 0 };
+  const c = JSON.parse(a.getBlob().getDataAsString());
+  if (Number(d.versao) && Number(d.versao) === c.versao) return { versao: c.versao, igual: true }; // aparelho já tem esta versão
+  return c;
+}
+function catalogoSalvar_(u, d) {
+  if (!u.gestor) throw new Error('Só o gestor altera o catálogo da equipe.');
+  if (!d.dados || typeof d.dados !== 'object') throw new Error('catálogo inválido');
+  return comTrava_(function () {
+    const a = arquivoConfig_('catalogo.json');
+    const atual = a ? JSON.parse(a.getBlob().getDataAsString()) : { versao: 0 };
+    const novo = { versao: (atual.versao || 0) + 1, atualizadoEm: Date.now(), por: u.email, dados: d.dados };
+    if (a) { a.makeCopy('catalogo-v' + atual.versao + '.json', pastaDoDono_('versoes', '_catalogo')); a.setContent(JSON.stringify(novo)); }
+    else pasta_('config').createFile('catalogo.json', JSON.stringify(novo), 'application/json');
+    registrar_(u.email, 'catalogoSalvar', 'v' + novo.versao, '', 'gravado', d.aparelho);
+    return { versao: novo.versao };
+  });
+}
+
+/* ================= Dados pessoais do perito (nome, cargo, matrícula, órgão) ================= */
+function pessoalLer_(u) {
+  const a = arquivoNaPasta_(pastaDoDono_('config', 'pessoal'), u.email + '.json');
+  return a ? JSON.parse(a.getBlob().getDataAsString()) : null;
+}
+function pessoalSalvar_(u, d) {
+  if (!d.dados || typeof d.dados !== 'object') throw new Error('dados inválidos');
+  const txt = JSON.stringify({ atualizadoEm: Date.now(), dados: d.dados });
+  if (txt.length > 200000) throw new Error('dados pessoais grandes demais');
+  return comTrava_(function () {
+    const pasta = pastaDoDono_('config', 'pessoal'), a = arquivoNaPasta_(pasta, u.email + '.json');
+    if (a) a.setContent(txt); else pasta.createFile(u.email + '.json', txt, 'application/json');
+    registrar_(u.email, 'pessoalSalvar', '', u.email, 'gravado', d.aparelho);
+    return { gravado: true };
+  });
+}
+
+/* ================= Apoio ================= */
+function minusc_(s) { return String(s || '').trim().toLowerCase(); }
+function idValido_(id) {
+  id = String(id || '');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('id de laudo inválido');
+  return id;
+}
+function comTrava_(f) {
+  const t = LockService.getScriptLock();
+  if (!t.tryLock(30000)) throw new Error('Servidor ocupado. Tente de novo em instantes.');
+  try { return f(); } finally { t.releaseLock(); }
+}
+function subpasta_(pai, nome) {
+  const it = pai.getFoldersByName(nome);
+  return it.hasNext() ? it.next() : pai.createFolder(nome);
+}
+function pasta_(nome) {
+  const id = PropertiesService.getScriptProperties().getProperty('pasta:' + nome);
+  if (!id) throw new Error('Servidor não configurado: rode a função "configurar" no editor.');
+  return DriveApp.getFolderById(id);
+}
+// Subpasta por perito (laudos/<email>, versoes/<email>, lixeira/<email>); guarda o id para não procurar de novo.
+function pastaDoDono_(tipo, dono) {
+  const P = PropertiesService.getScriptProperties(), chave = 'pasta:' + tipo + ':' + dono, id = P.getProperty(chave);
+  if (id) return DriveApp.getFolderById(id);
+  const p = subpasta_(pasta_(tipo), dono);
+  P.setProperty(chave, p.getId());
+  return p;
+}
+function arquivoNaPasta_(pasta, nome) {
+  const it = pasta.getFilesByName(nome);
+  return it.hasNext() ? it.next() : null;
+}
+function arquivoConfig_(nome) { return arquivoNaPasta_(pasta_('config'), nome); }
+function planilha_() {
+  const id = PropertiesService.getScriptProperties().getProperty('planilha');
+  if (!id) throw new Error('Servidor não configurado: rode a função "configurar" no editor.');
+  return SpreadsheetApp.openById(id);
+}
+function abaIndice_() { return planilha_().getSheetByName('indice'); }
+function linhasIndice_() {
+  const v = abaIndice_().getDataRange().getValues(), out = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i]; if (!r[1]) continue;
+    let resumo = null; try { resumo = r[7] ? JSON.parse(r[7]) : null; } catch (e) {}
+    out.push({ linha: i + 1, dono: String(r[0]), id: String(r[1]), arquivoId: String(r[2] || ''), atualizadoEm: Number(r[3]) || 0,
+      excluido: r[4] === true || r[4] === 'TRUE', gravadoEm: Number(r[5]) || 0, aparelho: String(r[6] || ''), resumo: resumo });
+  }
+  return out;
+}
+function acharLinha_(dono, id) {
+  return linhasIndice_().filter(function (l) { return l.dono === dono && l.id === id; })[0] || null;
+}
+function gravarLinha_(l, o) {
+  const vals = [o.dono, o.id, o.arquivoId, o.atualizadoEm, o.excluido, o.gravadoEm, o.aparelho, textoResumo_(o.resumo)];
+  const aba = abaIndice_();
+  if (l) aba.getRange(l.linha, 1, 1, vals.length).setValues([vals]); else aba.appendRow(vals);
+}
+// Uma célula da planilha cabe 50 mil caracteres: se o resumo passar disso, vai sem o texto de busca.
+function textoResumo_(r) {
+  if (!r) return '';
+  let t = JSON.stringify(r);
+  if (t.length > 45000) t = JSON.stringify(Object.assign({}, r, { busca: '' }));
+  return t.length > 45000 ? '' : t;
+}
+function registrar_(email, acao, id, dono, resultado, aparelho) {
+  planilha_().getSheetByName('registro').appendRow([new Date(), email || '', acao || '', id || '', dono || '', resultado || '', String(aparelho || '').slice(0, 80)]);
+}
