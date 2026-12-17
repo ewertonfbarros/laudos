@@ -3,7 +3,7 @@
    Calcula os números direto dos laudos salvos no aparelho (IndexedDB), na hora em que o painel é aberto.
    Nada é gravado à parte: cada laudo novo ou editado já entra nas estatísticas. As fotos nunca são lidas
    para a exportação, então o CSV fica leve.
-   Depende do script principal (index.html): DB, indice, cfg, $, esc, parseNum, SUB_EXAME, baixar. */
+   Depende do script principal (index.html): DB, indice, cfg, $, esc, parseNum, SUB_EXAME, textosExames, baixar. */
 
 const EST = { linhas: [], laudos: [], fonte: 'aparelho' }; // fonte 'equipe': laudos de todos os peritos (painel do gestor, nuvem.js)
 
@@ -30,9 +30,7 @@ function estTecnicas(m, comp, semPad) { // semPad: sem os exames adicionais do l
   let textos;
   if (m.exame === 'livre' && String(m.exameLivre || '').trim()) textos = [m.exameLivre];
   else {
-    const ids = [...new Set((cfg.subs || []).filter(s => m.res && (m.res[s.id] === 'P' || m.res[s.id] === 'N'))
-      .map(s => SUB_EXAME[s.id] || (s.solvente && !cfg.exames.some(e => e.id === s.id) ? 'solv' : s.id)))];
-    textos = ids.map(id => ((cfg.exames || []).find(x => x.id === id) || {}).texto).filter(Boolean);
+    textos = textosExames(m); // inclui o nitrato de prata dos solventes clorados
   }
   (m.exAdic || []).forEach(x => textos.push(typeof x === 'string' ? x : JSON.stringify(x)));
   // exames adicionais marcados por alíquota (CCD, GC-MS), só nos exames complementares
