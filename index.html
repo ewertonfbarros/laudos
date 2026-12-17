@@ -508,7 +508,7 @@ const LISTA_DESC={F1:'de substâncias entorpecentes de uso proscrito no Brasil',
 // Exame próprio de cada substância (para incluir automaticamente ao marcar positivo)
 const SUB_EXAME={mda:'mdma',bic:'coc'};
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -842,7 +842,9 @@ const EX_ADIC=[
   {id:'ccd',rotulo:'CCD',texto:'à cromatografia em camada delgada (CCD)'},
   {id:'gcms',rotulo:'GC-MS',texto:'à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), em cromatógrafo modelo 7890 A da marca AGILENT TECHNOLOGIES acoplado a espectrômetro de massas modelo 5975 C da marca AGILENT TECHNOLOGIES'}];
 const exAliq=(m,k,c)=>{if(!ehComp(c)||!m||ehObj(m))return[];const a=aliqsDe(m)[k];return EX_ADIC.filter(x=>a&&a.ex&&a.ex[x.id]).map(x=>x.id)};
-const usaExAdic=(c,id)=>ehComp(c)&&(c.materiais||[]).some(m=>!ehObj(m)&&aliqsDe(m).some((_,k)=>exAliq(m,k,c).includes(id)));
+// laudo padrão: CCD e GC-MS marcados no material (m.exPad), valendo para todas as alíquotas; entram no item 4 junto com os demais exames
+const exPad=(m,c)=>ehComp(c)||!m||ehObj(m)||m.semExame?[]:EX_ADIC.filter(x=>m.exPad&&m.exPad[x.id]).map(x=>x.id);
+const usaExAdic=(c,id)=>(c.materiais||[]).some(m=>ehComp(c)?!ehObj(m)&&aliqsDe(m).some((_,k)=>exAliq(m,k,c).includes(id)):exPad(m,c).includes(id));
 const semPositivo=m=>!cfg.subs.some(s=>m.res&&m.res[s.id]&&!ehPrelim(m,s)&&algumP(m,s.id)); // só positivo definitivo conta
 // material sem exame no plantão (sem técnica de triagem): vai inteiro ou em alíquotas para exame complementar
 const semEx=m=>!ehComp()&&!ehObj(m)&&!!m.semExame;
@@ -856,6 +858,7 @@ function textoExame(m){
   if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
   const ids=[...new Set(cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N')).map(s=>SUB_EXAME[s.id]||(s.solvente&&!cfg.exames.some(e=>e.id===s.id)?'solv':s.id)))];
   const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  if(!ehComp())exPad(m).forEach(id=>tx.push(EX_ADIC.find(x=>x.id===id).texto)); // CCD e GC-MS no laudo padrão
   const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
   partes.sort((x,y)=>nivelExame(x)-nivelExame(y)); // da técnica menos complexa para a mais complexa (ordem estável no mesmo nível)
@@ -1795,7 +1798,7 @@ function itemHTML(m,i){
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
          ${comp&&aliqsDe(m).length>1?`<div class="div-al"><label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="divAliq" data-rr ${m.divAliq?'checked':''}> Resultados divergentes entre alíquotas</label>${m.divAliq?tabelaDiv(m,i):''}</div>`:''}
-         ${comp?tabelaExAdic(m,i):''}
+         ${comp?tabelaExAdic(m,i):`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${x.id}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`}
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
        ${(semPositivo(m)&&!temPrelim(m)||semPosAl(m))&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
@@ -1961,7 +1964,7 @@ function onEdit(e){
     m[k]=v;
     if(k==='qtd'){const f=$('#nal'+i);if(f){f.placeholder=nAliqAuto(m);f.title=`Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)`}}
     if(k==='medida'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid=v==='massa'?'g':'mL';m.tipoMassa=massaPadrao()}
-    if(k==='semExame'&&v){m.res={};m.prelim={};m.encComp=false;m.subIdent=''}
+    if(k==='semExame'&&v){m.res={};m.prelim={};m.encComp=false;m.subIdent='';m.exPad={}}
     if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
@@ -2001,6 +2004,8 @@ F.addEventListener('click',async e=>{
   const pb=e.target.closest('[data-prelim]');
   if(pb){const m=caso.materiais[+pb.dataset.mi],sid=pb.dataset.prelim;m.prelim=m.prelim||{};
     if(m.prelim[sid])delete m.prelim[sid];else m.prelim[sid]=true;renderItens();alterado();return}
+  const xp=e.target.closest('[data-expad]');
+  if(xp){const m=caso.materiais[+xp.dataset.mi];m.exPad=m.exPad||{};if(xp.checked)m.exPad[xp.dataset.expad]=true;else delete m.exPad[xp.dataset.expad];renderItens();alterado();return}
   const xa=e.target.closest('[data-exal]');
   if(xa){const m=caso.materiais[+xa.dataset.mi],a=aliqsDe(m)[+xa.dataset.k];a.ex=a.ex||{};if(xa.checked)a.ex[xa.dataset.exal]=true;else delete a.ex[xa.dataset.exal];renderItens();alterado();return}
   const dv=e.target.closest('[data-dival]');
