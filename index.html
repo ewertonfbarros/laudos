@@ -1105,14 +1105,15 @@ function montarLaudo0(c){
   const unidade=i=>{if(lacres[i])return grupoL(i);const g=grpE(i);return g?g.ids.filter(j=>!lacres[j]):[i]};
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material “${L[i]}”.`),...String('  '+textoMaterial(m)).split(/(in natura)/).filter(Boolean).map(x=>x==='in natura'?It(x):T(x))]; // in natura em itálico
-    // referência à figura do material no fim do parágrafo: "… (Figura 1)." (várias fotos do material = uma figura, lado a lado)
-    const nf=cfg.incluirFotos&&(m.fotos||[]).length?1:0;
-    if(nf){const u=runs[runs.length-1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (Figura ${fig+1}).`} // logo após a descrição do material
+    // referência às figuras do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
+    // cada foto é uma figura (número próprio), mas as fotos do material saem lado a lado com uma legenda só
+    const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
+    if(nf){const u=runs[runs.length-1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (${refFig(fig+1,fig+nf)}).`} // logo após a descrição do material
     const u=lacreUnico?null:unidade(i);
     const ai=u&&u.length===1&&(lacres[i]||grpE(i))?acond([i],'inline',lacres[i]?i:-1,fig+nf):null; // lacre/embalagem só deste material: no próprio parágrafo
     if(ai)runs.push(T(' '),...ai.runs);
     P(runs,{ind:'mat'});
-    if(nf){fig++;B.push({t:'img',fotos:m.fotos,caption:`Figura ${fig}: Material “${L[i]}”.`})}
+    if(nf){const a=fig+1;fig+=nf;B.push({t:'img',fotos:m.fotos,caption:`${refFig(a,fig)}: Material “${L[i]}”.`})}
     if(ai)porFigs(ai);
     if(u&&u.length>1&&i===u[u.length-1]){const o=acond(u,'obs',lacres[i]?i:-1,fig);P([Bd('Obs.: '),...o.runs],{ind:'mat'});porFigs(o)}
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
