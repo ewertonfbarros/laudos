@@ -1069,7 +1069,8 @@ function montarLaudo(c){
       if(devInvalida(m))W.push(`Material ${L[i]}: volume de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
       return[[Bd(L[i])],[T(isNaN(vi)?'—':volumeCompleta(vi,u))],[T(semDev(m)?'Sem devolução':isNaN(vd)?'—':volumeCompleta(vd,u))]]}).filter(Boolean);
     B.push({t:'caption',runs:[T(`Tabela ${temSol?2:1} – Indica os valores de volume dos materiais medidos em proveta, desta Gerência.`)]});
-    B.push({t:'table',cols:[1600,4000,4000],header:['Material','Volume inicial','Volume de devolução'],rows:vr})}
+    B.push({t:'table',cols:[1600,4000,4000],nota:true,header:['Material','Volume inicial*','Volume de devolução*'],rows:vr});
+    B.push({t:'nota',ultima:true,runs:[T('* Volumes aproximados, medidos em proveta. Por se tratar de material passível de evaporação, medições posteriores podem resultar em valores diferentes dos registrados.')]})}
   }
   let tabSelo=0; // nº da tabela de contagem dos microselos (citada no item 8)
   if(selos.length&&!comp){ // microselos: contados em unidades, sem massa
