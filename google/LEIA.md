@@ -139,3 +139,13 @@ sem novos toques. Ao abrir o app de novo, toca-se outra vez. Os laudos são semp
   Ao aplicar: textos fixos, substâncias e protocolos da equipe substituem os do aparelho; substâncias e protocolos que só o
   perito cadastrou continuam; as listas são somadas. Se o perito disser que não, o botão **Aplicar o catálogo da equipe**
   fica em Configurações. Depois de aplicar, o perito pode ajustar os textos só para ele, como sempre.
+
+## Etapa 8: painel do gestor
+
+Só para os gestores (constante `GESTORES` do servidor). Em Configurações → Conta institucional, botão **Laudos da equipe**:
+- lista os laudos de todos os peritos (somente leitura), com filtro por perito, período e busca;
+- **Ver** mostra o texto do laudo com as fotos (montado com o catálogo e o cabeçalho deste aparelho; o documento oficial é o
+  Word/PDF que o perito gerou, na pasta `documentos` do Drive);
+- **Estatísticas da equipe** abre as estatísticas com os laudos de todos os peritos (inclui "Por perito" e o CSV consolidado).
+As cópias da equipe ficam guardadas no aparelho do gestor, sem as fotos, e só o que mudou é baixado de novo. Ao desligar a
+conta institucional, essas cópias são apagadas do aparelho. Nenhum laudo de outro perito pode ser alterado pelo gestor.
