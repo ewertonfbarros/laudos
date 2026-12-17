@@ -149,3 +149,11 @@ Só para os gestores (constante `GESTORES` do servidor). Em Configurações → 
 - **Estatísticas da equipe** abre as estatísticas com os laudos de todos os peritos (inclui "Por perito" e o CSV consolidado).
 As cópias da equipe ficam guardadas no aparelho do gestor, sem as fotos, e só o que mudou é baixado de novo. Ao desligar a
 conta institucional, essas cópias são apagadas do aparelho. Nenhum laudo de outro perito pode ser alterado pelo gestor.
+
+## Painel do gestor: situação dos aparelhos
+
+Cada aparelho com a conta ligada informa ao servidor (ação `pulso`, no máximo a cada 30 min ou quando muda) quantos laudos e
+arquivos aguardam envio, o último envio e o último erro. Fica na aba `aparelhos` da planilha "Laudos - índice e registro"
+(criada sozinha). No painel **Laudos da equipe**, o gestor vê no topo "⚠ N aparelho(s) precisam de atenção" quando há:
+erro no envio, itens sem enviar com o aparelho sem contato há mais de 1 dia, envios presos há mais de 1 dia, ou aparelho
+sem contato há mais de 3 dias. Exige o servidor publicado com as ações `pulso` e `aparelhosListar`.
