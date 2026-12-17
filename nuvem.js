@@ -437,7 +437,7 @@ window.Nuvem = (() => {
     if (falta && a.erro) out.push(`erro no envio: ${a.erro}`);
     if (falta && agora - a.ultimoContato > 86400000) out.push(`${falta} item(ns) sem enviar; sem contato há ${dias(a.ultimoContato)} dia(s)`);
     else if (falta && a.ultimoEnvio && agora - a.ultimoEnvio > 86400000) out.push(`${falta} item(ns) presos: último envio há ${dias(a.ultimoEnvio)} dia(s)`);
-    if (!falta && agora - a.ultimoContato > 3 * 86400000) out.push(`sem contato há ${dias(a.ultimoContato)} dias`);
+    if (!falta && agora - a.ultimoContato > 7 * 86400000) out.push(`sem contato há ${dias(a.ultimoContato)} dias`);
     return out;
   }
   function htmlAparelhos(nomes) {

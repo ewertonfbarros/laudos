@@ -156,4 +156,4 @@ Cada aparelho com a conta ligada informa ao servidor (ação `pulso`, no máximo
 arquivos aguardam envio, o último envio e o último erro. Fica na aba `aparelhos` da planilha "Laudos - índice e registro"
 (criada sozinha). No painel **Laudos da equipe**, o gestor vê no topo "⚠ N aparelho(s) precisam de atenção" quando há:
 erro no envio, itens sem enviar com o aparelho sem contato há mais de 1 dia, envios presos há mais de 1 dia, ou aparelho
-sem contato há mais de 3 dias. Exige o servidor publicado com as ações `pulso` e `aparelhosListar`.
+sem contato há mais de 7 dias (regime de plantão). Exige o servidor publicado com as ações `pulso` e `aparelhosListar`.
