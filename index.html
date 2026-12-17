@@ -414,6 +414,7 @@ const DEFAULT_CFG={
     {id:'mdma',rotulo:'MDMA',pos:'MDMA (3,4-metilenodioximetanfetamina)',neg:'MDMA (3,4-metilenodioximetanfetamina)',controlada:true,disc:'o MDMA (3,4-metilenodioximetanfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'mda',rotulo:'MDA',pos:'MDA (3,4-metilenodioxianfetamina)',neg:'MDA (3,4-metilenodioxianfetamina)',controlada:true,disc:'o MDA (3,4-metilenodioxianfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'lsd',rotulo:'LSD',pos:'LSD (dietilamida do ácido lisérgico)',neg:'LSD (dietilamida do ácido lisérgico)',controlada:true,disc:'o LSD (dietilamida do ácido lisérgico) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
+    {id:'psilo',rotulo:'Psilocina',pos:'psilocina (4-hidroxi-N,N-dimetiltriptamina)',neg:'psilocina (4-hidroxi-N,N-dimetiltriptamina)',controlada:true,disc:'a PSILOCINA e a PSILOCIBINA estão incluídas na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     // drogas sintéticas (microselos e comprimidos): o nome que sai no laudo vem dos campos do material (ver expandirSint)
     {id:'nbome',rotulo:'NBOMe',pos:'NBOMe',neg:'NBOMe',controlada:true,sintetica:true,disc:''},
     {id:'sint',rotulo:'Outra droga sintética',pos:'droga sintética',neg:'droga sintética',controlada:true,sintetica:true,disc:''},
@@ -431,7 +432,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:16,
+  catalogoV:17,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -498,7 +499,9 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     Object.keys(ANT).forEach(id=>{const x=c.exames.find(y=>y.id===id),n=DEFAULT_CFG.exames.find(y=>y.id===id);if(!x||!n||String(x.texto||'').trim()!==ANT[id][1])return;x.texto=n.texto;if(x.rotulo===ANT[id][0])x.rotulo=n.rotulo})}
   if(v<16){ // NBOMe e outra droga sintética (microselos e comprimidos), depois do LSD
     DEFAULT_CFG.subs.filter(s=>s.sintetica).forEach(s=>{if(!c.subs.some(x=>x.id===s.id)){const k=c.subs.findIndex(x=>x.id==='acb');c.subs.splice(k<0?c.subs.length:k,0,clone(s))}})}
-  c.catalogoV=16;return c}
+  if(v<17){ // psilocina (cogumelos; Lista F2 do Anexo I atual da 344/98, RDC nº 999/2025), depois do LSD
+    DEFAULT_CFG.subs.filter(s=>s.id==='psilo').forEach(s=>{if(!c.subs.some(x=>x.id===s.id)){const k=c.subs.findIndex(x=>x.id==='lsd');c.subs.splice(k<0?c.subs.length:k+1,0,clone(s))}})}
+  c.catalogoV=17;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
@@ -506,6 +509,7 @@ const LISTAS_344={
   mdma:[{a:'o',n:'MDMA (3,4-metilenodioximetanfetamina)',l:'F2'}],
   mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}],
   lsd:[{a:'o',n:'LSD (dietilamida do ácido lisérgico)',l:'F2'}],
+  psilo:[{a:'a',n:'PSILOCINA',l:'F2'},{a:'a',n:'PSILOCIBINA',l:'F2'}],
   clet:[{a:'o',n:'CLORETO DE ETILA',l:'B1'}]};
 /* NBOMe citadas nominalmente na Lista F2 do Anexo I da Portaria SVS/MS nº 344/1998 (Atualização nº 98, RDC nº 1.011/2026).
    Nome químico como na RDC, em minúsculas. As demais NBOMe ("outra") saem só com o nome digitado, sem citar lista no item 6. */
@@ -562,7 +566,7 @@ function textosExames(m,comp){
   return tx;
 }
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','vegNome','haxForma','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -736,7 +740,23 @@ function contaSelo(m){const n=Math.max(1,parseInt(m.qtd)||1),num=(v,d)=>{const x
   const se=semEx(m),uso=se?0:num(m.seloUso,nAliqDe(m)),enc=num(m.seloEnc,se?(m.encTodo?n:nAliqDe(m)):encComp(m)?1:0),cp=num(m.seloCp,0);
   return{n,uso,enc,cp,dev:n-uso-enc-cp,se}}
 // Maconha: "material vegetal seco, de tonalidade X, constituído por ..., em estado descompactado" (estado no fim; "(não informar)" omite o trecho)
-const descVegetal=m=>`material vegetal seco, ${tonTxt(m,'castanho-esverdeada')}, constituído por ${m.constituicao||CONSTIT}${m.estado?', em estado '+m.estado:''}`;
+// Tipo do material vegetal (m.vegTipo): maconha (padrão, vazio), haxixe, cogumelo ou outra erva
+const VEG_TIPOS=[['','Maconha'],['hax','Haxixe'],['cog','Cogumelo'],['outra','Outra erva']];
+const vegTipo=m=>m&&m.tipo==='vegetal'&&['hax','cog','outra'].includes(m.vegTipo)?m.vegTipo:'';
+const CONSTIT_COG='píleos (chapéus) e estipes (caules)',CONSTIT_ERVA='fragmentos de folhas e caulículos';
+const VEG_TON={'':'castanho-esverdeada',hax:'castanho-escura',cog:'castanha',outra:'castanho-esverdeada'};
+const VEG_CONSTIT={'':CONSTIT,cog:CONSTIT_COG,outra:CONSTIT_ERVA};
+const vegConstit=m=>String(m.constituicao||'').trim()||VEG_CONSTIT[vegTipo(m)]||CONSTIT;
+// Haxixe: "material resinoso, de tonalidade castanho-escura, compactado, na forma de tablete"
+// Cogumelo: "fragmentos de cogumelos secos, de tonalidade castanha, constituídos por píleos (chapéus) e estipes (caules)"
+// Outra erva: "material vegetal seco, com características de folhas de coca, de tonalidade ..., constituído por ..."
+const descVegetal=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);
+  if(t==='hax'){const f=String(m.haxForma||'').trim();return `material resinoso, ${ton}${m.estado?', '+m.estado:''}${f?', na forma de '+f:''}`}
+  if(t==='cog')return `fragmentos de cogumelos secos, ${ton}, constituídos por ${vegConstit(m)}`;
+  if(t==='outra'){const n=String(m.vegNome||'').trim();return `material vegetal seco${n?', com características de '+n:''}, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`}
+  return `material vegetal seco, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`};
+// resquício: sem o texto padrão (folhas, caulículos...)
+const descVegResq=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);return t==='hax'?`material resinoso ${ton}`:t==='cog'?`fragmentos de cogumelos ${ton}`:`material vegetal ${ton}`};
 /* Planta de maconha in natura (espécimes vegetais frescos, ex.: mudas): contados e medidos (altura); sem aferição de massa (alto teor de umidade).
    Morfologia conforme UNODC (2009), §5.3.1: folha palmada com folíolos linear-lanceolados de margens serrilhadas. Qtd = nº de espécimes. */
 const ehPlanta=m=>!!m&&m.tipo==='planta'&&!ehComp();
@@ -780,7 +800,7 @@ function textoGerado(m){
   const n=Math.max(1,parseInt(m.qtd)||1);
   const qtd=`${pad2(n)} (${extenso(n,true)}) ${n>1?'porções':'porção'}`;
   let desc;
-  if(m.tipo==='vegetal'&&resqDesc(m))desc=`material vegetal ${tonTxt(m,'castanho-esverdeada')}`; // resquício: sem o texto padrão da maconha (folhas, caulículos...)
+  if(m.tipo==='vegetal'&&resqDesc(m))desc=descVegResq(m); // resquício: sem o texto padrão da maconha (folhas, caulículos...)
   else if(m.tipo==='vegetal')desc=descVegetal(m);
   else if(ehLiq(m))desc=descLiquido(m);
   else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
@@ -1198,7 +1218,7 @@ function montarLaudo0(c){
     P([T('O Material '),...listaRuns([L[i]]),T(' não foi submetido a exames preliminares, uma vez que não há técnica de triagem aplicável ao tipo de material questionado, '+(m.encTodo?'tendo sido integralmente encaminhado para exame complementar.':n>1?`tendo sido separadas ${pad2(n)} (${extenso(n,true)}) alíquotas para exame complementar.`:'tendo sido separada uma alíquota para exame complementar.'))],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
    if(oj.length){const pl=oj.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(oj),T(pl?' não foram submetidos a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.':' não foi submetido a exames químicos, uma vez que, após análise técnica, não foram constatados vestígios suficientes para a realização de exames ou coleta.')],{ind:'first'})}
-   else if(!gE.length&&!mats.some(semEx))P('Não foram realizados exames químicos.',{ind:'first'})}
+   else if(!gE.length&&!mats.some(semEx)&&!(comp&&mats.some(m=>!ehObj(m)&&aliqsDe(m).some((_,k)=>exAliq(m,k,c).length))))P('Não foram realizados exames químicos.',{ind:'first'})} // complementar só com GC-MS/CCD: houve exame
 
   // 5. Resultados
   H(5,'RESULTADOS OBTIDOS');
@@ -1293,6 +1313,8 @@ function montarLaudo0(c){
     P('Conforme a Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.',{ind:'first'})}
   {const pm=mats.map((m,i)=>ehPlanta(m)&&algumP(m,'mac',c)?L[i]:'').filter(Boolean); // planta in natura positiva para maconha: morfologia compatível
    if(pm.length)P([T(pm.length>1?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pm),T(', as características morfológicas observadas, notadamente as folhas compostas palmadas com folíolos lanceolados de margens serrilhadas, são compatíveis com as descritas para a espécie '),It('Cannabis sativa'),T(' L. (UNODC, 2009).')],{ind:'first'})}
+  if(subsPos.some(s=>s.id==='psilo')) // psilocina: relação com a psilocibina e com a análise por GC-MS
+    P([T('A psilocina e a psilocibina são os principais alcaloides psicoativos dos cogumelos do gênero '),It('Psilocybe'),T('. A psilocibina converte-se em psilocina no organismo e também por aquecimento, razão pela qual é detectada como psilocina na análise por cromatografia gasosa acoplada à espectrometria de massas (GC-MS).')],{ind:'first'});
   const naoCtrl=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica); // droga sintética fora das listas: só a frase própria (disc)
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>nomeRes(s.rotulo))); // minúsculas no meio da frase (mantém siglas)
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
@@ -1591,7 +1613,7 @@ function infosDe(c){ // migra laudos antigos (bo / procedimento / texto livre) p
 function textoInfo(x){const t=(x.tipo||'').trim(),n=(x.numero||'').trim().replace(/\.$/,'');return t&&n?`${t} de Nº ${n}`:t?t.replace(/\.$/,''):n?`Nº ${n}`:''}
 
 /* ================= Formulário ================= */
-const TONS=['esbranquiçada','branca','amarelada','bege','amarronzada','rosada','acinzentada','castanho-esverdeada','esverdeada','castanha','marrom'];
+const TONS=['esbranquiçada','branca','amarelada','bege','amarronzada','rosada','acinzentada','castanho-esverdeada','esverdeada','castanha','castanho-escura','marrom'];
 const FORMAS=['pó','grânulos','pedras','pó e grânulos','pó e pedras','grânulos e pedras','pó, grânulos e pedras','pedra','fragmentos','massa compacta','pasta'];
 const CORES=['transparente','preta','branca','azul','vermelha','verde','amarela','rosa','laranja','marrom','cinza','prata','dourada','lilás','roxa'];
 const EMBS=[['trouxa','Fragmento plástico/papel (trouxa)'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['tubo','Tubo plástico cônico tampado'],['frasco','Frasco'],['garrafa','Garrafa'],['pote','Pote'],['recipiente','Recipiente plástico (embalagem rígida)'],['semtampa','Embalagem plástica sem tampa'],['cigarro','Cigarro (papel)'],['blister','Cartela tipo "blister" (comprimidos)'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
@@ -1775,8 +1797,14 @@ function itemHTML(m,i){
         :`<div class="c3"><label>Altura (cm)</label><input data-mi="${i}" data-mk="plAltMin" value="${esc(m.plAltMin||'')}" inputmode="decimal"></div>`)
       +`<div class="c12 hint">Qtd = nº de espécimes (mudas/plantas). Altura da planta, da base do caule ao ápice, sem o vaso. Sem aferição de massa (alto teor de umidade). Alíquotas pela tabela, secas em estufa; uma pequena contraprova fica armazenada, o restante é devolvido e o recipiente é descartado.</div>`}
   else if(ehResqObj(m))desc=`<div class="c12 hint">Resquícios em objeto: texto genérico, sem “porção” e sem tipo ou cor do material. Qtd = nº de objetos; Alíq. = nº de alíquotas (vazio = 01); o objeto é devolvido.</div>`+objCamposHTML(m,i);
-  else if(m.tipo==='vegetal'&&!ehComp()&&resquicio(m))desc=coresHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS,'tonalidade')+`<div class="c12 hint">Resquício de material vegetal: sem estado nem "constituído por" (folhas, caulículos…).</div>`;
-  else if(m.tipo==='vegetal')desc=sel('estado','Estado','c3',[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+mk('constituicao','Constituído por','c5');
+  else if(m.tipo==='vegetal'){const vt=vegTipo(m),tp=`<div class="c3"><label>Tipo de material vegetal</label><select data-mi="${i}" data-mk="vegTipo" data-rr>${opt(VEG_TIPOS,vt)}</select></div>`,
+      EST=[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],cst=`<div class="c5"><label>Constituído por</label><input data-mi="${i}" data-mk="constituicao" value="${esc(m.constituicao)}" placeholder="${esc(VEG_CONSTIT[vt]||CONSTIT)}"></div>`;
+    if(!ehComp()&&resquicio(m))desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS,'tonalidade')+`<div class="c12 hint">Resquício: sem estado nem "constituído por" (folhas, caulículos…).</div>`;
+    else if(vt==='hax')desc=tp+sel('estado','Estado','c3',[['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+coresHTML(m,i,'tonalidade','Tonalidade','c3',TONS,TONS_MAIS,'tonalidade')
+      +`<div class="c3"><label>Forma (opcional)</label>${dl('dlHaxForma',['tablete','placa','bolota','fragmentos'])}<input data-mi="${i}" data-mk="haxForma" list="dlHaxForma" value="${esc(m.haxForma)}" placeholder="ex.: tablete"></div>`;
+    else if(vt==='cog')desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst;
+    else if(vt==='outra')desc=tp+`<div class="c6"><label>Com características de (opcional)</label><input data-mi="${i}" data-mk="vegNome" value="${esc(m.vegNome)}" placeholder="ex.: folhas de coca"></div>`+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst;
+    else desc=tp+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst.replace('class="c5"','class="c12"')}
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
   const comp=ehComp();
   const podeResq=!comp&&(m.tipo==='solido'||m.tipo==='vegetal'),rq=podeResq&&resquicio(m);
@@ -1959,15 +1987,21 @@ function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não pa
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
   if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};
   if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
-  if(m.tipo==='vegetal'){m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}
+  if(m.tipo==='vegetal'){m.vegTipo='';m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}
   else if(ehCompr(m)){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';if(!m.compApres)m.compApres='comprimido';if(m.compSulco===undefined)m.compSulco=false;
     m.exame='';m.res={}; /* nenhum resultado pré-marcado: o perito seleciona */if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
 
 const F=$('#form');
 // Material visível fixo no topo: ao rolar, mostra a letra e a massa do material que está na tela (o cabeçalho do item some ao rolar)
-const TIPO_CURTO={planta:'Planta in natura',resqobj:'Resquício em objeto',solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',microselo:'Microselo',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
+// Tipo do material vegetal: tonalidade, "constituído por", estado e resultados padrão de cada um
+function aoMudarVegTipo(m){const t=vegTipo(m);delete m.tonalidadees;m.tonalidade=VEG_TON[t];
+  if(Object.values(VEG_CONSTIT).includes(String(m.constituicao||'').trim()))m.constituicao=t?'':CONSTIT; // texto padrão de outro tipo: troca
+  if(t==='hax')m.estado='compactado';else if(t==='cog')m.estado='';else if(!m.estado)m.estado='descompactado';
+  if(t===''||t==='hax'){m.semExame=false;m.exame='mac';m.res={mac:'P'};m.prelim={}} // haxixe: mesmos exames e resultado da maconha
+  else{m.exame='';m.res={};m.prelim={};m.subIdent='';m.exPad={};m.encComp=false;m.semExame=t==='cog'}} // cogumelo: sem exame no plantão (vai ao complementar)
+const TIPO_CURTO={hax:'Haxixe',cog:'Cogumelo',outra:'Outra erva',planta:'Planta in natura',resqobj:'Resquício em objeto',solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',microselo:'Microselo',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
 function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);return 'Objeto'+(objModo(m)!=='livre'&&o?': '+o[1]:'')}
-  const p=[TIPO_CURTO[m.tipo]||''];
+  const p=[TIPO_CURTO[vegTipo(m)||m.tipo]||''];
   if(ehComp()){const A=aliqsDe(m),v=A.map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));p.push(A.length+' alíquota(s)');if(v.length)p.push('massa '+fmtMassa(v.reduce((a,b)=>a+b,0),'g'))}
   else if(ehSelo(m)){const k=contaSelo(m);p.push(k.n+(k.n>1?' unidades':' unidade'));p.push('devolvidas '+Math.max(0,k.dev))}
   else if(ehPlanta(m)){const n=Math.max(1,parseInt(m.qtd)||1);p.push(n+(n>1?' espécimes':' espécime'))}
@@ -2052,6 +2086,7 @@ function onEdit(e){
     if(k==='qtd'){const f=$('#nal'+i);if(f){f.placeholder=nAliqAuto(m);f.title=`Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)`}}
     if(k==='medida'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid=v==='massa'?'g':'mL';m.tipoMassa=massaPadrao()}
     if(k==='semExame'&&v){m.res={};m.prelim={};m.encComp=false;m.subIdent='';m.exPad={}}
+    if(k==='vegTipo')aoMudarVegTipo(m);
     if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
@@ -2148,7 +2183,7 @@ F.addEventListener('click',async e=>{
   }
   renderItens();alterado();
 });
-function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='planta'?'planta in natura':m.tipo==='vegetal'?'vegetal '+m.estado:ehObj(m)?'objeto':m.tipo==='resqobj'?'resquício em objeto':ehLiq(m)?'líquido '+tonsDe(m,'incolor').join('/'):ehSelo(m)?`microselo ${coresDe(m,'seloCor').join('/')}`.trim():ehCompr(m)?`${(COMP_APRES.find(x=>x[0]===(m.compApres||'comprimido'))||['',''])[1].toLowerCase()} ${coresDe(m,'compCor').join('/')}`.trim():m.tipo==='solido'?`${m.forma} ${tonsDe(m).join('/')}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${(c=>c.length?' '+c.join('/'):'')(coresDe(m,'embCor').filter(c=>c!=='transparente'))}`}
+function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='planta'?'planta in natura':m.tipo==='vegetal'?({hax:'haxixe',cog:'cogumelo',outra:'outra erva'}[vegTipo(m)]||'vegetal')+(m.estado?' '+m.estado:''):ehObj(m)?'objeto':m.tipo==='resqobj'?'resquício em objeto':ehLiq(m)?'líquido '+tonsDe(m,'incolor').join('/'):ehSelo(m)?`microselo ${coresDe(m,'seloCor').join('/')}`.trim():ehCompr(m)?`${(COMP_APRES.find(x=>x[0]===(m.compApres||'comprimido'))||['',''])[1].toLowerCase()} ${coresDe(m,'compCor').join('/')}`.trim():m.tipo==='solido'?`${m.forma} ${tonsDe(m).join('/')}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${(c=>c.length?' '+c.join('/'):'')(coresDe(m,'embCor').filter(c=>c!=='transparente'))}`}
 
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
