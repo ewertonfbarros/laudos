@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><base target="_top"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="font-family:sans-serif;padding:16px">
+<p id="st">Conectando ao app de laudos…</p>
+<script>
+// Ponte entre o app (GitHub Pages) e o script. Só aceita mensagens da origem do app.
+var MODO = <?= modo ?>, ORIGEM = <?= origem ?>;
+var app = null;
+try { app = MODO === 'janela' ? window.top.opener : window.top; } catch (e) {}
+function st(t) { document.getElementById('st').textContent = t; }
+if (!app) st('Não encontrei a página do app. Abra este teste pela página teste-google.html.');
+else {
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== ORIGEM || !ev.data || ev.data.tipo !== 'pedido') return;
+    var d = ev.data, fonte = ev.source;
+    google.script.run
+      .withSuccessHandler(function (r) { fonte.postMessage({ tipo: 'resposta', id: d.id, r: r }, ORIGEM); })
+      .withFailureHandler(function (er) { fonte.postMessage({ tipo: 'resposta', id: d.id, r: { ok: false, erro: String(er && er.message || er) } }, ORIGEM); })
+      .api(d.acao, d.dados);
+  });
+  app.postMessage({ tipo: 'pronto', modo: MODO }, ORIGEM);
+  st('Conectado. ' + (MODO === 'janela' ? 'Esta janela fecha sozinha ao fim do teste.' : ''));
+}
+</script>
+</body></html>
