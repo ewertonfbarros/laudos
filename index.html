@@ -2073,7 +2073,7 @@ function renderLista(){
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
   const n=selecao.size,vis=laudosVisiveis(),todos=vis.length&&vis.every(x=>selecao.has(x.id));b.hidden=false;
   b.innerHTML=`<div class="sb-top"><b>${n} selecionado${n===1?'':'s'}</b><button class="sm" data-sel="todos">${todos?'Nenhum':'Todos'}</button><button class="sm ghost" data-sel="sair" title="Sair da seleção">✕</button></div>
-  <div class="sb-bts"><span>💾 Salvar</span><button class="pri sm" data-sel="docSalvar" ${n?'':'disabled'}>Word</button><button class="pri sm" data-sel="pdfSalvar" ${n?'':'disabled'}>PDF</button><span>📤 Compartilhar</span><button class="sm" data-sel="docComp" ${n?'':'disabled'}>Word</button><button class="sm" data-sel="pdfComp" ${n?'':'disabled'}>PDF</button><span>🗑️ Excluir</span><button class="sm danger sb-del" data-sel="excluir" ${n?'':'disabled'}>Excluir ${n||''} selecionado${n===1?'':'s'}</button></div>`}
+  <div class="sb-bts"><span>💾 Salvar</span><button class="pri sm" data-sel="docSalvar" ${n?'':'disabled'}>Word</button><button class="pri sm" data-sel="pdfSalvar" ${n?'':'disabled'}>PDF</button><span>📤 Compartilhar</span><button class="sm" data-sel="docComp" ${n?'':'disabled'}>Word</button><button class="sm" data-sel="pdfComp" ${n?'':'disabled'}>PDF</button>${window.Nuvem?.estado?.ligado?`<span>☁️ Só para o Drive</span><button class="sm" data-sel="docDrive" ${n?'':'disabled'} title="Gera e envia ao Drive da instituição (documentos), sem salvar no aparelho">Word</button><button class="sm" data-sel="pdfDrive" ${n?'':'disabled'} title="Gera e envia ao Drive da instituição (documentos), sem salvar no aparelho">PDF</button>`:''}<span>🗑️ Excluir</span><button class="sm danger sb-del" data-sel="excluir" ${n?'':'disabled'}>Excluir ${n||''} selecionado${n===1?'':'s'}</button></div>`}
 function entrarSelecao(id){if(!selecao)selecao=new Set();selecao.add(id);try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}renderLista()}
 function alternarSelecao(id){if(selecao.has(id))selecao.delete(id);else selecao.add(id);renderLista()}
 function sairSelecao(){selecao=null;renderLista()}
@@ -2101,7 +2101,7 @@ $('#selBar').addEventListener('click',e=>{const b=e.target.closest('[data-sel]')
     if(!confirm(`Excluir definitivamente ${ids.length===1?'este laudo':`estes ${ids.length} laudos`} deste aparelho?\n\n${lista}\n\nEsta ação não pode ser desfeita. Se quiser guardar uma cópia, faça antes um Backup.`))return;
     excluirLaudos(ids.map(x=>x.id)).then(sairSelecao).catch(er=>alert('Erro ao excluir: '+er.message));return}
   if(a==='todos'){const vis=laudosVisiveis();if(vis.length&&vis.every(x=>selecao.has(x.id)))vis.forEach(x=>selecao.delete(x.id));else vis.forEach(x=>selecao.add(x.id));return renderLista()}
-  const tipo=a.startsWith('pdf')?'pdf':'docx',acao=a.endsWith('Comp')?'compartilhar':'salvar';
+  const tipo=a.startsWith('pdf')?'pdf':'docx',acao=a.endsWith('Comp')?'compartilhar':a.endsWith('Drive')?'drive':'salvar';
   gerarVarios(tipo,acao).catch(er=>{setStatus('');alert(`Erro ao gerar ${tipo==='pdf'?'os PDFs':'os arquivos Word'}: `+er.message)})});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selecao&&!$('dialog[open]'))sairSelecao()});
 
@@ -2134,6 +2134,11 @@ async function gerarVarios(tipo,acao){
   const files=[];
   for(const [k,x] of docs.entries()){setStatus(`Gerando ${TIPO} ${k+1} de ${docs.length}…`);
     const blob=tipo==='pdf'?await montarPdf(x.d):docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
+  if(acao==='drive'){ // só para o Drive da instituição: vai para a fila de envio, nada é salvo em pasta do aparelho
+    for(const f of files)await Nuvem.documento(f,f.name);
+    await marcarGerado(docs.map(x=>x.id));sairSelecao();
+    setStatus(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (pasta documentos).`);
+    alert(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (Laudos › documentos › seu e-mail).\n\nSem internet, sobem sozinhos quando a conexão voltar.`);return}
   if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id));files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
 }
 async function entregarVarios(files,acao){
