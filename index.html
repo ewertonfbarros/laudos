@@ -1138,8 +1138,11 @@ function montarLaudo0(c){
   if(comp){
     const rows=[];
     mats.forEach((m,i)=>{ // descrição editada à mão citando outro nº de alíquotas (ex.: texto copiado quando havia 1 tubo)
-      if(ehObj(m)||!m.override||!String(m.textoManual||'').trim())return;const n=aliqsDe(m).length,x=String(m.textoManual).match(/(\d+)\s*(?:\([^)]*\)\s*)?al[íi]quotas?\b/i);
-      if(x&&parseInt(x[1])!==n)W.push(`Material ${L[i]}: a descrição foi editada manualmente e pode não corresponder ${n>1?`às ${pad2(n)} alíquotas informadas`:'à 01 alíquota informada'}.`)});
+      if(ehObj(m)||!m.override||!String(m.textoManual||'').trim())return;const n=aliqsDe(m).length,t=String(m.textoManual);
+      let x=t.match(/(\d+)\s*(?:\([^)]*\)\s*)?al[íi]quotas?\b/i),q=x?parseInt(x[1]):NaN;
+      if(!x){x=t.match(/(?:^|[^\p{L}])([\p{L}]+(?: e [\p{L}]+)?)\s+al[íi]quotas?\b/iu); // número por extenso: "duas alíquotas", "uma alíquota"
+        if(x){const w=x[1].toLowerCase();for(let k=1;k<=99;k++)if(extenso(k,true)===w||extenso(k)===w){q=k;break}}}
+      if(!isNaN(q)&&q!==n)W.push(`Material ${L[i]}: a descrição foi editada manualmente e pode não corresponder ${n>1?`às ${pad2(n)} alíquotas informadas`:'à 01 alíquota informada'}.`)});
     mats.forEach((m,i)=>{if(unAliqIncompleto(m))W.push(`Material ${L[i]}: informe as unidades (Unid.) de todas as alíquotas ou deixe todas vazias.`)});
     mats.forEach((m,i)=>!ehObj(m)&&!ehSelo(m)&&aliqsDe(m).forEach((a,k,A)=>{
       const v=parseNum(a.massa),r=rotAliq(L[i],k,A.length);
