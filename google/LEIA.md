@@ -120,3 +120,10 @@ Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em
 - Ao clicar em "Salvar configurações", os dados vão para o Drive; os outros aparelhos do perito recebem a mudança
   na sincronização (verificação a cada 30 minutos, no máximo).
 - O config-local.js continua funcionando (vale como ponto de partida no computador).
+
+## iPhone e iPad: entrar com um toque
+
+No iPhone (testado em 17/12/2026) o navegador bloqueia a conexão automática escondida com o Google; só a janela do Google funciona.
+Por isso, quando a conexão automática falha, aparece no topo do app o botão **Entrar no Google**. Basta tocar nele e escolher o
+e-mail funcional na janela que abre. Enquanto o app estiver aberto, essa janela fica aberta e os laudos continuam indo e vindo
+sem novos toques. Ao abrir o app de novo, toca-se outra vez. Os laudos são sempre salvos no aparelho, mesmo antes de entrar.

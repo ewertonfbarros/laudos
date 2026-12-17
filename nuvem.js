@@ -78,8 +78,12 @@ window.Nuvem = (() => {
     abrindo = a; a.p.catch(() => {});
     return a.p;
   }
+  // iPhone/iPad (e navegadores que bloqueiam a moldura): depois da 1ª falha nesta abertura do app,
+  // não tenta mais a moldura; o perito toca em "Entrar no Google" e a janela fica aberta enquanto o app está aberto.
+  let molduraFalhou = false;
   async function chamar(acao, dados) {
-    const c = await conectar('moldura');
+    if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
+    const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
     if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error('a janela do Google foi fechada'); }
     const r = await new Promise((ok, falha) => {
       const id = ++nPedido;
@@ -186,7 +190,7 @@ window.Nuvem = (() => {
   function situacao() {
     if (!est.ligado) return '';
     const n = qtdPend();
-    if (est.precisaLogin) return `Drive da instituição: entre de novo na conta institucional (Configurações).${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
+    if (est.precisaLogin) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
     if (n) return `Drive da instituição: ${n} laudo(s) aguardando envio${navigator.onLine ? '' : ' (sem internet)'}.`;
     return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
   }
@@ -226,8 +230,8 @@ window.Nuvem = (() => {
       agendar(120000); // tenta de novo em 2 minutos
     } finally {
       enviando = false;
-      if (con && con.modo === 'janela' && !qtdPend()) fechar(); // a janela de login só fica aberta enquanto precisa
-      atualizarCfg();
+      if (con && con.modo === 'janela' && !qtdPend() && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
+      atualizarCfg(); atualizarBotao();
       if (qtdPend() && !ultimoErro) agendar(3000);
     }
   }
@@ -299,9 +303,32 @@ window.Nuvem = (() => {
   async function desligar() {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
     clearTimeout(timer); fechar();
-    est = JSON.parse(JSON.stringify(EST0));
+    est = JSON.parse(JSON.stringify(EST0)); atualizarBotao();
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
     return true;
+  }
+
+  /* ---------- botão "Entrar no Google" na barra do topo (aparece só quando precisa de um toque para entrar) ---------- */
+  let elBotao = null;
+  function atualizarBotao() {
+    const mostrar = est.ligado && est.precisaLogin;
+    if (!elBotao && mostrar) {
+      const cfgBtn = document.getElementById('bCfg'); if (!cfgBtn) return;
+      elBotao = document.createElement('button');
+      elBotao.type = 'button'; elBotao.className = 'pri'; elBotao.hidden = true;
+      elBotao.textContent = 'Entrar no Google';
+      elBotao.title = 'Entrar na conta institucional para enviar e receber os laudos do Drive da instituição';
+      elBotao.onclick = entrarPelaJanela;
+      cfgBtn.before(elBotao);
+    }
+    if (elBotao && elBotao.hidden !== !mostrar) { elBotao.hidden = !mostrar; if (typeof medirTopo === 'function') requestAnimationFrame(medirTopo); }
+  }
+  async function entrarPelaJanela() { // precisa ser chamado direto do toque do perito
+    fechar();
+    const p = conectar('janela');
+    setStatus('Entre na janela do Google que abriu…');
+    try { await p; est.precisaLogin = false; await salvarEst(); atualizarBotao(); setStatus('Conectado. Enviando…'); await enviar(); }
+    catch (e) { setStatus('Não foi possível entrar: ' + e.message + '.'); }
   }
 
   /* ---------- seção em Configurações ---------- */
@@ -327,7 +354,7 @@ window.Nuvem = (() => {
       try {
         if (acao === 'janela') {
           st('Entre na janela do Google que abriu…');
-          if (est.ligado) { fechar(); await conectar('janela'); est.precisaLogin = false; await salvarEst(); st('Conectado. Enviando…'); await enviar(); }
+          if (est.ligado) { fechar(); await conectar('janela'); est.precisaLogin = false; await salvarEst(); atualizarBotao(); st('Conectado. Enviando…'); await enviar(); }
           else { const q = await ligar('janela'); if (q) atualizarCfg(); else st('Cancelado.'); }
         } else { // ligar
           st('Conectando à conta institucional…');
