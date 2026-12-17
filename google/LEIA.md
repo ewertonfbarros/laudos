@@ -103,3 +103,10 @@ Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em
 - O aparelho continua guardando o laudo com as fotos dentro, para abrir e gerar o Word sem internet.
 - Laudos enviados antes desta etapa (com as fotos dentro) continuam funcionando; passam ao formato novo quando forem salvos de novo.
 - O servidor precisa estar atualizado ANTES do app (funções `fotosFaltando`, `fotoSalvar`, `fotoLer`).
+
+## Etapa 5: Word/PDF no Drive
+
+- Com a conta institucional ligada, cada Word/PDF entregue (Salvar, Compartilhar, vários laudos de uma vez) também vai
+  para `documentos/<perito>` no Drive. Se já existir um arquivo com o mesmo nome, o anterior vai para `versoes/<perito>`.
+- Sem internet, o arquivo espera numa fila no aparelho e sobe quando a conexão voltar.
+- O envio ao Google Drive pessoal (ID do cliente OAuth) continua funcionando como antes, independente disto.

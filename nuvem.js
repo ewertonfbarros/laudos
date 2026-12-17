@@ -8,6 +8,7 @@
    - Laudo excluído em outro aparelho sai da lista daqui também; a cópia fica na lixeira do Drive.
    - Fotos (etapa 4): vão como arquivos separados (Drive: fotos/<perito>); no laudo do Drive ficam como "@foto:<hash>".
      O aparelho guarda o laudo com as fotos dentro, como sempre, para abrir e gerar o Word sem internet.
+   - Word/PDF gerado (etapa 5): uma cópia vai para documentos/<perito> no Drive (mesmo nome: a anterior vai para versoes).
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
    Usa do app: DB, indice, caso, entradaIndice, setStatus, esc, renderLista, renderForm, atualizarPreviewAgora, ordemLaudos, novoCaso. */
@@ -126,6 +127,25 @@ window.Nuvem = (() => {
     return c;
   }
 
+  /* ---------- Word/PDF gerado (etapa 5): cópia em documentos/<perito>; sem internet, espera na fila do aparelho ---------- */
+  const paraBase64 = blob => new Promise((ok, falha) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => falha(fr.error); fr.readAsDataURL(blob); });
+  async function documento(blob, nome) {
+    if (!est.ligado || !blob || !nome) return;
+    const fila = (await DB.get('nuvemDocs').catch(() => null)) || [];
+    fila.push({ nome, blob }); await DB.set('nuvemDocs', fila).catch(() => {});
+    agendar(1000);
+  }
+  async function enviarDocumentos() {
+    let n = 0;
+    for (;;) {
+      const fila = (await DB.get('nuvemDocs')) || [];
+      if (!fila.length) return n;
+      const d = fila[0];
+      await chamar('documentoSalvar', { nome: d.nome, dados: await paraBase64(d.blob), aparelho: aparelho() });
+      const f2 = (await DB.get('nuvemDocs')) || []; f2.shift(); await DB.set('nuvemDocs', f2); n++;
+    }
+  }
+
   /* ---------- envio ---------- */
   function situacao() {
     if (!est.ligado) return '';
@@ -155,6 +175,7 @@ window.Nuvem = (() => {
         await chamar('excluir', { id, atualizadoEm: est.exc[id], aparelho: aparelho() });
         delete est.exc[id]; n++; await salvarEst();
       }
+      n += await enviarDocumentos();
       if (!soEnvio) recebidos = await receber();
       est.precisaLogin = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
@@ -292,5 +313,5 @@ window.Nuvem = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
 
-  return { salvo, excluidos, renderCfg, enviar, situacao, get estado() { return est; } };
+  return { salvo, excluidos, documento, renderCfg, enviar, situacao, get estado() { return est; } };
 })();

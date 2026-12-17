@@ -19,7 +19,7 @@ const LIMITE_LAUDO = 20 * 1024 * 1024;                 // 20 MB por laudo (as fo
 /* ================= Configuração (rode uma vez pelo editor: escolha "configurar" e clique em Executar) ================= */
 function configurar() {
   const raiz = DriveApp.getFolderById(PASTA_RAIZ_ID), P = PropertiesService.getScriptProperties();
-  ['laudos', 'versoes', 'lixeira', 'config', 'fotos'].forEach(function (n) { P.setProperty('pasta:' + n, subpasta_(raiz, n).getId()); });
+  ['laudos', 'versoes', 'lixeira', 'config', 'fotos', 'documentos'].forEach(function (n) { P.setProperty('pasta:' + n, subpasta_(raiz, n).getId()); });
   if (!P.getProperty('planilha')) {
     const ss = SpreadsheetApp.create('Laudos - índice e registro');
     DriveApp.getFileById(ss.getId()).moveTo(raiz);
@@ -67,7 +67,8 @@ const ACOES_ = {
   pessoalSalvar: pessoalSalvar_,
   fotosFaltando: fotosFaltando_,
   fotoSalvar: fotoSalvar_,
-  fotoLer: fotoLer_
+  fotoLer: fotoLer_,
+  documentoSalvar: documentoSalvar_
 };
 
 /* ================= Quem está pedindo ================= */
@@ -189,6 +190,26 @@ function fotoLer_(u, d) {
   if (!it.hasNext()) return { dados: null };
   const b = it.next().getBlob();
   return { dados: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
+}
+
+/* ================= Word/PDF gerado (etapa 5) =================
+   Cópia do arquivo entregue fica em documentos/<perito>. Mesmo nome: a versão anterior vai para versoes/<perito>. */
+const LIMITE_DOC = 30 * 1024 * 1024;
+function documentoSalvar_(u, d) {
+  const nome = String(d.nome || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 150);
+  if (!nome || !/\.(docx|pdf|zip)$/i.test(nome)) throw new Error('nome de arquivo inválido');
+  const b64 = String(d.dados || '');
+  if (!/^[A-Za-z0-9+\/=]+$/.test(b64)) throw new Error('arquivo inválido');
+  if (b64.length > LIMITE_DOC) throw new Error('arquivo grande demais');
+  const mime = /\.pdf$/i.test(nome) ? 'application/pdf' : /\.zip$/i.test(nome) ? 'application/zip'
+    : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  return comTrava_(function () {
+    const pasta = pastaDoDono_('documentos', u.email), ant = arquivoNaPasta_(pasta, nome);
+    if (ant) { ant.setName(new Date().toISOString().replace(/[:.]/g, '-') + ' ' + nome); ant.moveTo(pastaDoDono_('versoes', u.email)); }
+    pasta.createFile(Utilities.newBlob(Utilities.base64Decode(b64), mime, nome));
+    registrar_(u.email, 'documentoSalvar', nome, u.email, 'gravado', d.aparelho);
+    return { gravado: nome };
+  });
 }
 
 /* ================= Catálogo único da equipe (só o gestor altera) ================= */
