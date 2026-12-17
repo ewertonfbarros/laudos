@@ -753,7 +753,7 @@ const vegConstit=m=>String(m.constituicao||'').trim()||VEG_CONSTIT[vegTipo(m)]||
 // Cogumelo: "fragmentos de cogumelos secos, de tonalidade castanha, constituídos por píleos (chapéus) e estipes (caules)"
 // Outra erva: "material vegetal seco, com características de folhas de coca, de tonalidade ..., constituído por ..."
 const descVegetal=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);
-  if(t==='hax'){const f=String(m.haxForma||'').trim();return `material resinoso, ${ton}${m.estado?', '+m.estado:''}${f?', na forma de '+f:''}`}
+  if(t==='hax'){const f=String(m.haxForma||'').trim();return `material resinoso, ${ton}${f?', na forma de '+f:''}`} // haxixe: sem estado (sempre compactado)
   if(t==='cog')return `fragmentos de cogumelos secos, ${ton}, constituídos por ${vegConstit(m)}`;
   if(t==='outra'){const n=String(m.vegNome||'').trim();return `material vegetal seco${n?', com características de '+n:''}, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`}
   return `material vegetal seco, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`};
@@ -1813,8 +1813,8 @@ function itemHTML(m,i){
   else if(m.tipo==='vegetal'){const vt=vegTipo(m),tp=`<div class="c3"><label>Tipo de material vegetal</label><select data-mi="${i}" data-mk="vegTipo" data-rr>${opt(VEG_TIPOS,vt)}</select></div>`,
       EST=[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],cst=`<div class="c5"><label>Constituído por</label><input data-mi="${i}" data-mk="constituicao" value="${esc(m.constituicao)}" placeholder="${esc(VEG_CONSTIT[vt]||CONSTIT)}"></div>`;
     if(!ehComp()&&resquicio(m))desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS,'tonalidade')+`<div class="c12 hint">Resquício: sem estado nem "constituído por" (folhas, caulículos…).</div>`;
-    else if(vt==='hax')desc=tp+sel('estado','Estado','c3',[['compactado','compactado'],['prensado','prensado'],['','(não informar)']],false)+coresHTML(m,i,'tonalidade','Tonalidade','c3',TONS,TONS_MAIS,'tonalidade')
-      +`<div class="c3"><label>Forma (opcional)</label>${dl('dlHaxForma',['tablete','placa','bolota','fragmentos'])}<input data-mi="${i}" data-mk="haxForma" list="dlHaxForma" value="${esc(m.haxForma)}" placeholder="ex.: tablete"></div>`;
+    else if(vt==='hax')desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')
+      +`<div class="c5"><label>Forma (opcional)</label>${dl('dlHaxForma',['tablete','placa','bolota','fragmentos'])}<input data-mi="${i}" data-mk="haxForma" list="dlHaxForma" value="${esc(m.haxForma)}" placeholder="ex.: tablete"></div>`;
     else if(vt==='cog')desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst;
     else if(vt==='outra')desc=tp+`<div class="c6"><label>Com características de (opcional)</label><input data-mi="${i}" data-mk="vegNome" value="${esc(m.vegNome)}" placeholder="ex.: folhas de coca"></div>`+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst;
     else desc=tp+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst.replace('class="c5"','class="c12"')}
@@ -2016,7 +2016,7 @@ const F=$('#form');
 // Tipo do material vegetal: tonalidade, "constituído por", estado e resultados padrão de cada um
 function aoMudarVegTipo(m){const t=vegTipo(m);delete m.tonalidadees;m.tonalidade=VEG_TON[t];
   if(Object.values(VEG_CONSTIT).includes(String(m.constituicao||'').trim()))m.constituicao=t?'':CONSTIT; // texto padrão de outro tipo: troca
-  if(t==='hax')m.estado='compactado';else if(t==='cog')m.estado='';else if(!m.estado)m.estado='descompactado';
+  if(t==='hax'||t==='cog')m.estado='';else if(!m.estado)m.estado='descompactado';
   if(t===''||t==='hax'){m.semExame=false;m.exame='mac';m.res={mac:'P'};m.prelim={}} // haxixe: mesmos exames e resultado da maconha
   else{m.exame='';m.res={};m.prelim={};m.subIdent='';m.exPad={};m.encComp=false;m.semExame=t==='cog'}} // cogumelo: sem exame no plantão (vai ao complementar)
 const TIPO_CURTO={hax:'Haxixe',cog:'Cogumelo',outra:'Outra erva',planta:'Planta in natura',resqobj:'Resquício em objeto',solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',microselo:'Microselo',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
