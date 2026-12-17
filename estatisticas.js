@@ -111,7 +111,7 @@ function estLinhasDoCaso(c) {
       laudoId: c.id, perito, matricula, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c),
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
-      tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', microselo: 'Microselo (LSD)', liquido: 'Líquido', resqobj: 'Resquício em objeto', planta: 'Planta in natura' })[m.tipo] || m.tipo || '', porcoes: m.tipo === 'planta' && !comp ? 0 : Math.max(1, parseInt(m.qtd) || 1),
+      tipo: ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', microselo: 'Microselo / papel impregnado', liquido: 'Líquido', resqobj: 'Resquício em objeto', planta: 'Planta in natura' })[m.tipo] || m.tipo || '', porcoes: m.tipo === 'planta' && !comp ? 0 : Math.max(1, parseInt(m.qtd) || 1),
       plantas: m.tipo === 'planta' && !comp ? Math.max(1, parseInt(m.qtd) || 1) : 0, // planta in natura: contada em espécimes (sem massa)
       aliquotas: estNumAliq(m, comp), // alíquotas retiradas para exame
       exames: estNumExames(m, comp), // alíquotas × técnicas
