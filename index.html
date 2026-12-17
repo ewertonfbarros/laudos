@@ -413,6 +413,9 @@ const DEFAULT_CFG={
     {id:'mdma',rotulo:'MDMA',pos:'MDMA (3,4-metilenodioximetanfetamina)',neg:'MDMA (3,4-metilenodioximetanfetamina)',controlada:true,disc:'o MDMA (3,4-metilenodioximetanfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'mda',rotulo:'MDA',pos:'MDA (3,4-metilenodioxianfetamina)',neg:'MDA (3,4-metilenodioxianfetamina)',controlada:true,disc:'o MDA (3,4-metilenodioxianfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'lsd',rotulo:'LSD',pos:'LSD (dietilamida do ácido lisérgico)',neg:'LSD (dietilamida do ácido lisérgico)',controlada:true,disc:'o LSD (dietilamida do ácido lisérgico) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
+    // drogas sintéticas (microselos e comprimidos): o nome que sai no laudo vem dos campos do material (ver expandirSint)
+    {id:'nbome',rotulo:'NBOMe',pos:'NBOMe',neg:'NBOMe',controlada:true,sintetica:true,disc:''},
+    {id:'sint',rotulo:'Outra droga sintética',pos:'droga sintética',neg:'droga sintética',controlada:true,sintetica:true,disc:''},
     {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.'},
     {id:'amido',rotulo:'Amido',pos:'Amido',neg:'Amido',controlada:false,disc:'O amido é um polissacarídeo de origem vegetal, de amplo uso alimentício e como excipiente farmacêutico, de livre comercialização. Por ser um pó branco, inerte e de baixo custo, presta-se ao uso como diluente.'},
     {id:'bic',rotulo:'Bicarbonato de Sódio',pos:'Bicarbonato de Sódio',neg:'Bicarbonato de Sódio',controlada:false,disc:'O bicarbonato de sódio (NaHCO₃) é um sal de uso alimentício, farmacêutico e doméstico, de livre comercialização. Além de empregado como diluente, é utilizado na conversão do cloridrato de cocaína em cocaína na forma de base livre (crack), por aquecimento em meio aquoso.'},
@@ -427,7 +430,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:15,
+  catalogoV:16,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -492,7 +495,9 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   if(v<15){ // item 4: colorimétrico cita só o nome do teste/reagente (composição vai para o Glossário); troca só se o texto salvo ainda for o padrão anterior
     const ANT={coc:['Cocaína: FTIR + Tiocianato de Cobalto','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio'],mac:['Maconha: FTIR + Fast Blue Salt B','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Fast Blue Salt B e Álcool 70%'],acb:['Ácido Bórico: FTIR + Tiocianato + teste de chama','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com Tiocianato de Cobalto II 2%, Ácido Clorídrico 10% e Clorofórmio e ao teste de chama'],lsd:['LSD (preliminar): Ehrlich','ao exame colorimétrico com o reagente de Ehrlich (p-dimetilaminobenzaldeído)'],amido:['Amido: FTIR + Lugol','ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com reagente de Lugol']};
     Object.keys(ANT).forEach(id=>{const x=c.exames.find(y=>y.id===id),n=DEFAULT_CFG.exames.find(y=>y.id===id);if(!x||!n||String(x.texto||'').trim()!==ANT[id][1])return;x.texto=n.texto;if(x.rotulo===ANT[id][0])x.rotulo=n.rotulo})}
-  c.catalogoV=15;return c}
+  if(v<16){ // NBOMe e outra droga sintética (microselos e comprimidos), depois do LSD
+    DEFAULT_CFG.subs.filter(s=>s.sintetica).forEach(s=>{if(!c.subs.some(x=>x.id===s.id)){const k=c.subs.findIndex(x=>x.id==='acb');c.subs.splice(k<0?c.subs.length:k,0,clone(s))}})}
+  c.catalogoV=16;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
@@ -501,6 +506,43 @@ const LISTAS_344={
   mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}],
   lsd:[{a:'o',n:'LSD (dietilamida do ácido lisérgico)',l:'F2'}],
   clet:[{a:'o',n:'CLORETO DE ETILA',l:'B1'}]};
+/* NBOMe citadas nominalmente na Lista F2 do Anexo I da Portaria SVS/MS nº 344/1998 (Atualização nº 98, RDC nº 1.011/2026).
+   Nome químico como na RDC, em minúsculas. As demais NBOMe ("outra") saem só com o nome digitado, sem citar lista no item 6. */
+const NBOME=[
+  ['25B','2-(4-bromo-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25C','2-(4-cloro-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25D','2-(4-metil-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25E','2-(4-etil-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25H','2-(2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25I','2-(4-iodo-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25N','2-(4-nitro-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25P','2-(4-propil-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25T2','2-(4-tioetil-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25T4','2-[4-(1-metil-tioetil)-2,5-dimetoxi-fenil]-N-[(2-metoxifenil)metil]etanoamina'],
+  ['25T7','2-(4-tiopropil-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
+  ['30C','2-(4-cloro-2,5-dimetoxifenil)-N-(3,4,5-trimetoxibenzil)etan-1-amina']].map(([c,q])=>({id:c,nome:c+'-NBOMe',quim:q}));
+const SINT_LISTAS=[['F1','F1'],['F2','F2'],['F3','F3'],['B1','B1'],['','não consta nas listas']];
+const aceitaSint=m=>!!m&&(m.tipo==='microselo'||m.tipo==='comprimido');
+/* NBOMe e "outra droga sintética": cada material traz o nome específico. Para o laudo e as estatísticas, a substância genérica
+   vira uma substância própria por nome (ex.: id "nbome:25I"), com o texto e a lista da 344 — assim agrupam e saem como as demais. */
+function expandirSint(c){
+  const base=cfg.subs||[],gN=base.find(s=>s.id==='nbome'),gS=base.find(s=>s.id==='sint'),novas=[],L344={};
+  const usa=(c.materiais||[]).some(m=>m.res&&(m.res.nbome||m.res.sint));if(!usa)return null;
+  const add=(id,obj,lst)=>{if(!novas.some(x=>x.id===id)){novas.push(obj);if(lst)L344[id]=lst}return id};
+  const idDe=(m,gid)=>{
+    if(gid==='nbome'&&gN){const n=NBOME.find(x=>x.id===m.nbome);
+      if(n){const t=`${n.nome} (${n.quim})`;return add('nbome:'+n.id,{...gN,id:'nbome:'+n.id,rotulo:n.nome,pos:t,neg:t,disc:''},[{a:'o',n:t,l:'F2'}])}
+      const t=String(m.nbomeOutro||'').trim()||'NBOMe';return add('nbome:'+t.toLowerCase(),{...gN,id:'nbome:'+t.toLowerCase(),rotulo:t,pos:t,neg:t,disc:''})} // fora da lista nominal: sem citar lista
+    if(gid==='sint'&&gS){const t=String(m.sintNome||'').trim()||'[nome da droga sintética]',l=m.sintLista||'',a=m.sintArt==='a'?'a':'o',id='sint:'+t.toLowerCase()+'|'+l+'|'+a;
+      return add(id,{...gS,id,rotulo:t,pos:t,neg:t,controlada:!!l,
+        disc:l?'':`${a==='a'?'A':'O'} ${t} não se encontra relacionad${a} nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde.`},l?[{a,n:t,l}]:null)}
+    return gid};
+  const troca=(r,m)=>{if(!r)return r;const o={};Object.keys(r).forEach(k=>{o[(k==='nbome'||k==='sint')?idDe(m,k):k]=r[k]});return o};
+  const mats=(c.materiais||[]).map(m=>{if(!m.res||!(m.res.nbome||m.res.sint))return m;
+    return{...m,res:troca(m.res,m),prelim:troca(m.prelim,m),aliq:(m.aliq||[]).map(a=>a&&a.res?{...a,res:troca(a.res,m)}:a)}});
+  // a substância nova entra no lugar da genérica (mesma ordem do catálogo)
+  const subs=[];base.forEach(s=>{if(s.id==='nbome'||s.id==='sint')novas.filter(x=>x.id.startsWith(s.id+':')).forEach(x=>subs.push(x));subs.push(s)});
+  return{c:{...c,materiais:mats},subs,novas,L344}}
 // Substâncias marcadas como preliminares automaticamente (sem exame confirmatório no plantão) e frase técnica extra na discussão
 const PRELIM_AUTO=new Set(['clet','lsd']);
 const DISC_PRELIM={clet:'O teste com nitrato de prata, isoladamente, não permite identificar o cloreto de etila nem distingui-lo de outros solventes clorados, como o clorofórmio e o diclorometano.'};
@@ -837,7 +879,7 @@ function bloqueioMassa(){const L=caso.materiais.map((m,i)=>devInvalida(m)?letra(
   if(L.length){alert(`A massa (ou volume) de devolução não pode ser maior que a inicial (nem igual, em gramas). Corrija ${L.length>1?'os itens':'o item'} ${L.join(', ')} antes de gerar o laudo.`);return true}return false}
 // Resultado preliminar (casos raros): positivo/negativo de substância controlada que não pôde ser confirmado
 // inequivocamente. O resultado definitivo fica para o exame complementar, e uma alíquota é encaminhada.
-const podePrelim=s=>!!s&&!!s.controlada&&(!s.solvente||!!DISC_PRELIM[s.id]); // inclui o cloreto de etila; os demais solventes controlados não têm resultado preliminar
+const podePrelim=s=>!!s&&!!s.controlada&&!s.sintetica&&!String(s.id).includes(':')&&(!s.solvente||!!DISC_PRELIM[s.id]); // inclui o cloreto de etila; os demais solventes controlados não têm resultado preliminar
 const ehPrelim=(m,s)=>podePrelim(s)&&!ehComp()&&!!(m.prelim&&m.prelim[s.id])&&!!(m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
 const temPrelim=m=>!ehObj(m)&&cfg.subs.some(s=>ehPrelim(m,s));
 // Resultados divergentes entre alíquotas (só exames complementares, material com mais de uma alíquota): cada alíquota
@@ -919,6 +961,15 @@ const COLORIM=[
   {re:/Ehrlich/i,runs:[Bd('REAGENTE DE EHRLICH:'),T(' Solução de p-dimetilaminobenzaldeído (p-DMAB) em etanol e ácido clorídrico concentrado. Em presença de LSD e de outros derivados indólicos, desenvolve coloração púrpura/violeta (NIJ, 2000).')]},
   {re:/Lugol/i,runs:[Bd('REAGENTE DE LUGOL:'),T(' Solução de iodo e iodeto de potássio em água. Em presença de amido, forma-se coloração azul-escura a preta, resultante do complexo formado entre o iodo/iodeto e o amido (PESEK; SILAGHI-DUMITRESCU, 2024).')]}];
 function montarLaudo(c){
+  const x=expandirSint(c);if(!x)return montarLaudo0(c);
+  const sv=cfg.subs;cfg.subs=x.subs;Object.assign(LISTAS_344,x.L344);
+  try{const r=montarLaudo0(x.c);const W=r&&(r.W||r.avisos||r.warnings);
+    if(Array.isArray(W))(c.materiais||[]).forEach((m,i)=>{if(m.res&&m.res.nbome&&!m.nbome)W.push(`Material ${letra(i)}: escolha qual NBOMe.`);
+      if(m.res&&m.res.nbome&&m.nbome==='outra'&&!String(m.nbomeOutro||'').trim())W.push(`Material ${letra(i)}: informe o nome da NBOMe.`);
+      if(m.res&&m.res.sint&&!String(m.sintNome||'').trim())W.push(`Material ${letra(i)}: informe o nome da droga sintética.`)});
+    return r}
+  finally{cfg.subs=sv;Object.keys(x.L344).forEach(k=>delete LISTAS_344[k])}}
+function montarLaudo0(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
   const H=(n,title,o={})=>B.push({t:'h',n,title,...o});
@@ -1097,7 +1148,9 @@ function montarLaudo(c){
 
   // 4. Exames
   H(4,'EXAMES REALIZADOS');
-  const gE=[];mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;const t=textoExame(m),ro=ehResqObj(m),ra=ro&&nAliqDe(m)>1,pt=ehPlanta(m);let g=gE.find(x=>x.t===t&&!!x.ro===ro&&!!x.ra===ra&&!!x.pt===pt);if(!g)gE.push(g={t,l:[],ro,ra,pt});g.l.push(L[i])});
+  // complementar: material só com exames adicionais (ex.: NBOMe só por GC-MS) não tem frase própria; o GC-MS sai sem "ainda"
+  const soAdic=new Set(comp?mats.map((m,i)=>!ehObj(m)&&textoExame(m)==='[exames]'&&aliqsDe(m).some((_,k)=>exAliq(m,k,c).length)?i:-1).filter(i=>i>=0):[]);
+  const gE=[];mats.forEach((m,i)=>{if(ehObj(m)||semEx(m)||soAdic.has(i))return;const t=textoExame(m),ro=ehResqObj(m),ra=ro&&nAliqDe(m)>1,pt=ehPlanta(m);let g=gE.find(x=>x.t===t&&!!x.ro===ro&&!!x.ra===ra&&!!x.pt===pt);if(!g)gE.push(g={t,l:[],ro,ra,pt});g.l.push(L[i])});
   // resquício em objeto: "Os resquícios do Material “A” foram submetidos…" / "…apresentaram resultado…"
   const sujResq=l=>({pa:true,ro:true,runs:[T(l.length>1?'Os resquícios dos Materiais ':'Os resquícios do Material '),...listaRuns(l)]});
   // resquício em objeto com 2+ alíquotas: "As 02 (duas) alíquotas de resquícios do Material “A” foram submetidas…"
@@ -1120,12 +1173,14 @@ function montarLaudo(c){
     const inteiros=[],parciais=[]; // material com todas as alíquotas iguais entra junto com outros materiais; senão, alíquotas listadas
     mats.forEach((m,i)=>{if(ehObj(m))return;const A=aliqsDe(m),gs=[];
       A.forEach((_,k)=>{const ex=exAliq(m,k,c);if(!ex.length)return;const key=ex.join('+');let g=gs.find(x=>x.key===key);if(!g)gs.push(g={key,al:[]});g.al.push(k)});
-      if(gs.length===1&&gs[0].al.length===A.length){let g=inteiros.find(x=>x.key===gs[0].key);if(!g)inteiros.push(g={key:gs[0].key,l:[],i});g.l.push(L[i])}
-      else gs.forEach(g=>parciais.push({key:g.key,i,al:g.al.map(k=>rotAliq(L[i],k,A.length))}))});
+      const sb=soAdic.has(i);
+      if(gs.length===1&&gs[0].al.length===A.length){let g=inteiros.find(x=>x.key===gs[0].key&&x.sb===sb);if(!g)inteiros.push(g={key:gs[0].key,l:[],i,sb});g.l.push(L[i])}
+      else gs.forEach(g=>parciais.push({key:g.key,i,sb,al:g.al.map(k=>rotAliq(L[i],k,A.length))}))});
     const txEx=key=>{const t=key.split('+').map(id=>EX_ADIC.find(x=>x.id===id).texto);return t.length>1?t.slice(0,-1).join(', ')+' e '+t[t.length-1]:t[0]};
     [...inteiros,...parciais].sort((x,y)=>x.i-y.i).forEach(g=>{ // na ordem dos materiais
-      if(g.l){const sj=sujeito(g.l);P([...sj.runs,T(sj.pa?' foram submetidas, ainda, ':' foi submetida, ainda, '),T(txEx(g.key)+'.')],{ind:'first'});return}
-      const pa=g.al.length>1;P([T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns([L[g.i]]),T(pa?' foram submetidas, ainda, ':' foi submetida, ainda, '),T(txEx(g.key)+'.')],{ind:'first'})})}
+      const ai=g.sb?' ':', ainda, ';
+      if(g.l){const sj=sujeito(g.l);P([...sj.runs,T((sj.pa?' foram submetidas':' foi submetida')+ai),T(txEx(g.key)+'.')],{ind:'first'});return}
+      const pa=g.al.length>1;P([T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns([L[g.i]]),T((pa?' foram submetidas':' foi submetida')+ai),T(txEx(g.key)+'.')],{ind:'first'})})}
   mats.forEach((m,i)=>{if(!semEx(m))return;const n=nAliqDe(m);
     P([T('O Material '),...listaRuns([L[i]]),T(' não foi submetido a exames preliminares, uma vez que não há técnica de triagem aplicável ao tipo de material questionado, '+(m.encTodo?'tendo sido integralmente encaminhado para exame complementar.':n>1?`tendo sido separadas ${pad2(n)} (${extenso(n,true)}) alíquotas para exame complementar.`:'tendo sido separada uma alíquota para exame complementar.'))],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
@@ -1225,7 +1280,7 @@ function montarLaudo(c){
     P('Conforme a Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.',{ind:'first'})}
   {const pm=mats.map((m,i)=>ehPlanta(m)&&algumP(m,'mac',c)?L[i]:'').filter(Boolean); // planta in natura positiva para maconha: morfologia compatível
    if(pm.length)P([T(pm.length>1?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pm),T(', as características morfológicas observadas, notadamente as folhas compostas palmadas com folíolos lanceolados de margens serrilhadas, são compatíveis com as descritas para a espécie '),It('Cannabis sativa'),T(' L. (UNODC, 2009).')],{ind:'first'})}
-  const naoCtrl=subsPos.filter(s=>!s.controlada&&!s.solvente);
+  const naoCtrl=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica); // droga sintética fora das listas: só a frase própria (disc)
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>nomeRes(s.rotulo))); // minúsculas no meio da frase (mantém siglas)
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
       :`A substância ${nomes} não se encontra relacionada nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
@@ -1770,7 +1825,7 @@ function itemHTML(m,i){
        ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
-  const chips=cfg.subs.filter(s=>s.solvente?aceitaSolv(m):!ehLiq(m)).map(s=>{ // líquidos: só solventes; resquícios: drogas, adulterantes e solventes; demais: drogas e adulterantes
+  const chips=cfg.subs.filter(s=>s.solvente?aceitaSolv(m):s.sintetica?aceitaSint(m):!ehLiq(m)).map(s=>{ // líquidos: só solventes; resquícios: drogas, adulterantes e solventes; demais: drogas e adulterantes
     const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s),mix=v&&divAl(m)&&new Set(valoresSub(m,s.id)).size>1; // ±: diverge entre as alíquotas
     const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
@@ -1814,6 +1869,8 @@ function itemHTML(m,i){
          <div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div></div>`:`
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
+         ${aceitaSint(m)&&m.res&&m.res.nbome?`<div class="grid" style="margin-top:6px">${sel('nbome','Qual NBOMe','c4',[['','— escolha —'],...NBOME.map(x=>[x.id,x.nome]),['outra','Outra (digitar)']])}${m.nbome==='outra'?mk('nbomeOutro','Nome da NBOMe','c6','placeholder="ex.: 25I-NBOH"'):''}<div class="c12 hint">${NBOME.some(x=>x.id===m.nbome)?'Lista F2 (citada no item 6), com o nome químico no item 5.':m.nbome==='outra'?'Fora da lista nominal: sai só o nome digitado, sem citar lista no item 6.':''} Marque o GC-MS em exames adicionais.</div></div>`:''}
+         ${aceitaSint(m)&&m.res&&m.res.sint?`<div class="grid" style="margin-top:6px">${mk('sintNome','Nome da droga sintética (como sai no laudo)','c6','placeholder="ex.: 4-CMC (4-cloro-metcatinona)"')}${sel('sintArt','Artigo','c2',[['o','o'],['a','a']])}${sel('sintLista','Lista da 344/98','c4',SINT_LISTAS)}<div class="c12 hint">Marque o GC-MS em exames adicionais.</div></div>`:''}
          ${comp&&aliqsDe(m).length>1?`<div class="div-al"><label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="divAliq" data-rr ${m.divAliq?'checked':''}> Resultados divergentes entre alíquotas</label>${m.divAliq?tabelaDiv(m,i):''}</div>`:''}
          ${comp?tabelaExAdic(m,i):`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${x.id}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`}
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
@@ -1986,6 +2043,7 @@ function onEdit(e){
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
+    if(k==='tipo'&&!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint} // NBOMe/droga sintética: só microselos e comprimidos
     if((k==='tipoMassa'||k==='resqChk')&&!aceitaSolv(m)&&m.res)cfg.subs.filter(s=>s.solvente).forEach(s=>{delete m.res[s.id];if(m.prelim)delete m.prelim[s.id]}); // deixou de ser resquício: tira os solventes
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}

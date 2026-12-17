@@ -82,7 +82,10 @@ function estSubsDoCaso(c) {
 /* Uma linha por material examinado. */
 function estLinhasDoCaso(c) {
   const comp = c.modo === 'complementar';
-  const subs = estSubsDoCaso(c);
+  // NBOMe / outra droga sintética: cada nome específico conta como substância própria (ex.: "25I-NBOMe")
+  const xs = typeof expandirSint === 'function' ? expandirSint(c) : null;
+  if (xs) c = xs.c;
+  const subs = xs ? estSubsDoCaso(c).filter(s => !s.id.includes(':')).flatMap(s => s.id === 'nbome' || s.id === 'sint' ? xs.novas.filter(x => x.id.startsWith(s.id + ':')).concat([s]) : [s]) : estSubsDoCaso(c);
   const perito = estPerito(c), matricula = estMatricula(c);
   const out = [];
   (c.materiais || []).forEach((m, i) => {
