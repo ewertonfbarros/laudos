@@ -562,6 +562,7 @@ window.Nuvem = (() => {
     const s = await DB.get('nuvem').catch(() => null);
     if (s) est = Object.assign(est, s);
     if (!est.ligado) return;
+    if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
   })();
   addEventListener('online', () => agendar(2000));
