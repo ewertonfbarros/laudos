@@ -73,6 +73,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .thumb{position:relative}
 .thumb img{width:100%;border-radius:6px;display:block;border:1px solid var(--line)}
 .thumb button{position:absolute;top:3px;right:3px;padding:0 6px;background:#fffd}
+.thumb .tag{position:absolute;left:3px;top:3px;background:#fffd;border-radius:4px;padding:0 5px;font-size:11px;font-weight:600}
 .thumb button.girar{right:auto;left:3px;top:auto;bottom:3px;font-size:15px;padding:2px 8px}
 .sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--c);margin:4px 0 -2px;grid-column:span 12}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -151,6 +152,7 @@ dialog::backdrop{background:#0006}
 .doc .sig .l1{display:inline-block;border-bottom:1px solid #000;padding:0 18px;font-style:italic}
 .doc figure{margin:6pt 0 18pt;text-align:center;break-inside:avoid}
 .doc figure img{max-width:10cm;max-height:7.5cm;border:1px solid #999}
+.doc figure .fig-lin{display:flex;justify-content:center;align-items:flex-end;gap:0.4cm}.doc figure .fig-lin+.fig-lin{margin-top:0.3cm}
 .doc figcaption{font-size:10pt;line-height:1.2;margin-top:2pt}
 .doc .pb{border-top:1px dashed #aab;margin:14pt 0 4pt;height:0}
 .hdr{display:grid;grid-template-columns:2.6cm 1fr auto;align-items:center;gap:8px;font-family:'Segoe UI','Segoe UI Web',system-ui,Arial,sans-serif;font-weight:700;color:var(--hc,#193DB1);font-size:10pt;line-height:1.25}
@@ -953,6 +955,13 @@ function textoExame(m){
 /* ================= Montagem do laudo (modelo de blocos) ================= */
 const T=text=>({text}),Bd=text=>({text,b:true}),It=text=>({text,i:true});
 // Legenda de figura: "Figura N:" sempre em negrito
+/* Fotos de uma figura (tamanhos em cm). Uma foto: até 10 × 7,5 cm. Duas ou mais: lado a lado, 2 por linha,
+   com a mesma altura na linha (até 7,5 cm) e no máximo 15,6 cm de largura somada (+ 0,4 cm entre elas). */
+const FIG_GAP=0.4;
+function layoutFig(b){const fs=(b.fotos||[b]).map(f=>({f,r:(f.w&&f.h)?f.w/f.h:4/3}));
+  if(fs.length===1){const{f,r}=fs[0],h=Math.min(7.5,10/r);return[[{f,w:h*r,h}]]}
+  const R=[];for(let i=0;i<fs.length;i+=2){const lin=fs.slice(i,i+2),sr=lin.reduce((a,x)=>a+x.r,0),h=Math.min(7.5,7.8*lin.length/sr);R.push(lin.map(({f,r})=>({f,w:h*r,h})))}
+  return R}
 const capRuns=c=>{const m=String(c||'').match(/^(Figuras? [^:]*:)([\s\S]*)$/);return m?[Bd(m[1]),T(m[2])]:[T(c||'')]};
 // Embalagem secundária (mochila, bolsa…) em que o item estava dentro do lacre: [nome, gênero]
 const EMB2=[['mochila','f'],['bolsa','f'],['sacola plástica','f'],['saco plástico','m'],['caixa de papelão','f'],['pochete','f']];
@@ -1053,14 +1062,18 @@ function montarLaudo0(c){
     return[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),...lista(arr)]};
   let fig=0;
   const refFig=(a,z)=>a===z?`Figura ${a}`:z===a+1?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
-  // fotos do lacre de entrada: cada foto ganha nº de figura na 1ª vez em que o seu lacre é citado
-  migrarFotosLacre(c);const FL=cfg.incluirFotos?(c.fotosLacre||[]).filter(f=>(c.materiais||[]).some(m=>m.id===f.mat)):[],numFig=new Map();
+  // fotos do lacre de entrada: as fotos de um mesmo material (frente, verso…) formam UMA figura, lado a lado,
+  // que ganha nº na 1ª vez em que o seu lacre é citado
+  migrarFotosLacre(c);const FL=[],numFig=new Map();
+  if(cfg.incluirFotos)(c.fotosLacre||[]).filter(f=>(c.materiais||[]).some(m=>m.id===f.mat)).forEach(f=>{let g=FL.find(x=>x.mat===f.mat);if(!g)FL.push(g={mat:f.mat,fotos:[]});g.fotos.push(f)});
+  FL.forEach(g=>g.fotos.sort((a,b)=>!!a.verso-!!b.verso)); // frente antes do verso
   const lfF=f=>{const m=c.materiais.find(x=>x.id===f.mat);return m?splitLacres(m.lacre):[]};
   const lacFig=(ls,base,todas)=>{const fs=FL.filter(f=>todas||lfF(f).some(l=>ls.includes(l)));const novas=fs.filter(f=>!numFig.has(f));let n=base;novas.forEach(f=>numFig.set(f,++n));
     const ns=fs.map(f=>numFig.get(f)).sort((a,b)=>a-b);let ref='';
     if(ns.length){const seq=ns.every((x,k)=>!k||x===ns[k-1]+1);ref=seq?refFig(ns[0],ns[ns.length-1]):'Figuras '+juntar(ns.map(String))}
     return{ref,novas}};
-  const imgLacre=(f,n)=>({t:'img',src:f.src,w:f.w,h:f.h,caption:(()=>{const l=lfF(f);return`Figura ${n}: Envelope de segurança como recebido${l.length?`, ${l.length>1?'lacres nºs':'lacre nº'} ${juntar(l)}`:''}.`})()});
+  const imgLacre=(g,n)=>({t:'img',fotos:g.fotos,caption:(()=>{const l=lfF(g),v=g.fotos.some(f=>f.verso),fr=g.fotos.some(f=>!f.verso);
+    return`Figura ${n}: Envelope de segurança como recebido${v?(fr?' (frente e verso)':' (verso)'):''}${l.length?`, ${l.length>1?'lacres nºs':'lacre nº'} ${juntar(l)}`:''}.`})()});
   // lacre com 2+ materiais: a Obs. com o lacre (e a foto do envelope) entra após o último material daquele lacre
   const grupoL=i=>lacres[i]?mats.map((_,j)=>j).filter(j=>lacres[j]&&chave[j]===chave[i]):[i];
   // embalagem secundária: itens seguidos marcados "mesma embalagem secundária do item anterior" formam um grupo
@@ -1077,9 +1090,9 @@ function montarLaudo0(c){
       if(forma==='todos'&&sub.length===ids.length)return pl?'Os materiais anteriormente descritos encontravam-se':'O material anteriormente descrito encontrava-se';
       return pl?`Os materiais ${juntar(sub.map(j=>`“${L[j]}”`))} encontravam-se`:`O material “${L[sub[0]]}” encontrava-se`};
     const ac=sub=>` acondicionado${sub.length>1?'s':''} no interior de `;
-    const refE=g=>{const n=g.fotos.length;if(!n)return'';const a=base+1;
-      g.fotos.forEach((f,k)=>imgs.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${a+k}: ${cap1(g.e.nc)} como recebid${g.e.g==='m'?'o':'a'}${n>1?` (${k+1}/${n})`:''}.`}));
-      base+=n;return` (${refFig(a,base)})`};
+    const refE=g=>{if(!g.fotos.length)return'';const a=++base; // todas as fotos da embalagem: uma figura só, lado a lado
+      imgs.push({t:'img',fotos:g.fotos,caption:`Figura ${a}: ${cap1(g.e.nc)} como recebid${g.e.g==='m'?'o':'a'}.`});
+      return` (Figura ${a})`};
     const lac=lacI>=0&&lacres[lacI];let novas=[];const R=[];
     const envR=()=>{const lf=lacFig(lacresL[lacI],base,forma==='todos');novas=lf.novas;return[...envLacres(lacresL[lacI],fitasL[lacI]),T(lf.ref?` (${lf.ref}).`:'.')]};
     if(gs.length===1&&gs[0].ids.length===ids.length){const g=gs[0];R.push(T(suj(ids)+ac(ids)+g.e.ind+refE(g)));
@@ -1092,15 +1105,14 @@ function montarLaudo0(c){
   const unidade=i=>{if(lacres[i])return grupoL(i);const g=grpE(i);return g?g.ids.filter(j=>!lacres[j]):[i]};
   mats.forEach((m,i)=>{
     const runs=[Bd(`Material “${L[i]}”.`),...String('  '+textoMaterial(m)).split(/(in natura)/).filter(Boolean).map(x=>x==='in natura'?It(x):T(x))]; // in natura em itálico
-    // referência à(s) figura(s) do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
-    const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
-    if(nf){const a=fig+1,z=fig+nf,ref=refFig(a,z);
-      const u=runs[runs.length-1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (${ref}).`} // logo após a descrição do material
+    // referência à figura do material no fim do parágrafo: "… (Figura 1)." (várias fotos do material = uma figura, lado a lado)
+    const nf=cfg.incluirFotos&&(m.fotos||[]).length?1:0;
+    if(nf){const u=runs[runs.length-1];u.text=String(u.text||'').replace(/\s*\.?\s*$/,'')+` (Figura ${fig+1}).`} // logo após a descrição do material
     const u=lacreUnico?null:unidade(i);
     const ai=u&&u.length===1&&(lacres[i]||grpE(i))?acond([i],'inline',lacres[i]?i:-1,fig+nf):null; // lacre/embalagem só deste material: no próprio parágrafo
     if(ai)runs.push(T(' '),...ai.runs);
     P(runs,{ind:'mat'});
-    if(cfg.incluirFotos)(m.fotos||[]).forEach((f,k)=>{fig++;B.push({t:'img',src:f.src,w:f.w,h:f.h,caption:`Figura ${fig}: Material “${L[i]}”${m.fotos.length>1?` (${k+1}/${m.fotos.length})`:''}.`})});
+    if(nf){fig++;B.push({t:'img',fotos:m.fotos,caption:`Figura ${fig}: Material “${L[i]}”.`})}
     if(ai)porFigs(ai);
     if(u&&u.length>1&&i===u[u.length-1]){const o=acond(u,'obs',lacres[i]?i:-1,fig);P([Bd('Obs.: '),...o.runs],{ind:'mat'});porFigs(o)}
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
@@ -1480,8 +1492,7 @@ function blockHTML(b){
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
     case 'nota':return `<p class="nota">${runsHTML(b.runs)}</p>`;
     case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map((c,j)=>`<td${b.align&&b.align[j]==='left'?' class="l"':''}>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    case 'img':{let st='';if(b.w&&b.h){const wc=Math.min(10,7.5*b.w/b.h);st=` style="width:${wc.toFixed(2)}cm;height:${(wc*b.h/b.w).toFixed(2)}cm"`} // tamanho fixo: a prévia mede a página antes de a foto carregar
-      return `<figure><img src="${b.src}" alt=""${st}><figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`}
+    case 'img':return `<figure>${layoutFig(b).map(lin=>`<div class="fig-lin">${lin.map(x=>`<img src="${x.f.src}" alt="" style="width:${x.w.toFixed(2)}cm;height:${x.h.toFixed(2)}cm">`).join('')}</div>`).join('')}<figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`; // tamanho fixo: a prévia mede a página antes de a foto carregar
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null,previaPendente=false;
@@ -1956,9 +1967,11 @@ function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
 function fotosLacreHTML(m,i){if(ehObj(m))return'';migrarFotosLacre(caso);
   if(m.lacreIgual)return`<div class="hint">Foto do lacre: fica no item do envelope (mesmo lacre do item anterior).</div>`;
-  const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
-  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
-    <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${F.length?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}"></div>`}
+  const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id),temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
+  // frente e verso saem no laudo lado a lado, numa figura só
+  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
+    <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${temF?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}">
+    ${temF&&!temV?`<div class="drop" data-drop="V${i}" style="min-height:0;padding:8px" title="Sai no laudo ao lado da foto da frente, com a mesma legenda">🔄 Foto do verso do envelope</div><input type="file" accept="image/*" hidden data-file="V${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="V${i}">`:''}</div>`}
 
 function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
   if(!u.g&&!u.kg)return `<label>Balança</label><div class="bal-auto">🧪 Sem pesagem${(caso.materiais||[]).some(liqVol)?' <small>(itens líquidos: volume medido em proveta)</small>':''}</div>`;
@@ -2195,11 +2208,12 @@ function girarFoto(i,k){const f=i==='L'?(caso.fotosLacre||[])[k]:i==='E'?(caso.f
     const g=girar(cv,90);f.src=g.toDataURL('image/jpeg',0.92);f.w=g.width;f.h=g.height;renderItens();alterado()};
   img.src=f.src}
 async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
+  const verso=String(i).startsWith('V');if(verso)i='L'+String(i).slice(1); // verso do envelope do lacre
   const lac=String(i).startsWith('L'),emb=String(i).startsWith('E'),idx=lac||emb?+String(i).slice(1):+i,m=caso.materiais[idx];if(!m)return;
   const dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):emb?(caso.fotosEmb2=caso.fotosEmb2||[]):m.fotos;
   for(const f of imgs){try{const o=await carregarImagem(f);if(emb)o.mat=m.id;
-      if(lac){o.mat=m.id;
-        if(!splitLacres(m.lacre).length){setStatus('Procurando o código de barras na foto…');const cod=await lerCodigoImagem(f).catch(()=>null); // campo vazio: tenta ler o nº na foto
+      if(lac){o.mat=m.id;if(verso)o.verso=true;
+        if(!verso&&!splitLacres(m.lacre).length){setStatus('Procurando o código de barras na foto…');const cod=await lerCodigoImagem(f).catch(()=>null); // campo vazio: tenta ler o nº na foto
           if(cod&&cod.length>=5){m.lacre=cod;aviso(`Lacre ${cod} lido na foto. Confira o número.`)}
           else aviso('Não consegui ler o código de barras na foto. Use "📷 Ler" (câmera ao vivo) ou digite o número do lacre.',true)}}
       dest.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
@@ -2507,7 +2521,7 @@ function escolherFoto(i){
   const ov=document.createElement('div');ov.id='fotoOv';
   ov.style.cssText='position:fixed;inset:0;z-index:210;background:#0008;display:flex;align-items:flex-end;justify-content:center';
   ov.innerHTML=`<div style="background:#fff;width:100%;max-width:520px;border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px">
-    <b style="text-align:center;color:var(--c)">${String(i).startsWith('L')?'Foto do lacre do item '+letra(+String(i).slice(1)):'Foto do item '+letra(+i)}</b>
+    <b style="text-align:center;color:var(--c)">${String(i).startsWith('V')?'Verso do envelope do item '+letra(+String(i).slice(1)):String(i).startsWith('L')?'Foto do lacre do item '+letra(+String(i).slice(1)):'Foto do item '+letra(+i)}</b>
     <button type="button" data-o="cam" style="font-size:17px;padding:14px">📷 Tirar foto com a câmera</button>
     <button type="button" data-o="gal" style="font-size:17px;padding:14px">🖼️ Escolher da galeria</button>
     <button type="button" data-o="x" class="sec2" style="font-size:16px;padding:12px;background:#eef1f7;color:#333">Cancelar</button></div>`;
@@ -3352,9 +3366,10 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
       case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
         const row=(cells,hdr)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:!hdr&&b.align&&b.align[j]||'center',line:240,sz:22})}</w:tc>`).join('')}</w:tr>`;
         return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${b.nota?'':xp([],{line:240})}`}
-      case 'img':{const ext=b.src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(b.src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
-        const[cw,ch]=fit(b.w,b.h,10*360000,7.5*360000);
-        return xp([{raw:xdrawing(rid,cw,ch,'Foto')}],{align:'center',line:240,before:120,keepNext:true})+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:360})} // 1 linha em branco (18 pt) após a legenda
+      case 'img':{const foto=x=>{const src=x.f.src,ext=src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
+          return{raw:xdrawing(rid,Math.round(x.w*360000),Math.round(x.h*360000),'Foto')}};
+        // fotos da mesma figura lado a lado: na mesma linha, separadas por dois espaços largos
+        return layoutFig(b).map((lin,k)=>xp(lin.flatMap((x,j)=>j?[{text:'\u2003\u2003'},foto(x)]:[foto(x)]),{align:'center',line:240,before:k?60:120,keepNext:true})).join('')+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:360})} // 1 linha em branco (18 pt) após a legenda
       case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
         return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
     }return''}).join('');
@@ -3496,10 +3511,13 @@ async function montarPdf(d){
           cs.forEach((ls,j)=>{let yy=y+2+(h-4-ls.length*lh)/2;ls.forEach(l=>{escreverLinha(l,x+4,yy+sz*0.8+(lh-sz)/2,sz,cs.hdr||!b.align?'center':b.align[j]||'center');yy+=lh});x+=cols[j]});y+=h;linha(x0,y,x0+tw,y,bottom)};
         const hdr=celulas(b.header.map(h=>[T(h)]));hdr.hdr=true;cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
         b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
-      case 'img':{const k=await img(b.src),im=imgs[k];const f=Math.min(100*MM/im.w,75*MM/im.h);const w=im.w*f,h=im.h*f;
-        const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+h+2+capL.length*12);y+=6;const x=ML+(CW-w)/2;
-        ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);
-        y+=h+2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=18;break} // 1 linha em branco após a legenda
+      case 'img':{const CM=10*MM,lins=layoutFig(b),hs=lins.map(l=>l[0].h*CM),G=FIG_GAP*CM,hT=hs.reduce((a,h)=>a+h,0)+(lins.length-1)*0.3*CM; // fotos da figura lado a lado
+        const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+hT+2+capL.length*12);y+=6;
+        for(const[li,lin] of lins.entries()){const h=hs[li],lw=lin.reduce((a,x)=>a+x.w*CM,0)+G*(lin.length-1);let x=ML+(CW-lw)/2;
+          for(const fo of lin){const k=await img(fo.f.src),w=fo.w*CM;
+            ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);x+=w+G}
+          y+=h+(li<lins.length-1?0.3*CM:0)}
+        y+=2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=18;break} // 1 linha em branco após a legenda
       case 'sig':{const sz=12,lh=sz*1.2;cabe(24+lh*4);y+=24;const l1='Assinado Digitalmente',w1=pdfLarg(l1,false,sz)+36;
         txt(ML+(CW-pdfLarg(l1,false,sz))/2,y+sz*0.85,l1,false,true,sz);linha(ML+(CW-w1)/2,y+lh,ML+(CW+w1)/2,y+lh,0.75);y+=lh;
         [[b.nome,true],[b.cargo,false],['Matrícula '+b.mat,false]].forEach(([t,n])=>{t=String(t||'');txt(ML+(CW-pdfLarg(t,n,sz))/2,y+sz*0.85,t,n,false,sz);y+=lh});break}
