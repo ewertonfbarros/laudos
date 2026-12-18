@@ -33,9 +33,9 @@ function estTecnicas(m, comp, semPad) { // semPad: sem os exames adicionais do l
     textos = textosExames(m, comp); // solventes: solubilidade e FTIR
   }
   (m.exAdic || []).forEach(x => textos.push(typeof x === 'string' ? x : JSON.stringify(x)));
-  // exames adicionais marcados por alíquota (CCD, GC-MS), só nos exames complementares
+  // exames adicionais marcados por alíquota (CCD, GC-MS, LC-MS/MS), só nos exames complementares
   if (comp && typeof EX_ADIC !== 'undefined') (m.aliq || []).forEach(al => EX_ADIC.forEach(x => { if (al && al.ex && al.ex[x.id]) textos.push(x.texto); }));
-  // laudo padrão: CCD e GC-MS marcados no material valem para todas as alíquotas
+  // laudo padrão: CCD, GC-MS e LC-MS/MS marcados no material valem para todas as alíquotas
   if (!comp && !semPad && typeof EX_ADIC !== 'undefined' && !m.semExame && m.tipo !== 'objeto' && m.exPad) EX_ADIC.forEach(x => { if (m.exPad[x.id]) textos.push(x.texto); });
   const t = textos.join(' ');
   return EST_TECNICAS.filter(([, re]) => re.test(t)).map(([n]) => n);
@@ -43,7 +43,7 @@ function estTecnicas(m, comp, semPad) { // semPad: sem os exames adicionais do l
 
 /* Exames realizados = alíquotas × técnicas (cada técnica conta como um exame; o colorimétrico conta 1, mesmo com vários reagentes).
    Modo padrão: alíquotas pela amostragem hipergeométrica (ou o nº informado); complementar: um por tubo.
-   CCD e GC-MS marcados por alíquota (complementar) contam só nas alíquotas marcadas; no padrão, marcados no material, contam em todas. Sem exame = 0. */
+   CCD, GC-MS e LC-MS/MS marcados por alíquota (complementar) contam só nas alíquotas marcadas; no padrão, marcados no material, contam em todas. Sem exame = 0. */
 /* Alíquotas retiradas para exame: modo padrão pela amostragem hipergeométrica (ou o nº informado no material;
    planta in natura também, sobre os espécimes); complementar: um por tubo recebido; sem exame = 0. */
 function estNumAliq(m, comp) {

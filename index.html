@@ -924,10 +924,11 @@ const valoresSub=(m,sid,c)=>divAl(m,c)?aliqsDe(m).map((_,k)=>resAliq(m,k,sid)):[
 const algumP=(m,sid,c)=>valoresSub(m,sid,c).includes('P'); // positivo no material ou em ao menos uma alíquota
 const divIguais=m=>{const A=aliqsDe(m);return Object.keys(m.res||{}).filter(id=>m.res[id]).every(id=>A.every((_,k)=>resAliq(m,k,id)===resAliq(m,0,id)))};
 const semPosAl=m=>divAl(m)&&aliqsDe(m).some((_,k)=>!Object.keys(m.res||{}).some(id=>resAliq(m,k,id)==='P')); // alguma alíquota sem positivo
-// Exames adicionais por alíquota (só exames complementares): CCD e GC-MS, marcados em m.aliq[k].ex
+// Exames adicionais por alíquota (só exames complementares): CCD, GC-MS e LC-MS/MS, marcados em m.aliq[k].ex
 const EX_ADIC=[
   {id:'ccd',rotulo:'CCD',texto:'à cromatografia em camada delgada (CCD)'},
-  {id:'gcms',rotulo:'GC-MS',texto:'à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), em cromatógrafo modelo 7890 A da marca AGILENT TECHNOLOGIES acoplado a espectrômetro de massas modelo 5975 C da marca AGILENT TECHNOLOGIES'}];
+  {id:'gcms',rotulo:'GC-MS',texto:'à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), em cromatógrafo modelo 7890 A da marca AGILENT TECHNOLOGIES acoplado a espectrômetro de massas modelo 5975 C da marca AGILENT TECHNOLOGIES'},
+  {id:'lcms',rotulo:'LC-MS/MS',texto:'à cromatografia líquida de alta eficiência acoplada à espectrometria de massas sequencial (LC-MS/MS), em sistema da marca Shimadzu, modelo LCMS-8045, equipado com analisador de massas do tipo triplo quadrupolo (QqQ), bomba cromatográfica LC-40D XS, amostrador automático SIL-40C XS e forno de coluna CTO-40S'}];
 const exAliq=(m,k,c)=>{if(!ehComp(c)||!m||ehObj(m))return[];const a=aliqsDe(m)[k];return EX_ADIC.filter(x=>a&&a.ex&&a.ex[x.id]).map(x=>x.id)};
 // laudo padrão: CCD e GC-MS marcados no material (m.exPad), valendo para todas as alíquotas; entram no item 4 junto com os demais exames
 const exPad=(m,c)=>ehComp(c)||!m||ehObj(m)||m.semExame?[]:EX_ADIC.filter(x=>m.exPad&&m.exPad[x.id]).map(x=>x.id);
@@ -1221,7 +1222,7 @@ function montarLaudo0(c){
   const apPlanta=(l,pa)=>{const ms=l.map(x=>mats[L.indexOf(x)]),nE=ms.reduce((a,m)=>a+Math.max(1,parseInt(m.qtd)||1),0),fa=pa?'as':'a';
     return[T(`, constituíd${fa} por fragmentos de folhas${ms.every(plInflor)?' e inflorescências':''} coletados ${nE>1?'dos espécimes vegetais':'do espécime vegetal'} e previamente sec${fa} em estufa,`)]};
   gE.forEach(g=>{const sj=g.ra?sujResqAl(g.l):g.ro?sujResq(g.l):comp?sujeito(g.l):sujeitoNum(g.l);P([...sj.runs,...(g.pt?apPlanta(g.l,sj.pa):[]),T(sj.ro?' foram submetidos ':sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
-  if(comp){ // exames adicionais (CCD, GC-MS) marcados por alíquota
+  if(comp){ // exames adicionais (CCD, GC-MS, LC-MS/MS) marcados por alíquota
     const inteiros=[],parciais=[]; // material com todas as alíquotas iguais entra junto com outros materiais; senão, alíquotas listadas
     mats.forEach((m,i)=>{if(ehObj(m))return;const A=aliqsDe(m),gs=[];
       A.forEach((_,k)=>{const ex=exAliq(m,k,c);if(!ex.length)return;const key=ex.join('+');let g=gs.find(x=>x.key===key);if(!g)gs.push(g={key,al:[]});g.al.push(k)});
@@ -1468,6 +1469,7 @@ function montarLaudo0(c){
    [Bd('ESPECTROSCOPIA NO INFRAVERMELHO COM TRANSFORMADA DE FOURIER (FTIR):'),T(' É uma ferramenta analítica versátil aplicada às determinações qualitativas ou quantitativas de substâncias moleculares de todos os tipos, na qual é medida a absorção de radiação na faixa do espectro do infravermelho através das vibrações moleculares (SKOOG, D. A., '),It('et al.'),T(', 2009).')],
    ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
+   ...(usaExAdic(c,'lcms')?[[Bd('CROMATOGRAFIA LÍQUIDA DE ALTA EFICIÊNCIA ACOPLADA À ESPECTROMETRIA DE MASSAS SEQUENCIAL (LC-MS/MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia líquida e, em seguida, ionizados e analisados em espectrômetro de massas do tipo triplo quadrupolo, no qual íons precursores selecionados são fragmentados e os íons-produto resultantes são monitorados, sendo as substâncias identificadas pelo tempo de retenção e pelas transições de massas (íon precursor/íons-produto), por comparação com material de referência. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia líquida como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando sujeitos a confirmações com exames definitivos, com a devida corroboração dos resultados.')],
    ...COLORIM.filter(x=>x.re.test(txEx)).map(x=>x.runs),
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2025).')],
@@ -1929,8 +1931,8 @@ function itemHTML(m,i){
          <div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div></div>`:`
        <div class="c12"><label>Resultado (clique para alternar: positivo → negativo → nenhum)</label><div class="chips">${chips}</div>
          <div class="hint">Os exames do laudo são incluídos conforme as substâncias marcadas.</div>
-         ${aceitaSint(m)&&m.res&&m.res.nbome?`<div class="grid" style="margin-top:6px">${sel('nbome','Qual NBOMe','c4',[['','— escolha —'],...NBOME.map(x=>[x.id,x.nome]),['outra','Outra (digitar)']])}${m.nbome==='outra'?mk('nbomeOutro','Nome da NBOMe','c6','placeholder="ex.: 25I-NBOH"'):''}<div class="c12 hint">${NBOME.some(x=>x.id===m.nbome)?'Lista F2 (citada no item 6), com o nome químico no item 5.':m.nbome==='outra'?'Fora da lista nominal: sai só o nome digitado, sem citar lista no item 6.':''} Marque o GC-MS em exames adicionais.</div></div>`:''}
-         ${aceitaSint(m)&&m.res&&m.res.sint?`<div class="grid" style="margin-top:6px">${mk('sintNome','Nome da droga sintética (como sai no laudo)','c6','placeholder="ex.: 4-CMC (4-cloro-metcatinona)"')}${sel('sintArt','Artigo','c2',[['o','o'],['a','a']])}${sel('sintLista','Lista da 344/98','c4',SINT_LISTAS)}<div class="c12 hint">Marque o GC-MS em exames adicionais.</div></div>`:''}
+         ${aceitaSint(m)&&m.res&&m.res.nbome?`<div class="grid" style="margin-top:6px">${sel('nbome','Qual NBOMe','c4',[['','— escolha —'],...NBOME.map(x=>[x.id,x.nome]),['outra','Outra (digitar)']])}${m.nbome==='outra'?mk('nbomeOutro','Nome da NBOMe','c6','placeholder="ex.: 25I-NBOH"'):''}<div class="c12 hint">${NBOME.some(x=>x.id===m.nbome)?'Lista F2 (citada no item 6), com o nome químico no item 5.':m.nbome==='outra'?'Fora da lista nominal: sai só o nome digitado, sem citar lista no item 6.':''} Marque o GC-MS ou o LC-MS/MS em exames adicionais.</div></div>`:''}
+         ${aceitaSint(m)&&m.res&&m.res.sint?`<div class="grid" style="margin-top:6px">${mk('sintNome','Nome da droga sintética (como sai no laudo)','c6','placeholder="ex.: 4-CMC (4-cloro-metcatinona)"')}${sel('sintArt','Artigo','c2',[['o','o'],['a','a']])}${sel('sintLista','Lista da 344/98','c4',SINT_LISTAS)}<div class="c12 hint">Marque o GC-MS ou o LC-MS/MS em exames adicionais.</div></div>`:''}
          ${comp&&aliqsDe(m).length>1?`<div class="div-al"><label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="divAliq" data-rr ${m.divAliq?'checked':''}> Resultados divergentes entre alíquotas</label>${m.divAliq?tabelaDiv(m,i):''}</div>`:''}
          ${comp?tabelaExAdic(m,i):`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${x.id}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`}
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
@@ -1941,7 +1943,7 @@ function itemHTML(m,i){
          ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}`:''}</div>`:''}`}`}
      </div></div></div>`;
 }
-// exames adicionais por alíquota (CCD, GC-MS): uma linha por exame, uma coluna por alíquota
+// exames adicionais por alíquota (CCD, GC-MS, LC-MS/MS): uma linha por exame, uma coluna por alíquota
 function tabelaExAdic(m,i){const L=letra(i),A=aliqsDe(m);
   return `<div class="div-al"><label style="margin-top:6px">Exames adicionais (marque as alíquotas submetidas)</label><div class="div-tab"><table><thead><tr><th></th>${A.map((_,k)=>`<th>${rotAliq(L,k,A.length)}</th>`).join('')}</tr></thead><tbody>${EX_ADIC.map(x=>`<tr><td>${x.rotulo}</td>${A.map((_,k)=>`<td><input type="checkbox" data-exal="${x.id}" data-mi="${i}" data-k="${k}" ${exAliq(m,k).includes(x.id)?'checked':''} title="${rotAliq(L,k,A.length)}: ${x.rotulo}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`}
 // tabela dos resultados divergentes: uma linha por substância marcada, uma coluna por alíquota
