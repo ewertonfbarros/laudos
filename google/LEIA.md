@@ -167,3 +167,16 @@ Só entram no app online as contas autorizadas. Gestores (`GESTORES`) e `PERITOS
 - O gestor também pode **Incluir** um e-mail @politec.mt.gov.br direto e **Remover** o acesso. Quem é removido para de enviar e receber; os laudos dessa conta continuam no Drive e no aparelho, aguardando envio, e o app mostra o botão **Pedir acesso**.
 - A situação de cada conta fica 2 minutos em cache no servidor: uma aprovação pode levar até 2 minutos para valer.
 - Servidor publicado com esta função: implantação **Versão 6**.
+
+## Envio em partes e novas tentativas (conexão instável, ex.: iPhone)
+
+No iPhone, a janela do Google fica numa aba em segundo plano e a conexão pode cair no meio de um envio grande
+(erro "NetworkError: Falha na conexão devido a HTTP 0").
+
+- Fotos e Word/PDF maiores que 256 KB vão em partes (ação `parteSalvar`); o servidor junta as partes (guardadas 6 horas
+  no cache) em `fotoSalvar`/`documentoSalvar`. Servidor sem `parteSalvar`: o app manda inteiro, como antes.
+- Cada pedido que cai por falha de rede é repetido mais 2 vezes (após 3 s e 8 s).
+- Um laudo ou arquivo que falha não segura os outros: o app segue para o próximo e tenta o que falhou a cada 2 minutos.
+  Depois de 3 laudos seguidos com a conexão caindo, para e tenta de novo mais tarde.
+- A barra de status e Configurações → Conta institucional mostram quantos itens (laudos e Word/PDF) aguardam e o último erro.
+- Exige publicar o `Codigo.gs` atualizado como **Nova versão** da mesma implantação (preservando `PASTA_RAIZ_ID`, `GESTORES` e `PERITOS` do editor).
