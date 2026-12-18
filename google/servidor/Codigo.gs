@@ -74,6 +74,7 @@ const ACOES_ = {
   fotoSalvar: fotoSalvar_,
   fotoLer: fotoLer_,
   documentoSalvar: documentoSalvar_,
+  parteSalvar: parteSalvar_,
   pulso: pulso_,
   aparelhosListar: aparelhosListar_
 };
@@ -245,7 +246,7 @@ function fotosFaltando_(u, d) {
   return { faltando: hs.filter(function (h) { return !pasta.getFilesByName(h).hasNext(); }) };
 }
 function fotoSalvar_(u, d) {
-  const h = hashValido_(d.hash), dados = String(d.dados || '');
+  const h = hashValido_(d.hash), dados = d.partes ? juntarPartes_(u, d.partes) : String(d.dados || '');
   const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+\/=]+)$/.exec(dados);
   if (!m) throw new Error('foto inválida');
   if (dados.length > LIMITE_FOTO) throw new Error('foto grande demais');
@@ -269,7 +270,7 @@ const LIMITE_DOC = 30 * 1024 * 1024;
 function documentoSalvar_(u, d) {
   const nome = String(d.nome || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 150);
   if (!nome || !/\.(docx|pdf|zip)$/i.test(nome)) throw new Error('nome de arquivo inválido');
-  const b64 = String(d.dados || '');
+  const b64 = d.partes ? juntarPartes_(u, d.partes) : String(d.dados || '');
   if (!/^[A-Za-z0-9+\/=]+$/.test(b64)) throw new Error('arquivo inválido');
   if (b64.length > LIMITE_DOC) throw new Error('arquivo grande demais');
   const mime = /\.pdf$/i.test(nome) ? 'application/pdf' : /\.zip$/i.test(nome) ? 'application/zip'
@@ -281,6 +282,36 @@ function documentoSalvar_(u, d) {
     registrar_(u.email, 'documentoSalvar', nome, u.email, 'gravado', d.aparelho);
     return { gravado: nome };
   });
+}
+
+/* ================= Envio em partes (fotos e Word/PDF grandes) =================
+   Com conexão instável (ex.: iPhone com a janela do Google em segundo plano), um envio grande cai no meio.
+   O app manda o conteúdo em partes de até 256 KB (ação parteSalvar, que pode ser repetida sem problema) e depois
+   chama fotoSalvar/documentoSalvar com { partes: { chave, n } } no lugar de "dados". As partes ficam 6 horas no cache
+   (cada valor do cache aceita até 100 KB, por isso cada parte é guardada em pedaços menores). */
+const PARTE_MAX = 300 * 1024, PARTES_MAX = 200, PEDACO_CACHE = 90000, PARTE_TTL = 21600;
+function chaveParte_(u, chave, i) { return 'parte:' + u.email + ':' + hashValido_(chave) + ':' + i; }
+function parteSalvar_(u, d) {
+  const n = Number(d.n), i = Number(d.i), dados = String(d.dados || '');
+  if (!(n >= 1 && n <= PARTES_MAX && i >= 0 && i < n && Math.floor(i) === i)) throw new Error('parte inválida');
+  if (!dados || dados.length > PARTE_MAX) throw new Error('parte grande demais');
+  const k = chaveParte_(u, d.chave, i), vals = {}, qtd = Math.ceil(dados.length / PEDACO_CACHE);
+  for (let j = 0; j < qtd; j++) vals[k + ':' + j] = dados.slice(j * PEDACO_CACHE, (j + 1) * PEDACO_CACHE);
+  vals[k] = String(qtd);
+  CacheService.getScriptCache().putAll(vals, PARTE_TTL);
+  return { i: i };
+}
+function juntarPartes_(u, p) {
+  const n = Number(p && p.n), c = CacheService.getScriptCache(), out = [];
+  if (!(n >= 1 && n <= PARTES_MAX)) throw new Error('partes inválidas');
+  for (let i = 0; i < n; i++) {
+    const k = chaveParte_(u, p.chave, i), qtd = Number(c.get(k));
+    if (!qtd) throw new Error('parte ' + (i + 1) + ' de ' + n + ' não chegou; tente de novo');
+    const ks = []; for (let j = 0; j < qtd; j++) ks.push(k + ':' + j);
+    const v = c.getAll(ks);
+    for (let j = 0; j < qtd; j++) { if (v[ks[j]] == null) throw new Error('parte ' + (i + 1) + ' de ' + n + ' incompleta; tente de novo'); out.push(v[ks[j]]); }
+  }
+  return out.join('');
 }
 
 /* ================= Catálogo único da equipe (só o gestor altera) ================= */

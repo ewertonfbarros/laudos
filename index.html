@@ -2340,7 +2340,10 @@ async function gerarVarios(tipo,acao){
     for(const f of files)await Nuvem.documento(f,f.name);
     await marcarGerado(docs.map(x=>x.id));sairSelecao();
     setStatus(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (pasta documentos).`);
-    alert(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (Laudos › documentos › seu e-mail).\n\nSem internet, sobem sozinhos quando a conexão voltar.`);return}
+    const nv=window.Nuvem?.estado||{};
+    alert(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (Laudos › documentos › seu e-mail).\n\n`+(!navigator.onLine?'Sem internet: sobem sozinhos quando a conexão voltar.'
+      :nv.precisaLogin?'Para enviar, toque em "Entrar no Google" no topo da tela.'
+      :'O envio começa agora. Se a conexão cair, o app mostra o erro na barra de status e tenta de novo sozinho a cada 2 minutos.'));return}
   if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id));files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
 }
 async function entregarVarios(files,acao){
