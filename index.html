@@ -417,7 +417,7 @@ const DEFAULT_CFG={
     {id:'mda',rotulo:'MDA',pos:'MDA (3,4-metilenodioxianfetamina)',neg:'MDA (3,4-metilenodioxianfetamina)',controlada:true,disc:'o MDA (3,4-metilenodioxianfetamina) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'lsd',rotulo:'LSD',pos:'LSD (dietilamida do ácido lisérgico)',neg:'LSD (dietilamida do ácido lisérgico)',controlada:true,disc:'o LSD (dietilamida do ácido lisérgico) está incluído na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
     {id:'psilo',rotulo:'Psilocina',pos:'psilocina (4-hidroxi-N,N-dimetiltriptamina)',neg:'psilocina (4-hidroxi-N,N-dimetiltriptamina)',controlada:true,disc:'a PSILOCINA e a PSILOCIBINA estão incluídas na Lista F2 de substâncias psicotrópicas de uso proscrito no Brasil'},
-    // drogas sintéticas (microselos e comprimidos): o nome que sai no laudo vem dos campos do material (ver expandirSint)
+    // drogas sintéticas (microselos, comprimidos e pó): o nome que sai no laudo vem dos campos do material (ver expandirSint)
     {id:'nbome',rotulo:'NBOMe',pos:'NBOMe',neg:'NBOMe',controlada:true,sintetica:true,disc:''},
     {id:'sint',rotulo:'Outra droga sintética',pos:'droga sintética',neg:'droga sintética',controlada:true,sintetica:true,disc:''},
     {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.'},
@@ -529,7 +529,7 @@ const NBOME=[
   ['25T7','2-(4-tiopropil-2,5-dimetoxi-fenil)-N-[(2-metoxifenil)metil]etanoamina'],
   ['30C','2-(4-cloro-2,5-dimetoxifenil)-N-(3,4,5-trimetoxibenzil)etan-1-amina']].map(([c,q])=>({id:c,nome:c+'-NBOMe',quim:q}));
 const SINT_LISTAS=[['F1','F1'],['F2','F2'],['F3','F3'],['B1','B1'],['','não consta nas listas']];
-const aceitaSint=m=>!!m&&(m.tipo==='microselo'||m.tipo==='comprimido');
+const aceitaSint=m=>!!m&&(m.tipo==='microselo'||m.tipo==='comprimido'||m.tipo==='solido'); // NBOMe e outra droga sintética: microselo, comprimido e pó/pedra/sólido
 /* NBOMe e "outra droga sintética": cada material traz o nome específico. Para o laudo e as estatísticas, a substância genérica
    vira uma substância própria por nome (ex.: id "nbome:25I"), com o texto e a lista da 344 — assim agrupam e saem como as demais. */
 function expandirSint(c){
@@ -2119,7 +2119,7 @@ function onEdit(e){
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
-    if(k==='tipo'&&!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint} // NBOMe/droga sintética: só microselos e comprimidos
+    if(k==='tipo'&&!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint} // NBOMe/droga sintética: só microselos, comprimidos e pó
     if((k==='tipoMassa'||k==='resqChk')&&!aceitaSolv(m)&&m.res)cfg.subs.filter(s=>s.solvente).forEach(s=>{delete m.res[s.id];if(m.prelim)delete m.prelim[s.id]}); // deixou de ser resquício: tira os solventes
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
