@@ -256,6 +256,26 @@ window.Nuvem = (() => {
     if (n) return `Drive da instituição: ${n} laudo(s) aguardando envio${navigator.onLine ? '' : ' (sem internet)'}.`;
     return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
   }
+  /* Laudos deste perito gravados quando o nome dele estava vazio nas Configurações (ou só no outro aparelho):
+     recebem o nome e a matrícula de agora e vão de novo para o Drive, para o painel do gestor e as estatísticas
+     mostrarem o nome e não o e-mail. Só preenche o que estiver vazio; uma vez por nome a cada abertura do app. */
+  let carimbadoCom = null;
+  async function carimbarAntigos() {
+    const nome = (typeof cfg === 'object' && String(cfg.perito || '').trim()) || '';
+    if (!nome || carimbadoCom === nome) return;
+    for (const x of indice) {
+      const c = await DB.get('caso:' + x.id);
+      if (!c || String(c.perito || '').trim()) continue;
+      c.perito = nome; c.matricula = String(cfg.matricula || '').trim();
+      c.atualizadoEm = (c.atualizadoEm || Date.now()) + 1; // +1 ms: vai ao Drive como versão nova sem mudar a ordem da lista
+      await DB.set('caso:' + c.id, c);
+      if (typeof caso === 'object' && caso && caso.id === c.id) { caso.perito = c.perito; caso.matricula = c.matricula; caso.atualizadoEm = c.atualizadoEm; }
+      const i = indice.findIndex(y => y.id === c.id); if (i >= 0 && typeof entradaIndice === 'function') indice[i] = entradaIndice(c);
+      est.pend[c.id] = c.atualizadoEm;
+    }
+    await DB.set('indice', indice); await salvarEst();
+    carimbadoCom = nome;
+  }
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
@@ -263,6 +283,7 @@ window.Nuvem = (() => {
     if (!navigator.onLine) { if (qtdPend()) setStatus(situacao()); return; }
     enviando = true; let n = 0, recebidos = 0; const conflitos = [];
     try {
+      if (!soEnvio) await carimbarAntigos();
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id], c = await DB.get('caso:' + id);
         if (c) {
@@ -516,7 +537,13 @@ window.Nuvem = (() => {
   function renderEquipe(msg) {
     const box = dlgEq.querySelector('#eqBody');
     const peritos = [...new Set(eqCasos.map(c => c._dono))].sort();
-    const nomes = {}; eqCasos.forEach(c => { nomes[c._dono] = nomePerito(c); });
+    // nome de cada perito: o do laudo mais recente que tem nome (laudos antigos podem estar sem nome); sem nenhum, o e-mail
+    const nomes = {}, quandoNome = {};
+    eqCasos.forEach(c => {
+      const n = String(c.perito || '').trim(), t = c.atualizadoEm || 0;
+      if (n && (!quandoNome[c._dono] || t > quandoNome[c._dono])) { nomes[c._dono] = n; quandoNome[c._dono] = t; }
+      else if (!nomes[c._dono]) nomes[c._dono] = nomePerito(c);
+    });
     const termos = eqFiltro.busca.toLowerCase().split(/\s+/).filter(Boolean);
     const lista = eqCasos.filter(c => (!eqFiltro.perito || c._dono === eqFiltro.perito) && (!eqFiltro.de || dataRef(c) >= eqFiltro.de) && (!eqFiltro.ate || dataRef(c) <= eqFiltro.ate)
       && termos.every(t => [c.numero, c.protocolo, c.investigados, c.municipio, nomes[c._dono], c._dono].join(' ').toLowerCase().includes(t)))
