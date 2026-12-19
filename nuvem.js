@@ -87,6 +87,10 @@ window.Nuvem = (() => {
   // iPhone/iPad (e navegadores que bloqueiam a moldura): depois da 1ª falha nesta abertura do app,
   // não tenta mais a moldura; o perito toca em "Entrar no Google" e a janela fica aberta enquanto o app está aberto.
   let molduraFalhou = false;
+  // App instalado pelo ícone da tela inicial (iPhone): a janela do Google abre POR CIMA do app e não dá para voltar a ele
+  // com ela aberta. Então ela fecha sozinha ao terminar o envio; quando houver algo novo, o perito toca em "Entrar no Google".
+  const instalado = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const janelaAberta = () => !!(con && con.modo === 'janela' && !con.el.closed);
   async function chamar(acao, dados) {
     if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
     const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
@@ -332,6 +336,7 @@ window.Nuvem = (() => {
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
+    if (instalado && molduraFalhou && !janelaAberta() && !qtdPend() && !docsNaFila && !est.pessoalPend) return; // nada a enviar: não pede para entrar no Google só para procurar novidades
     if (soEnvio && !qtdPend() && !docsNaFila && !est.pessoalPend) return;
     if (!navigator.onLine) { if (qtdPend() || docsNaFila) setStatus(situacao()); return; }
     enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0; const conflitos = [];
@@ -387,7 +392,7 @@ window.Nuvem = (() => {
     } finally {
       await pulsar().catch(() => {});
       enviando = false;
-      if (con && con.modo === 'janela' && !qtdPend() && !docsNaFila && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
+      if (con && con.modo === 'janela' && !qtdPend() && !docsNaFila && (!molduraFalhou || instalado)) fechar(); // a janela de login só fica aberta enquanto precisa (no app instalado do iPhone ela tampa o app: fecha ao terminar)
       atualizarCfg(); atualizarBotao();
       if (typeof renderLembreteBackup === 'function') renderLembreteBackup(); // laudo há mais de 1 hora sem ir para o Drive
       if ((qtdPend() || docsNaFila) && !ultimoErro) agendar(3000);

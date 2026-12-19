@@ -19,7 +19,7 @@ else {
       .api(d.acao, d.dados);
   });
   app.postMessage({ tipo: 'pronto', modo: MODO }, ORIGEM);
-  st('Conectado. ' + (MODO === 'janela' ? 'Volte para o app de laudos e deixe esta aba aberta enquanto usa o app: é por ela que os laudos vão para o Drive. Se ela for fechada, o app pede para entrar no Google de novo.' : ''));
+  st('Conectado. ' + (MODO === 'janela' ? 'Enviando e recebendo os laudos… Se esta janela abriu por cima do app, ela fecha sozinha ao terminar. Se abriu numa aba separada do navegador, volte para o app e deixe esta aba aberta enquanto usa o app.' : ''));
 }
 </script>
 </body></html>
