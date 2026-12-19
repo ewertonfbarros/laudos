@@ -1063,18 +1063,18 @@ function montarLaudo0(c){
     return[T(pl?`envelopes plásticos de segurança da ${sigla}, lacrados e identificados pelos nºs `:`envelope plástico de segurança da ${sigla}, lacrado e identificado pelo nº `),...lista(arr)]};
   let fig=0;
   const refFig=(a,z)=>a===z?`Figura ${a}`:z===a+1?`Figuras ${a} e ${z}`:`Figuras ${a} a ${z}`;
-  // fotos do lacre de entrada: as fotos de um mesmo material (frente, verso…) formam UMA figura, lado a lado,
-  // que ganha nº na 1ª vez em que o seu lacre é citado
+  // fotos do lacre de entrada: as fotos de um mesmo material (frente, verso…) saem lado a lado com UMA legenda,
+  // mas cada foto tem nº próprio ("Figuras 1 e 2"), dado na 1ª vez em que o seu lacre é citado
   migrarFotosLacre(c);const FL=[],numFig=new Map();
   if(cfg.incluirFotos)(c.fotosLacre||[]).filter(f=>(c.materiais||[]).some(m=>m.id===f.mat)).forEach(f=>{let g=FL.find(x=>x.mat===f.mat);if(!g)FL.push(g={mat:f.mat,fotos:[]});g.fotos.push(f)});
   FL.forEach(g=>g.fotos.sort((a,b)=>!!a.verso-!!b.verso)); // frente antes do verso
   const lfF=f=>{const m=c.materiais.find(x=>x.id===f.mat);return m?splitLacres(m.lacre):[]};
-  const lacFig=(ls,base,todas)=>{const fs=FL.filter(f=>todas||lfF(f).some(l=>ls.includes(l)));const novas=fs.filter(f=>!numFig.has(f));let n=base;novas.forEach(f=>numFig.set(f,++n));
-    const ns=fs.map(f=>numFig.get(f)).sort((a,b)=>a-b);let ref='';
+  const lacFig=(ls,base,todas)=>{const fs=FL.filter(f=>todas||lfF(f).some(l=>ls.includes(l)));const novas=fs.filter(f=>!numFig.has(f));let n=base;novas.forEach(f=>{const a=n+1;n+=f.fotos.length;numFig.set(f,[a,n])});
+    const ns=fs.flatMap(f=>{const[a,z]=numFig.get(f),r=[];for(let k=a;k<=z;k++)r.push(k);return r}).sort((a,b)=>a-b);let ref='';
     if(ns.length){const seq=ns.every((x,k)=>!k||x===ns[k-1]+1);ref=seq?refFig(ns[0],ns[ns.length-1]):'Figuras '+juntar(ns.map(String))}
     return{ref,novas}};
-  const imgLacre=(g,n)=>({t:'img',fotos:g.fotos,caption:(()=>{const l=lfF(g),v=g.fotos.some(f=>f.verso),fr=g.fotos.some(f=>!f.verso);
-    return`Figura ${n}: Envelope de segurança como recebido${v?(fr?' (frente e verso)':' (verso)'):''}${l.length?`, ${l.length>1?'lacres nºs':'lacre nº'} ${juntar(l)}`:''}.`})()});
+  const imgLacre=(g,a,z)=>({t:'img',fotos:g.fotos,caption:(()=>{const l=lfF(g),v=g.fotos.some(f=>f.verso),fr=g.fotos.some(f=>!f.verso);
+    return`${refFig(a,z)}: Envelope de segurança como recebido${v?(fr?' (frente e verso)':' (verso)'):''}${l.length?`, ${l.length>1?'lacres nºs':'lacre nº'} ${juntar(l)}`:''}.`})()});
   // lacre com 2+ materiais: a Obs. com o lacre (e a foto do envelope) entra após o último material daquele lacre
   const grupoL=i=>lacres[i]?mats.map((_,j)=>j).filter(j=>lacres[j]&&chave[j]===chave[i]):[i];
   // embalagem secundária: itens seguidos marcados "mesma embalagem secundária do item anterior" formam um grupo
@@ -1101,7 +1101,7 @@ function montarLaudo0(c){
     else{gs.forEach((g,k)=>R.push(T((k?' ':'')+suj(g.ids)+ac(g.ids)+g.e.ind+refE(g)+'.')));
       if(lac)R.push(T((gs.length?' ':'')+suj(ids)+(forma==='inline'?' armazenado':'')+' no interior de '),...envR())}
     return{runs:R,imgs,novas}};
-  const porFigs=o=>{o.imgs.forEach(im=>{fig++;B.push(im)});o.novas.forEach(f=>{fig++;B.push(imgLacre(f,fig))})};
+  const porFigs=o=>{o.imgs.forEach(im=>{fig++;B.push(im)});o.novas.forEach(f=>{const a=fig+1;fig+=f.fotos.length;B.push(imgLacre(f,a,fig))})};
   // conjunto de itens cuja Obs. sai junta: mesmo lacre; sem lacre, mesma embalagem secundária
   const unidade=i=>{if(lacres[i])return grupoL(i);const g=grpE(i);return g?g.ids.filter(j=>!lacres[j]):[i]};
   mats.forEach((m,i)=>{
@@ -1121,9 +1121,9 @@ function montarLaudo0(c){
     // lacre de entrada: formato livre (SENASP e outros órgãos usam outros padrões, inclusive com letras); só falta é pendência
   });
   if(lacreUnico){B.push({t:'gap'});const o=acond(mats.map((_,j)=>j),'todos',0,fig);P([Bd('Obs.: '),...o.runs]);porFigs(o)}
-  else{const sob=FL.filter(f=>!numFig.has(f));if(sob.length){const a=fig+1,z=fig+sob.length; // fotos sem lacre indicado
+  else{const sob=FL.filter(f=>!numFig.has(f));if(sob.length){const a=fig+1,z=fig+sob.reduce((t,f)=>t+f.fotos.length,0); // fotos sem lacre indicado
     P([Bd('Obs.: '),T(sob.length>1?`Os envelopes de segurança, como recebidos, estão ilustrados nas ${refFig(a,z)}.`:`O envelope de segurança, como recebido, está ilustrado na ${refFig(a,z)}.`)]);
-    sob.forEach(f=>{fig++;B.push(imgLacre(f,fig))})}}
+    sob.forEach(f=>{const a=fig+1;fig+=f.fotos.length;B.push(imgLacre(f,a,fig))})}}
 
   // 3. Massas
   const exm=mats.map((m,i)=>i).filter(i=>!ehObj(mats[i])),objs=mats.map((m,i)=>ehObj(m)?L[i]:'').filter(Boolean); // índices examinados; letras dos objetos sem exame
@@ -1981,7 +1981,7 @@ function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(
 function fotosLacreHTML(m,i){if(ehObj(m))return'';migrarFotosLacre(caso);
   if(m.lacreIgual)return`<div class="hint">Foto do lacre: fica no item do envelope (mesmo lacre do item anterior).</div>`;
   const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id),temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
-  // frente e verso saem no laudo lado a lado, numa figura só
+  // frente e verso saem no laudo lado a lado, com uma legenda só e um nº de figura para cada foto
   return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
     <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${temF?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}">
     ${temF&&!temV?`<div class="drop" data-drop="V${i}" style="min-height:0;padding:8px" title="Sai no laudo ao lado da foto da frente, com a mesma legenda">🔄 Foto do verso do envelope</div><input type="file" accept="image/*" hidden data-file="V${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="V${i}">`:''}</div>`}
