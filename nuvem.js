@@ -271,7 +271,7 @@ window.Nuvem = (() => {
       await DB.set('caso:' + c.id, c);
       if (typeof caso === 'object' && caso && caso.id === c.id) { caso.perito = c.perito; caso.matricula = c.matricula; caso.atualizadoEm = c.atualizadoEm; }
       const i = indice.findIndex(y => y.id === c.id); if (i >= 0 && typeof entradaIndice === 'function') indice[i] = entradaIndice(c);
-      est.pend[c.id] = c.atualizadoEm;
+      est.pend[c.id] = Date.now(); // desde quando aguarda envio
     }
     await DB.set('indice', indice); await salvarEst();
     carimbadoCom = nome;
@@ -322,6 +322,7 @@ window.Nuvem = (() => {
       enviando = false;
       if (con && con.modo === 'janela' && !qtdPend() && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
       atualizarCfg(); atualizarBotao();
+      if (typeof renderLembreteBackup === 'function') renderLembreteBackup(); // laudo há mais de 1 hora sem ir para o Drive
       if (qtdPend() && !ultimoErro) agendar(3000);
     }
   }
@@ -396,9 +397,10 @@ window.Nuvem = (() => {
   /* ---------- ganchos chamados pelo app ---------- */
   // situação do laudo na lista: '' (conta desligada), 'pend' (aguardando envio) ou 'ok' (já no Drive)
   function statusLaudo(id) { if (!est.ligado) return ''; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
+  const pendDesde = id => est.pend[id] || 0; // quando o laudo passou a aguardar envio
   function salvo(c) { // laudo gravado neste aparelho
     if (!est.ligado || !c || !c.id) return;
-    est.pend[c.id] = c.atualizadoEm || Date.now(); delete est.exc[c.id];
+    est.pend[c.id] = Date.now(); delete est.exc[c.id]; // desde quando aguarda envio (lembrete de backup)
     salvarEst(); agendar(5000);
   }
   function excluidos(ids) {
@@ -424,7 +426,7 @@ window.Nuvem = (() => {
     }
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
     semAcessoInfo = null;
-    faltam.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
+    faltam.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = Date.now(); }); // desde quando aguarda envio (lembrete de backup)
     await salvarEst();
     if (typeof renderLista === 'function') renderLista(); // selos "☁" e lembrete de backup já com o que está no Drive
     if (!n && ja) setStatus(`Conta institucional ligada. ${ja === 1 ? 'O laudo deste aparelho já estava' : `Os ${ja} laudos deste aparelho já estavam`} no Drive: nada a enviar.`);
@@ -735,6 +737,7 @@ window.Nuvem = (() => {
   addEventListener('online', () => agendar(2000));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
+  setInterval(() => { if (est.ligado && qtdPend() && typeof renderLembreteBackup === 'function') renderLembreteBackup(); }, 5 * 60000); // sem internet também: avisa quando passar de 1 hora
 
-  return { statusLaudo, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; } };
+  return { statusLaudo, pendDesde, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; } };
 })();
