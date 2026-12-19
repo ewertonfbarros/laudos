@@ -75,6 +75,20 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .thumb button{position:absolute;top:3px;right:3px;padding:0 6px;background:#fffd}
 .thumb .tag{position:absolute;left:3px;top:3px;background:#fffd;border-radius:4px;padding:0 5px;font-size:11px;font-weight:600}
 .thumb button.girar{right:auto;left:3px;top:auto;bottom:3px;font-size:15px;padding:2px 8px}
+.thumb button.cortar{top:auto;bottom:3px;font-size:15px;padding:2px 8px}
+/* corte da foto: retângulo reto, proporção livre, arrastando os cantos/lados; arrastar o meio move o quadro */
+#cortOv{position:fixed;inset:0;z-index:220;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+#cortOv .cx{position:relative;margin:17px;touch-action:none;user-select:none;-webkit-user-select:none}
+#cortOv .cm{position:absolute;inset:0;overflow:hidden} /* só o escurecimento fica dentro da foto; as alças podem passar da borda */
+#cortOv .cx img{display:block;pointer-events:none}
+#cortOv .cq{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px #0009;cursor:move;touch-action:none}
+#cortOv .cq::before,#cortOv .cq::after{content:'';position:absolute;inset:33.3% 0;border:1px solid #fff6;border-left:0;border-right:0;pointer-events:none}
+#cortOv .cq::after{inset:0 33.3%;border:1px solid #fff6;border-top:0;border-bottom:0}
+#cortOv .ch{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;touch-action:none}
+#cortOv .ch::after{content:'';position:absolute;inset:9px;background:#fff;border-radius:50%;box-shadow:0 0 3px #000}
+#cortOv .cb{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#cortOv .cb button{font-size:16px;padding:12px 18px}
+#cortOv .ct{color:#fff;font-size:14px;text-align:center}
 .sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--c);margin:4px 0 -2px;grid-column:span 12}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{border-radius:999px;padding:3px 10px;font-size:12px;user-select:none}
@@ -1892,7 +1906,7 @@ function itemHTML(m,i){
     const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
     return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${s.id}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
-  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button></div>`).join('');
+  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button><button class="sm cortar" data-act="cortarfoto" data-mi="${i}" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],m.tipo)}</select>
@@ -1974,7 +1988,7 @@ function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
   return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
     ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
-    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
+    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`:''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
@@ -1982,7 +1996,7 @@ function fotosLacreHTML(m,i){if(ehObj(m))return'';migrarFotosLacre(caso);
   if(m.lacreIgual)return`<div class="hint">Foto do lacre: fica no item do envelope (mesmo lacre do item anterior).</div>`;
   const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id),temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
   // frente e verso saem no laudo lado a lado, com uma legenda só e um nº de figura para cada foto
-  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button></div>`).join('')}
+  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortarlac" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${temF?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}">
     ${temF&&!temV?`<div class="drop" data-drop="V${i}" style="min-height:0;padding:8px" title="Sai no laudo ao lado da foto da frente, com a mesma legenda">🔄 Foto do verso do envelope</div><input type="file" accept="image/*" hidden data-file="V${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="V${i}">`:''}</div>`}
 
@@ -2191,6 +2205,9 @@ F.addEventListener('click',async e=>{
     case 'dellac':(caso.fotosLacre||[]).splice(+b.dataset.k,1);break;
     case 'delemb':(caso.fotosEmb2||[]).splice(+b.dataset.k,1);break;
     case 'giraremb':girarFoto('E',+b.dataset.k);return;
+    case 'cortarfoto':cortarFoto(fotoDe(i,+b.dataset.k));return;
+    case 'cortarlac':cortarFoto(fotoDe('L',+b.dataset.k));return;
+    case 'cortaremb':cortarFoto(fotoDe('E',+b.dataset.k));return;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
@@ -2216,22 +2233,56 @@ function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
 // gira a foto do material 90° no sentido horário (cada toque gira mais 90°)
-function girarFoto(i,k){const f=i==='L'?(caso.fotosLacre||[])[k]:i==='E'?(caso.fotosEmb2||[])[k]:(caso.materiais[i]?.fotos||[])[k];if(!f)return;const img=new Image();
+function fotoDe(i,k){return i==='L'?(caso.fotosLacre||[])[k]:i==='E'?(caso.fotosEmb2||[])[k]:(caso.materiais[i]?.fotos||[])[k]}
+function girarFoto(i,k){const f=fotoDe(i,k);if(!f)return;const img=new Image();
   img.onload=()=>{const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);
     const g=girar(cv,90);f.src=g.toDataURL('image/jpeg',0.92);f.w=g.width;f.h=g.height;renderItens();alterado()};
   img.src=f.src}
-async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return;setStatus('Processando foto…');
+/* Corte da foto: retângulo reto (cantos de 90°), proporção livre. Feito no próprio navegador (canvas), sem biblioteca.
+   Arrastar os cantos/lados ajusta; arrastar o meio move o quadro. A foto cortada substitui a original. */
+function cortarFoto(f,novaFoto){if(!f)return;const ov=document.createElement('div');ov.id='cortOv';
+  ov.innerHTML=`<div class="ct">${novaFoto?'Ajuste o enquadramento da foto (ou use a foto inteira)':'Arraste os cantos para enquadrar a foto'}</div>
+    <div class="cx"><img alt=""><div class="cm"><div class="cq"></div></div>${['nw','n','ne','e','se','s','sw','w'].map(h=>`<div class="ch" data-h="${h}"></div>`).join('')}</div>
+    <div class="cb"><button type="button" data-o="x" style="background:#eef1f7;color:#333">${novaFoto?'Usar foto inteira':'Cancelar'}</button><button type="button" data-o="r" style="background:#eef1f7;color:#333">Desfazer seleção</button><button type="button" data-o="ok" style="background:var(--c);color:#fff">✂ Cortar</button></div>`;
+  document.body.appendChild(ov);const cx=ov.querySelector('.cx'),img=cx.querySelector('img'),q=cx.querySelector('.cq'),hs=[...cx.querySelectorAll('.ch')];
+  let r={x:0,y:0,w:1,h:1},W=0,H=0;const MIN=0.05;
+  const pos=()=>{q.style.cssText=`left:${r.x*W}px;top:${r.y*H}px;width:${r.w*W}px;height:${r.h*H}px`;
+    hs.forEach(e=>{const h=e.dataset.h;e.style.left=(h.includes('w')?r.x:h.includes('e')?r.x+r.w:r.x+r.w/2)*W+'px';e.style.top=(h.includes('n')?r.y:h.includes('s')?r.y+r.h:r.y+r.h/2)*H+'px'})};
+  const medir=()=>{const k=Math.min((innerWidth-58)/img.naturalWidth,(innerHeight-190)/img.naturalHeight);W=Math.max(1,Math.round(img.naturalWidth*k));H=Math.max(1,Math.round(img.naturalHeight*k));
+    img.style.width=W+'px';img.style.height=H+'px';pos()};
+  img.onload=medir;img.src=f.src;addEventListener('resize',medir);
+  let arr=null; // arrasto em curso: modo (canto/lado ou mover), ponto inicial e quadro inicial
+  cx.addEventListener('pointerdown',e=>{const h=e.target.closest('.ch')?.dataset.h||(e.target===q?'m':null);if(!h)return;e.preventDefault();
+    arr={h,x:e.clientX,y:e.clientY,r:{...r}};cx.setPointerCapture(e.pointerId)});
+  cx.addEventListener('pointermove',e=>{if(!arr)return;const dx=(e.clientX-arr.x)/W,dy=(e.clientY-arr.y)/H,a=arr.r,h=arr.h,cl=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+    if(h==='m'){r.x=cl(a.x+dx,0,1-a.w);r.y=cl(a.y+dy,0,1-a.h)}
+    else{let x1=a.x,y1=a.y,x2=a.x+a.w,y2=a.y+a.h;
+      if(h.includes('w'))x1=cl(x1+dx,0,x2-MIN);if(h.includes('e'))x2=cl(x2+dx,x1+MIN,1);
+      if(h.includes('n'))y1=cl(y1+dy,0,y2-MIN);if(h.includes('s'))y2=cl(y2+dy,y1+MIN,1);
+      r={x:x1,y:y1,w:x2-x1,h:y2-y1}}
+    pos()});
+  const fim=()=>{arr=null};cx.addEventListener('pointerup',fim);cx.addEventListener('pointercancel',fim);
+  const fechar=()=>{removeEventListener('resize',medir);ov.remove()};
+  ov.querySelector('.cb').addEventListener('click',e=>{const o=e.target.closest('[data-o]')?.dataset.o;if(!o)return;
+    if(o==='r'){r={x:0,y:0,w:1,h:1};pos();return}
+    if(o==='ok'&&(r.w<0.995||r.h<0.995)){const nw=img.naturalWidth,nh=img.naturalHeight,sx=Math.round(r.x*nw),sy=Math.round(r.y*nh),sw=Math.max(1,Math.round(r.w*nw)),sh=Math.max(1,Math.round(r.h*nh));
+      const cv=document.createElement('canvas');cv.width=sw;cv.height=sh;cv.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
+      f.src=cv.toDataURL('image/jpeg',0.92);f.w=sw;f.h=sh;renderItens();alterado()}
+    fechar()})}
+async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWith('image/'));if(!imgs.length)return[];setStatus('Processando foto…');
   const verso=String(i).startsWith('V');if(verso)i='L'+String(i).slice(1); // verso do envelope do lacre
-  const lac=String(i).startsWith('L'),emb=String(i).startsWith('E'),idx=lac||emb?+String(i).slice(1):+i,m=caso.materiais[idx];if(!m)return;
-  const dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):emb?(caso.fotosEmb2=caso.fotosEmb2||[]):m.fotos;
+  const lac=String(i).startsWith('L'),emb=String(i).startsWith('E'),idx=lac||emb?+String(i).slice(1):+i,m=caso.materiais[idx];if(!m)return[];
+  const dest=lac?(caso.fotosLacre=caso.fotosLacre||[]):emb?(caso.fotosEmb2=caso.fotosEmb2||[]):m.fotos,novas=[];
   for(const f of imgs){try{const o=await carregarImagem(f);if(emb)o.mat=m.id;
       if(lac){o.mat=m.id;if(verso)o.verso=true;
         if(!verso&&!splitLacres(m.lacre).length){setStatus('Procurando o código de barras na foto…');const cod=await lerCodigoImagem(f).catch(()=>null); // campo vazio: tenta ler o nº na foto
           if(cod&&cod.length>=5){m.lacre=cod;aviso(`Lacre ${cod} lido na foto. Confira o número.`)}
           else aviso('Não consegui ler o código de barras na foto. Use "📷 Ler" (câmera ao vivo) ou digite o número do lacre.',true)}}
-      dest.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
-  itemAtivo=idx;renderItens();alterado()}
-F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){addFotos(d.file??d.cam,e.target.files);e.target.value=''}
+      dest.push(o);novas.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
+  itemAtivo=idx;renderItens();alterado();return novas}
+F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){const cam=d.cam!==undefined;
+    addFotos(d.file??d.cam,e.target.files).then(n=>{if(cam&&n.length===1)cortarFoto(n[0],true)}); // foto recém-tirada: já abre o corte (pode usar inteira)
+    e.target.value=''}
 });
 F.addEventListener('dragover',e=>{const d=e.target.closest('[data-drop]');if(d){e.preventDefault();d.classList.add('over')}});
 F.addEventListener('dragleave',e=>{const d=e.target.closest('[data-drop]');if(d)d.classList.remove('over')});
