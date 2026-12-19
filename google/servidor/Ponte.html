@@ -11,6 +11,7 @@ function st(t) { document.getElementById('st').textContent = t; }
 if (!app) st('Não encontrei a página do app. Abra o app de laudos.');
 else {
   window.addEventListener('message', function (ev) {
+    if (ev.origin === ORIGEM && ev.data && ev.data.tipo === 'lote') { enviarLote(ev.data, ev.source); return; }
     if (ev.origin !== ORIGEM || !ev.data || ev.data.tipo !== 'pedido') return;
     var d = ev.data, fonte = ev.source;
     google.script.run
@@ -18,8 +19,85 @@ else {
       .withFailureHandler(function (er) { fonte.postMessage({ tipo: 'resposta', id: d.id, r: { ok: false, erro: String(er && er.message || er) } }, ORIGEM); })
       .api(d.acao, d.dados);
   });
-  app.postMessage({ tipo: 'pronto', modo: MODO }, ORIGEM);
+  app.postMessage({ tipo: 'pronto', modo: MODO, versao: 9 }, ORIGEM);
   st('Conectado. ' + (MODO === 'janela' ? 'Volte para o app de laudos e deixe esta aba aberta enquanto usa o app: é por ela que os laudos vão para o Drive. Se ela for fechada, o app pede para entrar no Google de novo.' : ''));
+}
+
+/* ===== iPhone: esta janela envia o lote de laudos que o app entregou (versão 9) =====
+   No iPhone o app fica congelado embaixo desta janela; por isso é ela que envia, um item por vez, enquanto está na tela.
+   Cada resultado volta para o app (que atualiza a lista quando acordar). Pedidos que falham são repetidos mais 2 vezes. */
+var PEDACO = 256 * 1024, enviandoLote = false;
+function chamarApi(acao, dados) {
+  return new Promise(function (ok, falha) {
+    google.script.run
+      .withSuccessHandler(function (r) { if (r && r.ok) ok(r.r); else falha(new Error((r && r.erro) || 'erro no servidor')); })
+      .withFailureHandler(function (er) { falha(new Error(String(er && er.message || er))); })
+      .api(acao, dados);
+  });
+}
+function esperar(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+function chamarR(acao, dados) {
+  var t = 0;
+  function tentar() {
+    return chamarApi(acao, dados).catch(function (e) {
+      if (++t > 2 || /Acesso não autorizado|inválid|grande demais/.test(e.message)) throw e;
+      return esperar(t === 1 ? 3000 : 8000).then(tentar);
+    });
+  }
+  return tentar();
+}
+function enviarGrande(acao, base, campo, conteudo, chave) {
+  if (conteudo.length <= PEDACO) { var d = Object.assign({}, base); d[campo] = conteudo; return chamarR(acao, d); }
+  var n = Math.ceil(conteudo.length / PEDACO), i = 0;
+  function proxima() {
+    if (i >= n) return chamarR(acao, Object.assign({}, base, { partes: { chave: chave, n: n } }));
+    var k = i++;
+    return chamarR('parteSalvar', { chave: chave, i: k, n: n, dados: conteudo.slice(k * PEDACO, (k + 1) * PEDACO) }).then(proxima);
+  }
+  return proxima();
+}
+function enviarItem(it, aparelho) {
+  if (it.tipo === 'excluir') return chamarR('excluir', { id: it.id, atualizadoEm: it.atualizadoEm, aparelho: aparelho });
+  if (it.tipo === 'doc') return enviarGrande('documentoSalvar', { nome: it.nome, aparelho: aparelho }, 'dados', it.dados, it.chave);
+  var hs = Object.keys(it.fotos || {});
+  var fotos = hs.length ? chamarR('fotosFaltando', { hashes: hs }).then(function (r) {
+    var falt = (r && r.faltando) || [], j = 0;
+    function prox() { if (j >= falt.length) return; var h = falt[j++]; return enviarGrande('fotoSalvar', { hash: h }, 'dados', it.fotos[h], h).then(prox); }
+    return prox();
+  }) : Promise.resolve();
+  return fotos.then(function () { return chamarR('salvar', { id: it.id, caso: it.caso, atualizadoEm: it.atualizadoEm, resumo: it.resumo, aparelho: aparelho }); });
+}
+function enviarLote(l, fonte) {
+  if (enviandoLote) return; enviandoLote = true;
+  var itens = l.itens || [], n = itens.length, i = 0, ok = 0, erro = '', seguidas = 0;
+  var aviso = ' Não feche esta janela nem toque em voltar.';
+  function avisar(m) { try { fonte.postMessage(m, ORIGEM); } catch (e) {} }
+  function prox() {
+    if (i >= n || seguidas >= 3) return fim();
+    var it = itens[i++];
+    st((it.tipo === 'doc' ? 'Enviando arquivo Word/PDF ' : it.tipo === 'excluir' ? 'Registrando exclusão ' : 'Enviando laudo ') + i + ' de ' + n + '…' + aviso);
+    return enviarItem(it, l.aparelho).then(function (r) {
+      ok++; seguidas = 0;
+      avisar({ tipo: 'loteItem', ok: true, item: it.tipo, id: it.id, idDoc: it.idDoc, atualizadoEm: it.atualizadoEm, vencedor: r && r.vencedor, rotulo: it.rotulo });
+    }, function (e) {
+      erro = e.message; seguidas++;
+      avisar({ tipo: 'loteItem', ok: false, item: it.tipo, id: it.id, idDoc: it.idDoc, erro: erro });
+      if (/Acesso não autorizado/.test(erro)) seguidas = 3;
+    }).then(prox);
+  }
+  function fim() {
+    enviandoLote = false;
+    var falhou = n - ok, resto = (l.faltam || 0) + (i < n ? n - i : 0);
+    avisar({ tipo: 'loteFeito', enviados: ok, falhas: falhou, erro: falhou ? erro : '' });
+    if (!falhou && !resto) {
+      st('Pronto: ' + ok + (ok === 1 ? ' item enviado' : ' itens enviados') + ' ao Drive da instituição. ' + (l.fechar ? 'Esta janela vai fechar.' : 'Pode voltar para o app.'));
+      if (l.fechar) setTimeout(function () { try { window.top.close(); } catch (e) {} }, 2500);
+    } else {
+      st('Enviados: ' + ok + ' de ' + n + '.' + (falhou ? ' Não foi possível enviar ' + falhou + ' (' + erro + ').' : '') + (resto ? ' Ainda faltam ' + resto + '.' : '') +
+        ' Feche esta janela e toque de novo em "Entrar no Google" no app para continuar.');
+    }
+  }
+  prox();
 }
 </script>
 </body></html>
