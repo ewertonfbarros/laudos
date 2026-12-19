@@ -51,9 +51,11 @@ window.Nuvem = (() => {
     if (!ORIGENS.test(ev.origin) || !ev.data || typeof ev.data !== 'object') return;
     const d = ev.data;
     if (d.tipo === 'pronto' && abrindo && abrindo.esperando && abrindo.modo === d.modo) {
-      abrindo.esperando = false; abrindo.ok({ fonte: ev.source, origem: ev.origin, modo: d.modo, el: abrindo.el });
+      abrindo.esperando = false; abrindo.ok({ fonte: ev.source, origem: ev.origin, modo: d.modo, el: abrindo.el, versao: Number(d.versao) || 0 });
     } else if (d.tipo === 'resposta' && con && ev.source === con.fonte && respostas[d.id]) {
       const r = respostas[d.id]; delete respostas[d.id]; clearTimeout(r.t); r.ok(d.r);
+    } else if ((d.tipo === 'loteItem' || d.tipo === 'loteFeito') && con && ev.source === con.fonte) {
+      loteResposta(d); // envio feito pela janela do Google (iPhone)
     }
   });
   function fechar() {
@@ -87,6 +89,9 @@ window.Nuvem = (() => {
   // iPhone/iPad (e navegadores que bloqueiam a moldura): depois da 1ª falha nesta abertura do app,
   // não tenta mais a moldura; o perito toca em "Entrar no Google" e a janela fica aberta enquanto o app está aberto.
   let molduraFalhou = false;
+  // app instalado pelo ícone da tela inicial (iPhone): a janela do Google abre por cima do app
+  const instalado = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const janelaAberta = () => !!(con && con.modo === 'janela' && !con.el.closed);
   async function chamar(acao, dados) {
     if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
     const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
@@ -332,6 +337,7 @@ window.Nuvem = (() => {
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
+    if (loteAtivo && Date.now() - loteAtivo < 30 * 60000 && janelaAberta()) return; // a janela do Google está enviando o lote
     if (soEnvio && !qtdPend() && !docsNaFila && !est.pessoalPend) return;
     if (!navigator.onLine) { if (qtdPend() || docsNaFila) setStatus(situacao()); return; }
     enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0; const conflitos = [];
@@ -688,6 +694,7 @@ window.Nuvem = (() => {
   let elBotao = null;
   function atualizarBotao() {
     const mostrar = est.ligado && est.precisaLogin;
+    if (mostrar) prepararSePreciso(); // iPhone: deixa o lote pronto antes do toque
     if (!elBotao && mostrar) {
       const cfgBtn = document.getElementById('bCfg'); if (!cfgBtn) return;
       elBotao = document.createElement('button');
@@ -703,8 +710,76 @@ window.Nuvem = (() => {
     fechar();
     const p = conectar('janela');
     setStatus('Entre na janela do Google que abriu…');
-    try { await p; est.precisaLogin = false; await salvarEst(); atualizarBotao(); setStatus('Conectado. Enviando…'); await enviar(); }
+    try {
+      const c = await p; est.precisaLogin = false; await salvarEst(); atualizarBotao();
+      if (usarLote() && c.versao >= 9 && (qtdPend() || docsNaFila) && await enviarLote()) return; // iPhone: a janela envia
+      setStatus('Conectado. Enviando…'); await enviar();
+    }
     catch (e) { setStatus('Não foi possível entrar: ' + e.message + '.'); }
+  }
+
+  /* ---------- iPhone: a janela do Google faz o envio (versão 9 da ponte) ----------
+     No iPhone a janela do Google fica por cima do app e o iPhone congela o app que está embaixo: o envio feito pelo app
+     para no meio. Por isso, quando a moldura não funciona, o app deixa pronto (antes do toque) um "lote" com tudo o que
+     aguarda envio e, ao conectar, entrega o lote inteiro à janela, que envia um por um enquanto está na tela, mostra o
+     andamento e avisa no fim. O resultado de cada item volta para o app (se ele estiver acordado); se não voltar, na
+     próxima vez o mesmo laudo é conferido de novo e o servidor responde "igual" (rápido, sem reenviar as fotos). */
+  const LOTE_MAX = 40 * 1024 * 1024; // no máximo ~40 MB por toque (memória do iPhone); o resto vai no próximo toque
+  let lote = null, preparando = null, loteAtivo = 0; // loteAtivo: quando a janela começou a enviar (o app não envia junto)
+  function usarLote() { return molduraFalhou; }
+  async function prepararLote() {
+    if (preparando) return preparando;
+    preparando = (async () => {
+      const itens = []; let tam = 0;
+      for (const id of Object.keys(est.pend)) {
+        const c = await DB.get('caso:' + id).catch(() => null); if (!c) continue;
+        const { copia, fotos } = await semFotos(c);
+        const t = JSON.stringify(copia).length + Object.values(fotos).reduce((a, f) => a + f.length, 0);
+        if (itens.length && tam + t > LOTE_MAX) break;
+        itens.push({ tipo: 'laudo', id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), fotos, rotulo: typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id) });
+        tam += t;
+      }
+      for (const id of Object.keys(est.exc)) itens.push({ tipo: 'excluir', id, atualizadoEm: est.exc[id] });
+      const fila = (await DB.get('nuvemDocs').catch(() => null)) || [];
+      for (const d of fila) {
+        if (tam > LOTE_MAX) break;
+        const b64 = await paraBase64(d.blob);
+        itens.push({ tipo: 'doc', idDoc: d.id, nome: d.nome, dados: b64, chave: await hash(b64) }); tam += b64.length;
+      }
+      lote = { itens, faltam: Object.keys(est.pend).length + Object.keys(est.exc).length + fila.length - itens.length };
+      return lote;
+    })().finally(() => { preparando = null; });
+    return preparando;
+  }
+  function lotePrecisa() { return est.ligado && est.precisaLogin && usarLote() && (qtdPend() || docsNaFila); }
+  function prepararSePreciso() { if (lotePrecisa() && !preparando) prepararLote().catch(() => { lote = null; }); }
+  async function enviarLote() {
+    const l = lote && lote.itens.length ? lote : await prepararLote();
+    if (!l.itens.length) return false;
+    lote = null; loteAtivo = Date.now();
+    con.fonte.postMessage({ tipo: 'lote', itens: l.itens, aparelho: aparelho(), faltam: l.faltam, fechar: instalado }, con.origem);
+    setStatus(`A janela do Google está enviando ${l.itens.length} item(ns). Espere ela avisar que terminou.`);
+    return true;
+  }
+  async function loteResposta(d) {
+    if (d.tipo === 'loteItem') {
+      if (!d.ok) return;
+      if (d.item === 'laudo') {
+        const c = await DB.get('caso:' + d.id).catch(() => null);
+        if (est.pend[d.id] !== undefined && (!c || (c.atualizadoEm || 0) === d.atualizadoEm)) delete est.pend[d.id]; // alterado de novo depois: fica na fila
+        if (d.vencedor === 'servidor') avisarConflito([d.rotulo || d.id]);
+      } else if (d.item === 'excluir') delete est.exc[d.id];
+      else if (d.item === 'doc') { const f = ((await DB.get('nuvemDocs').catch(() => null)) || []).filter(x => x.id !== d.idDoc); await DB.set('nuvemDocs', f).catch(() => {}); docsNaFila = f.length; }
+      est.ultimoEnvio = Date.now(); await salvarEst();
+      if (typeof renderLista === 'function') renderLista();
+      return;
+    }
+    // loteFeito
+    loteAtivo = 0;
+    ultimoErro = d.erro || '';
+    await salvarEst(); atualizarCfg();
+    setStatus(situacao() + (d.erro ? ' Último erro: ' + textoErro(d.erro) : ''));
+    if (!instalado && janelaAberta()) agendar(1500); // no navegador a janela continua aberta: segue o envio normal (recebe novidades)
   }
 
   /* ---------- sair e apagar deste aparelho (celular trocado, devolvido ou emprestado) ---------- */
@@ -785,7 +860,9 @@ window.Nuvem = (() => {
       try {
         if (acao === 'janela') {
           st('Entre na janela do Google que abriu…');
-          if (est.ligado) { fechar(); await conectar('janela'); est.precisaLogin = false; await salvarEst(); atualizarBotao(); st('Conectado. Enviando…'); await enviar(); }
+          if (est.ligado) { fechar(); const c = await conectar('janela'); est.precisaLogin = false; await salvarEst(); atualizarBotao();
+            if (usarLote() && c.versao >= 9 && (qtdPend() || docsNaFila) && await enviarLote()) { st('A janela do Google está enviando. Espere ela avisar que terminou.'); return; }
+            st('Conectado. Enviando…'); await enviar(); }
           else { const q = await ligar('janela'); semAcessoInfo = q && q.semAcesso || null; if (q) atualizarCfg(); else st('Cancelado.'); }
         } else { // ligar
           st('Conectando à conta institucional…');

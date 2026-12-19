@@ -180,3 +180,11 @@ No iPhone, a janela do Google fica numa aba em segundo plano e a conexão pode c
   Depois de 3 laudos seguidos com a conexão caindo, para e tenta de novo mais tarde.
 - A barra de status e Configurações → Conta institucional mostram quantos itens (laudos e Word/PDF) aguardam e o último erro.
 - Exige publicar o `Codigo.gs` atualizado como **Nova versão** da mesma implantação (preservando `PASTA_RAIZ_ID`, `GESTORES` e `PERITOS` do editor).
+
+## iPhone: a janela do Google envia o lote (Versão 9)
+
+No iPhone a janela do Google fica por cima do app e o iPhone congela o app que está embaixo; o envio feito pelo app parava no meio.
+Quando a moldura não funciona (iPhone), o app deixa pronto um "lote" com tudo o que aguarda envio (até ~40 MB por vez) e, ao tocar
+em "Entrar no Google", entrega o lote à janela (`Ponte.html`), que envia um item por vez enquanto está na tela, mostra
+"Enviando laudo X de N…", repete 2 vezes o que falhar e no fim avisa (no app instalado, a janela fecha sozinha).
+A ponte avisa `versao: 9` ao conectar; com ponte antiga, o app envia como antes.
