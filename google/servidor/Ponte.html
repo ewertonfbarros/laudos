@@ -11,6 +11,7 @@ function st(t) { document.getElementById('st').textContent = t; }
 if (!app) st('Não encontrei a página do app. Abra o app de laudos.');
 else {
   window.addEventListener('message', function (ev) {
+    if (ev.origin === ORIGEM && ev.data && ev.data.tipo === 'progresso') { st(String(ev.data.texto || '').slice(0, 200)); return; } // andamento do envio, mostrado pelo app
     if (ev.origin !== ORIGEM || !ev.data || ev.data.tipo !== 'pedido') return;
     var d = ev.data, fonte = ev.source;
     google.script.run
@@ -19,7 +20,7 @@ else {
       .api(d.acao, d.dados);
   });
   app.postMessage({ tipo: 'pronto', modo: MODO }, ORIGEM);
-  st('Conectado. ' + (MODO === 'janela' ? 'Enviando e recebendo os laudos… Se esta janela abriu por cima do app, ela fecha sozinha ao terminar. Se abriu numa aba separada do navegador, volte para o app e deixe esta aba aberta enquanto usa o app.' : ''));
+  st('Conectado. ' + (MODO === 'janela' ? 'Enviando e recebendo os laudos… Não feche nem toque em voltar: se esta janela abriu por cima do app, ela fecha sozinha ao terminar. Se abriu numa aba separada do navegador, volte para o app e deixe esta aba aberta enquanto usa o app.' : ''));
 }
 </script>
 </body></html>

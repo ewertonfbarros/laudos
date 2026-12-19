@@ -333,6 +333,9 @@ window.Nuvem = (() => {
     }
     if (n) { await salvarEst(); setStatus(`Drive da instituição: ${n} laudo(s) deste aparelho ainda não estavam no Drive. Enviando…`); if (typeof renderLista === 'function') renderLista(); }
   }
+  // mostra na janela do Google (iPhone) quanto falta; servidor antigo ignora a mensagem
+  const AVISO_JANELA = instalado ? ' Não feche nem toque em voltar: esta janela fecha sozinha ao terminar.' : '';
+  function progresso(t) { try { if (janelaAberta()) con.fonte.postMessage({ tipo: 'progresso', texto: t }, con.origem); } catch (e) {} }
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
@@ -344,7 +347,9 @@ window.Nuvem = (() => {
       if (!soEnvio) await carimbarAntigos();
       if (!soEnvio && !conferido) { await conferirDrive(); conferido = true; }
       // Um laudo que falha (ex.: conexão caiu no envio das fotos) não segura os outros: segue e tenta de novo depois.
+      const total = Object.keys(est.pend).length; let feitos = 0;
       for (const id of Object.keys(est.pend)) {
+        progresso(`Enviando laudo ${++feitos} de ${total}…${AVISO_JANELA}`);
         const quando = est.pend[id];
         try {
           const c = await DB.get('caso:' + id);
@@ -368,6 +373,8 @@ window.Nuvem = (() => {
         await chamar('excluir', { id, atualizadoEm: est.exc[id], aparelho: aparelho() });
         delete est.exc[id]; n++; await salvarEst();
       }
+      if (docsNaFila) progresso('Enviando arquivos Word/PDF…' + AVISO_JANELA);
+      if (!soEnvio) progresso('Recebendo novidades de outros aparelhos…' + AVISO_JANELA);
       try { n += await enviarDocumentos(); } catch (e) { if (ehErroLogin(e)) throw e; n += e.enviados || 0; falhou = falhou || e; }
       if (falhou) throw falhou;
       if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
