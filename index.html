@@ -2440,19 +2440,25 @@ $('#bExp').onclick=()=>salvarComoBackup(`backup-laudos-${new Date().toISOString(
   .then(ok=>{if(ok){ultimoBackup={em:Date.now()};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}}).catch(e=>alert('Erro ao salvar o backup: '+e.message));
 /* ---- Lembrete de backup: os laudos ficam só neste aparelho. Avisa quando há laudos novos ou alterados desde o último
    backup e já se passaram 7 dias, ou quando são 50 laudos novos (o que vier primeiro); sem backup registrado, avisa logo.
-   Com a conta institucional ligada, o laudo já enviado ao Drive da instituição não conta (já tem cópia). ---- */
-const BACKUP_DIAS=7,BACKUP_LAUDOS=50;
+   Com a conta institucional ligada, não há prazo de 7 dias/50 laudos: avisa só quando um laudo novo ou alterado desde o
+   último backup está há mais de 1 hora sem ir para o Drive da instituição (o envio normal leva segundos). ---- */
+const BACKUP_DIAS=7,BACKUP_LAUDOS=50,BACKUP_DRIVE_ESPERA=3600e3;
 let ultimoBackup=null; // {em: data do último backup, adiadoAte: "lembrar depois"}
 function renderLembreteBackup(){const el=$('#lembreteBackup');if(!el)return;
-  const ub=ultimoBackup||{},em=ub.em||0,agora=Date.now();
-  const noDrive=x=>window.Nuvem&&Nuvem.statusLaudo(x.id)==='ok'; // conta institucional ligada e laudo já enviado: já tem cópia no Drive
-  const alterados=indice.filter(x=>(x.atualizadoEm||0)>em&&!noDrive(x)).length,novos=indice.filter(x=>(x.criadoEm||0)>em&&!noDrive(x)).length;
-  const dias=em?Math.floor((agora-em)/864e5):0;
-  const mostrar=alterados>0&&(!ub.adiadoAte||agora>=ub.adiadoAte)&&(!em||dias>=BACKUP_DIAS||novos>=BACKUP_LAUDOS);
+  const ub=ultimoBackup||{},em=ub.em||0,agora=Date.now(),adiado=ub.adiadoAte&&agora<ub.adiadoAte;
+  const nuvem=window.Nuvem&&Nuvem.estado.ligado;
+  const dias=em?Math.floor((agora-em)/864e5):0,quando=!em?'Nenhum backup feito neste aparelho.':`Último backup ${dias?`há ${dias} dia${dias===1?'':'s'}`:'hoje'}.`;
+  const botoes=`<div class="lb-b"><button class="pri sm" data-lb="fazer">Fazer backup</button><button class="sm" data-lb="depois" title="Lembrar de novo amanhã">Depois</button></div>`;
+  if(nuvem){ // conta institucional ligada: só os laudos que ainda não foram para o Drive
+    const fora=indice.filter(x=>(x.atualizadoEm||0)>em&&Nuvem.statusLaudo(x.id)==='pend'&&agora-Nuvem.pendDesde(x.id)>=BACKUP_DRIVE_ESPERA).length;
+    el.hidden=!fora||adiado;if(el.hidden){el.innerHTML='';return}
+    const pl=fora===1?'':'s';
+    el.innerHTML=`💾 <b>${fora} laudo${pl} ainda não ${fora===1?'foi':'foram'} para o Drive da instituição</b> (há mais de 1 hora). ${quando} Confira a internet e o login (Configurações → Conta institucional) ou faça um backup.${botoes}`;return}
+  const alterados=indice.filter(x=>(x.atualizadoEm||0)>em).length,novos=indice.filter(x=>(x.criadoEm||0)>em).length;
+  const mostrar=alterados>0&&!adiado&&(!em||dias>=BACKUP_DIAS||novos>=BACKUP_LAUDOS);
   el.hidden=!mostrar;if(!mostrar){el.innerHTML='';return}
-  const pl=alterados===1?'':'s',quando=!em?'Nenhum backup feito neste aparelho.':`Último backup ${dias?`há ${dias} dia${dias===1?'':'s'}`:'hoje'}.`;
-  el.innerHTML=`💾 <b>${quando}</b> ${alterados} laudo${pl} ${em?`novo${pl} ou alterado${pl} desde então`:`sem cópia`}${window.Nuvem&&Nuvem.estado.ligado?` e ainda não enviado${pl} ao Drive da instituição.`:'. Os laudos ficam só neste aparelho.'}
-    <div class="lb-b"><button class="pri sm" data-lb="fazer">Fazer backup</button><button class="sm" data-lb="depois" title="Lembrar de novo amanhã">Depois</button></div>`}
+  const pl=alterados===1?'':'s';
+  el.innerHTML=`💾 <b>${quando}</b> ${alterados} laudo${pl} ${em?`novo${pl} ou alterado${pl} desde então`:`sem cópia`}. Os laudos ficam só neste aparelho.${botoes}`}
 $('#lembreteBackup').addEventListener('click',e=>{const b=e.target.closest('[data-lb]');if(!b)return;
   if(b.dataset.lb==='fazer')$('#bExp').click();
   else{ultimoBackup={...(ultimoBackup||{}),adiadoAte:Date.now()+864e5};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}});
