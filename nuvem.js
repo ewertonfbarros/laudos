@@ -391,14 +391,22 @@ window.Nuvem = (() => {
   async function ligar(modo) {
     const quem = await (async () => { await conectar(modo); return chamar('quem'); })();
     if (quem.autorizado === false) return { semAcesso: quem }; // conta do domínio ainda não liberada pelo gestor: nada é ligado
-    const n = indice.length;
-    if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho para o Drive da instituição?\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado, e os seus laudos de outros aparelhos aparecem aqui.`)) {
+    // Laudos que já estão no Drive (mesma versão ou mais nova, enviados antes de desligar ou de outro aparelho) não são enviados de novo:
+    // só fica "aguardando envio" o que falta no Drive ou foi alterado aqui depois do último envio.
+    const noDrive = {};
+    for (const it of (await chamar('listar', { desde: 0 })).itens || []) noDrive[it.id] = it;
+    const faltam = indice.filter(x => { const s = noDrive[x.id]; return !s || s.excluido || (x.atualizadoEm || 0) > (s.atualizadoEm || 0); });
+    const n = faltam.length, ja = indice.length - n;
+    const jaTxt = ja ? `\n\n${ja === 1 ? '1 laudo deste aparelho já está' : `${ja} laudos deste aparelho já estão`} no Drive, iguais aos daqui, e não ${ja === 1 ? 'será enviado' : 'serão enviados'} de novo.` : '';
+    if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho que ainda não ${n === 1 ? 'está' : 'estão'} no Drive da instituição?${jaTxt}\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado, e os seus laudos de outros aparelhos aparecem aqui.`)) {
       fechar(); return null;
     }
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
     semAcessoInfo = null;
-    indice.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
+    faltam.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = x.atualizadoEm || 0; });
     await salvarEst();
+    if (typeof renderLista === 'function') renderLista(); // selos "☁" e lembrete de backup já com o que está no Drive
+    if (!n && ja) setStatus(`Conta institucional ligada. ${ja === 1 ? 'O laudo deste aparelho já estava' : `Os ${ja} laudos deste aparelho já estavam`} no Drive: nada a enviar.`);
     try { await pessoaisAoLigar(); pessoalVisto = Date.now(); } catch (e) {}
     try { await receberCatalogo(true); } catch (e) {}
     enviar();
