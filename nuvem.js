@@ -407,9 +407,14 @@ window.Nuvem = (() => {
     return r;
   }
 
+  /* A listagem pede o que mudou desde a última vez com 15 min de folga: o servidor marca a hora antes de terminar de gravar
+     (fotos e cópias no Drive levam segundos), então um laudo gravado durante a listagem anterior podia ficar de fora para sempre.
+     O que vier repetido é ignorado (mesma versão já guardada aqui). */
+  const desdeCom = c => Math.max(0, (Number(c) || 0) - 15 * 60000);
+
   /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
   async function receber() {
-    const r = await chamar('listar', { desde: est.cursor || 0 });
+    const r = await chamar('listar', { desde: desdeCom(est.cursor) });
     let n = 0, mudouLista = false, mudouAberto = false, adiar = false;
     for (const it of r.itens || []) {
       if (est.pend[it.id] || est.exc[it.id]) continue; // há mudança daqui ainda não enviada: ela é que vai ao servidor primeiro
@@ -489,7 +494,7 @@ window.Nuvem = (() => {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
     clearTimeout(timer); fechar();
     if (eq || await DB.get('equipeIdx').catch(() => null)) { await eqCarregar(); for (const k of Object.keys(eq.itens)) await DB.del('equipe:' + k).catch(() => {}); await DB.del('equipeIdx').catch(() => {}); eq = null; } // cópias da equipe saem do aparelho
-    est = JSON.parse(JSON.stringify(EST0)); atualizarBotao();
+    est = Object.assign(JSON.parse(JSON.stringify(EST0)), { aparelhoId: est.aparelhoId }); atualizarBotao(); // mesmo aparelho continua com o mesmo código no painel
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
     return true;
   }
@@ -503,7 +508,8 @@ window.Nuvem = (() => {
   async function atualizarEquipe(progresso) {
     if (!est.ligado || !est.gestor) throw new Error('só o gestor vê os laudos da equipe');
     await eqCarregar();
-    const r = await chamar('listar', { desde: eq.cursor || 0, todos: true });
+    if (eq.v !== 2) { eq.cursor = 0; eq.v = 2; } // uma vez: lista tudo de novo para trazer laudos que a listagem por partes deixou passar
+    const r = await chamar('listar', { desde: desdeCom(eq.cursor), todos: true });
     const mudou = (r.itens || []).filter(it => { const k = it.dono + '|' + it.id, a = eq.itens[k]; return !a || a.atualizadoEm !== it.atualizadoEm || !!a.excluido !== !!it.excluido; });
     let n = 0;
     for (const it of mudou) {
@@ -542,12 +548,16 @@ window.Nuvem = (() => {
     if (!eqAparelhos) return '';
     const agora = eqAparelhos.agora || Date.now(), lista = eqAparelhos.aparelhos || [];
     if (!lista.length) return '<p class="hint" style="margin:6px 0">Aparelhos: nenhum aparelho informou a situação ainda.</p>';
-    const linhas = lista.map(a => ({ a, av: avisosAparelho(a, agora) })).sort((x, y) => y.av.length - x.av.length || y.a.ultimoContato - x.a.ultimoContato);
+    // linha antiga do mesmo aparelho: o perito desligou e ligou a conta (antes isso criava um código novo de aparelho) e o
+    // aparelho do mesmo tipo já enviou com sucesso depois do último contato da linha antiga; os números dela não valem mais
+    const substituido = a => lista.some(b => b !== a && b.conta === a.conta && b.aparelho === a.aparelho && b.ultimoContato > a.ultimoContato && (b.ultimoEnvio || 0) > a.ultimoContato);
+    const linhas = lista.map(a => { const sub = substituido(a); return { a, sub, av: sub ? [] : avisosAparelho(a, agora) }; })
+      .sort((x, y) => x.sub - y.sub || y.av.length - x.av.length || y.a.ultimoContato - x.a.ultimoContato);
     const nAv = linhas.filter(x => x.av.length).length;
     const quando = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
     return `<details ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${lista.length} aparelho(s))</summary>
       <div style="overflow:auto"><table class="est-t" style="width:100%;margin-top:6px"><thead><tr><th>Perito</th><th>Aparelho</th><th>Último contato</th><th>Aguardando envio</th><th>Situação</th></tr></thead><tbody>
-      ${linhas.map(({ a, av }) => `<tr><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${a.pendentes + a.docsPendentes}</td><td style="text-align:left;${av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
+      ${linhas.map(({ a, av, sub }) => `<tr${sub ? ' style="color:var(--mut)"' : ''}><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${sub ? '–' : a.pendentes + a.docsPendentes}</td><td style="text-align:left;${sub ? '' : av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${sub ? 'conexão antiga: o mesmo tipo de aparelho enviou depois (conta desligada e ligada de novo)' : av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
       </tbody></table></div></details>`;
   }
   // acesso ao app: pedidos (Aprovar/Recusar), autorizados (Remover) e incluir um e-mail
@@ -781,6 +791,7 @@ window.Nuvem = (() => {
     const s = await DB.get('nuvem').catch(() => null);
     if (s) est = Object.assign(est, s);
     if (!est.ligado) return;
+    if (est.listV !== 2) { est.cursor = 0; est.listV = 2; await salvarEst(); } // uma vez: confere de novo todos os laudos do Drive
     await contarDocs();
     if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
