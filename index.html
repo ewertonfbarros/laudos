@@ -187,6 +187,7 @@ dialog::backdrop{background:#0006}
 #scanOv .mira{position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid var(--ouro,#d4a72c);border-radius:8px;pointer-events:none}
 #scanOv p{color:#fff;margin:0;text-align:center;font-size:15px}
 #scanOv button{font-size:16px;padding:10px 22px}
+#scanOv .sb{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 /* ===== Estilo institucional (azul POLITEC + detalhe dourado do brasão) ===== */
 :root{--ouro:#d4a72c;--bg:#eef2fa}
 .topbar{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 78%,#000),var(--c));border-bottom:3px solid var(--ouro);height:60px;color:#fff}
@@ -2556,12 +2557,17 @@ const avisoLacres=v=>splitLacres(v).some(l=>!lacreOk(l))?avisoLacre('x'):'';
 const ZXING_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 function lerCodigoBarras(){return new Promise(async resolve=>{
   const ov=document.createElement('div');ov.id='scanOv';
-  ov.innerHTML='<div class="vbox"><video playsinline muted></video><div class="mira"></div></div><p>Aponte a câmera para o código de barras do lacre</p><button type="button">Cancelar</button>';
+  ov.innerHTML='<div class="vbox"><video playsinline muted></video><div class="mira"></div></div><p>Aponte a câmera para o código de barras do lacre</p><div class="sb"><button type="button" class="lant" hidden>🔦 Ligar lanterna</button><button type="button" class="canc">Cancelar</button></div>';
   document.body.appendChild(ov);
   const video=ov.querySelector('video');let fim=false,stream=null,timer=0,reader=null;
   const fechar=v=>{if(fim)return;fim=true;clearTimeout(timer);try{reader&&reader.reset()}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());ov.remove();resolve(v)};
   const achou=raw=>{let v=String(raw||'').replace(/[^0-9A-Za-z]/g,'');if(/^\d{7}$/.test(v)&&!senasp())v='0'+v;if(!v)return;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}fechar(v)};
-  ov.querySelector('button').onclick=()=>fechar(null);
+  ov.querySelector('.canc').onclick=()=>fechar(null);
+  // lanterna: o botão só aparece se o aparelho/navegador deixar ligar (Android/Chrome; iPhone com iOS 18 ou mais novo)
+  const bL=ov.querySelector('.lant');let luz=false;
+  video.addEventListener('playing',()=>{const t=video.srcObject?.getVideoTracks?.()[0];let cap={};try{cap=t?.getCapabilities?.()||{}}catch(e){}
+    if(!t||!cap.torch)return;bL.hidden=false;
+    bL.onclick=async()=>{try{await t.applyConstraints({advanced:[{torch:!luz}]});luz=!luz;bL.textContent=luz?'🔦 Desligar lanterna':'🔦 Ligar lanterna'}catch(e){bL.hidden=true;aviso('Não foi possível ligar a lanterna neste aparelho.',true)}}},{once:true});
   try{
     let fmts=[];if('BarcodeDetector' in window){try{fmts=await BarcodeDetector.getSupportedFormats()}catch(e){}}
     const want=['code_128','code_39','code_93','codabar','itf','ean_13','ean_8','upc_a','upc_e','qr_code','data_matrix'].filter(f=>fmts.includes(f));
