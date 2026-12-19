@@ -99,6 +99,35 @@ window.Nuvem = (() => {
     if (!r || !r.ok) throw new Error((r && r.erro) || 'erro no servidor');
     return r.r;
   }
+  // Conexão que caiu no meio (comum no iPhone, com a janela do Google em segundo plano): tenta de novo mais 2 vezes.
+  const ehErroRede = e => /NetworkError|HTTP 0|Failed to fetch|não respondeu|network|conex/i.test(String(e && e.message || e));
+  const ehErroLogin = e => /Acesso não autorizado|não deixou conectar|bloqueou|login|conta|Entre com|janela do Google foi fechada/.test(String(e && e.message || e));
+  async function chamarR(acao, dados) {
+    for (let t = 0; ; t++) {
+      try { return await chamar(acao, dados); }
+      catch (e) { if (t >= 2 || !ehErroRede(e)) throw e; await new Promise(ok => setTimeout(ok, t ? 8000 : 3000)); }
+    }
+  }
+  // Fotos e Word/PDF grandes vão em partes de até 256 KB (cada parte com nova tentativa); o servidor junta as partes.
+  // Servidor antigo (sem a ação parteSalvar): manda inteiro, como antes.
+  const PEDACO = 256 * 1024;
+  let semPartes = false;
+  async function enviarGrande(acao, base, campo, conteudo, chave) {
+    if (conteudo.length > PEDACO && !semPartes) {
+      const n = Math.ceil(conteudo.length / PEDACO);
+      try {
+        for (let i = 0; i < n; i++) await chamarR('parteSalvar', { chave, i, n, dados: conteudo.slice(i * PEDACO, (i + 1) * PEDACO) });
+        return await chamarR(acao, Object.assign({}, base, { partes: { chave, n } }));
+      } catch (e) { if (!/ação desconhecida/.test(e.message)) throw e; semPartes = true; }
+    }
+    return chamarR(acao, Object.assign({}, base, { [campo]: conteudo }));
+  }
+  // Mensagem de erro em português claro para o perito
+  function textoErro(m) {
+    m = String(m || '');
+    if (/NetworkError|HTTP 0|Failed to fetch|network/i.test(m)) return 'a conexão com o Google caiu no meio do envio';
+    return m;
+  }
 
   /* ---------- fotos (etapa 4): vão como arquivos separados; no laudo enviado viram "@foto:<hash>" ---------- */
   const REF = '@foto:';
@@ -123,8 +152,8 @@ window.Nuvem = (() => {
   }
   async function enviarFotos(fotos) {
     const hs = Object.keys(fotos); if (!hs.length) return;
-    const r = await chamar('fotosFaltando', { hashes: hs });
-    for (const h of r.faltando || []) await chamar('fotoSalvar', { hash: h, dados: fotos[h] });
+    const r = await chamarR('fotosFaltando', { hashes: hs });
+    for (const h of r.faltando || []) await enviarGrande('fotoSalvar', { hash: h }, 'dados', fotos[h], h);
   }
   async function comFotos(c, local, dono) { // laudo recebido: põe as fotos de volta (reaproveita as que já estão no aparelho)
     const daqui = {};
@@ -141,21 +170,29 @@ window.Nuvem = (() => {
 
   /* ---------- Word/PDF gerado (etapa 5): cópia em documentos/<perito>; sem internet, espera na fila do aparelho ---------- */
   const paraBase64 = blob => new Promise((ok, falha) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => falha(fr.error); fr.readAsDataURL(blob); });
+  let docsNaFila = 0; // Word/PDF ainda não enviados (para a mensagem de situação)
+  const contarDocs = async () => { docsNaFila = ((await DB.get('nuvemDocs').catch(() => null)) || []).length; };
+  const idDoc = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   async function documento(blob, nome) {
     if (!est.ligado || !blob || !nome) return;
     const fila = (await DB.get('nuvemDocs').catch(() => null)) || [];
-    fila.push({ nome, blob }); await DB.set('nuvemDocs', fila).catch(() => {});
+    fila.push({ id: idDoc(), nome, blob }); await DB.set('nuvemDocs', fila).catch(() => {}); docsNaFila = fila.length;
     agendar(1000);
   }
+  // Um arquivo que falha não segura os outros: segue para o próximo e tenta o que falhou na próxima rodada.
   async function enviarDocumentos() {
-    let n = 0;
-    for (;;) {
-      const fila = (await DB.get('nuvemDocs')) || [];
-      if (!fila.length) return n;
-      const d = fila[0];
-      await chamar('documentoSalvar', { nome: d.nome, dados: await paraBase64(d.blob), aparelho: aparelho() });
-      const f2 = (await DB.get('nuvemDocs')) || []; f2.shift(); await DB.set('nuvemDocs', f2); n++;
+    let n = 0, erro = null;
+    let fila = (await DB.get('nuvemDocs')) || [];
+    if (fila.some(d => !d.id)) { fila.forEach(d => { if (!d.id) d.id = idDoc(); }); await DB.set('nuvemDocs', fila); }
+    for (const d of fila) {
+      try {
+        const b64 = await paraBase64(d.blob);
+        await enviarGrande('documentoSalvar', { nome: d.nome, aparelho: aparelho() }, 'dados', b64, await hash(b64));
+      } catch (e) { if (ehErroLogin(e)) throw e; erro = erro || e; continue; }
+      const f2 = (await DB.get('nuvemDocs')) || []; const f3 = f2.filter(x => x.id !== d.id); await DB.set('nuvemDocs', f3); docsNaFila = f3.length; n++;
     }
+    if (erro) { erro.enviados = n; throw erro; }
+    return n;
   }
 
   /* ---------- dados pessoais (etapa 7): nome, cargo, matrícula, tratamento e cabeçalho/rodapé do perito ---------- */
@@ -250,10 +287,10 @@ window.Nuvem = (() => {
   /* ---------- envio ---------- */
   function situacao() {
     if (!est.ligado) return '';
-    const n = qtdPend();
+    const n = qtdPend() + docsNaFila;
     if (est.semAcesso) return `Drive da instituição: acesso não autorizado para ${est.email}. Peça acesso em Configurações → Conta institucional.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
     if (est.precisaLogin) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
-    if (n) return `Drive da instituição: ${n} laudo(s) aguardando envio${navigator.onLine ? '' : ' (sem internet)'}.`;
+    if (n) return `Drive da instituição: ${n} item(ns) aguardando envio${docsNaFila ? ` (${docsNaFila} arquivo(s) Word/PDF)` : ''}${navigator.onLine ? (ultimoErro ? ` (último erro: ${textoErro(ultimoErro)}; o app tenta de novo a cada 2 minutos)` : '') : ' (sem internet)'}.`;
     return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
   }
   /* Laudos deste perito gravados quando o nome dele estava vazio nas Configurações (ou só no outro aparelho):
@@ -279,19 +316,29 @@ window.Nuvem = (() => {
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
-    if (soEnvio && !qtdPend() && !est.pessoalPend) return;
-    if (!navigator.onLine) { if (qtdPend()) setStatus(situacao()); return; }
-    enviando = true; let n = 0, recebidos = 0; const conflitos = [];
+    if (soEnvio && !qtdPend() && !docsNaFila && !est.pessoalPend) return;
+    if (!navigator.onLine) { if (qtdPend() || docsNaFila) setStatus(situacao()); return; }
+    enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0; const conflitos = [];
     try {
       if (!soEnvio) await carimbarAntigos();
+      // Um laudo que falha (ex.: conexão caiu no envio das fotos) não segura os outros: segue e tenta de novo depois.
       for (const id of Object.keys(est.pend)) {
-        const quando = est.pend[id], c = await DB.get('caso:' + id);
-        if (c) {
-          const { copia, fotos } = await semFotos(c);
-          await enviarFotos(fotos);
-          const rs = await chamar('salvar', { id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
-          if (rs && rs.vencedor === 'servidor') conflitos.push(typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id)); // outro aparelho gravou uma versão mais nova
+        const quando = est.pend[id];
+        try {
+          const c = await DB.get('caso:' + id);
+          if (c) {
+            const { copia, fotos } = await semFotos(c);
+            await enviarFotos(fotos);
+            const rs = await chamarR('salvar', { id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+            if (rs && rs.vencedor === 'servidor') conflitos.push(typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id)); // outro aparelho gravou uma versão mais nova
+          }
+        } catch (e) {
+          if (ehErroLogin(e)) throw e;
+          falhou = falhou || e;
+          if (ehErroRede(e) && ++seguidas >= 3) break; // conexão caiu em 3 laudos seguidos: para (tenta de novo daqui a 2 minutos)
+          continue;
         }
+        seguidas = 0;
         if (est.pend[id] === quando) delete est.pend[id]; // alterado de novo durante o envio: fica para a próxima
         n++; await salvarEst();
       }
@@ -299,7 +346,8 @@ window.Nuvem = (() => {
         await chamar('excluir', { id, atualizadoEm: est.exc[id], aparelho: aparelho() });
         delete est.exc[id]; n++; await salvarEst();
       }
-      n += await enviarDocumentos();
+      try { n += await enviarDocumentos(); } catch (e) { if (ehErroLogin(e)) throw e; n += e.enviados || 0; falhou = falhou || e; }
+      if (falhou) throw falhou;
       if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
       if (!soEnvio) await receberPessoais();
       if (!soEnvio) await receberCatalogo();
@@ -312,18 +360,20 @@ window.Nuvem = (() => {
       if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
       ultimoErro = e.message;
+      if (n) est.ultimoEnvio = Date.now(); // parte foi enviada antes do erro
       if (/Acesso não autorizado/.test(e.message)) est.semAcesso = true; // o gestor ainda não liberou (ou retirou) o acesso desta conta
       else if (/não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true;
       await salvarEst();
-      setStatus(situacao() + (est.precisaLogin || est.semAcesso ? '' : ' Erro: ' + e.message));
+      if (typeof renderLista === 'function') renderLista();
+      setStatus(situacao());
       agendar(120000); // tenta de novo em 2 minutos
     } finally {
       await pulsar().catch(() => {});
       enviando = false;
-      if (con && con.modo === 'janela' && !qtdPend() && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
+      if (con && con.modo === 'janela' && !qtdPend() && !docsNaFila && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
       atualizarCfg(); atualizarBotao();
       if (typeof renderLembreteBackup === 'function') renderLembreteBackup(); // laudo há mais de 1 hora sem ir para o Drive
-      if (qtdPend() && !ultimoErro) agendar(3000);
+      if ((qtdPend() || docsNaFila) && !ultimoErro) agendar(3000);
     }
   }
 
@@ -651,9 +701,9 @@ window.Nuvem = (() => {
   let elCfg = null;
   function atualizarCfg() {
     if (!elCfg || !elCfg.isConnected) return;
-    const n = qtdPend();
+    const n = qtdPend() + docsNaFila;
     elCfg.innerHTML = est.ligado
-      ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !est.precisaLogin && !est.semAcesso ? ' Último erro: ' + esc(ultimoErro) : ''}</div>
+      ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !n && !est.precisaLogin && !est.semAcesso ? ' Último erro: ' + esc(textoErro(ultimoErro)) : ''}</div>
          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${est.semAcesso ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
          ${htmlCatalogo()}`
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
@@ -731,6 +781,7 @@ window.Nuvem = (() => {
     const s = await DB.get('nuvem').catch(() => null);
     if (s) est = Object.assign(est, s);
     if (!est.ligado) return;
+    await contarDocs();
     if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
   })();
