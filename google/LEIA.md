@@ -188,3 +188,5 @@ Quando a moldura não funciona (iPhone), o app deixa pronto um "lote" com tudo o
 em "Entrar no Google", entrega o lote à janela (`Ponte.html`), que envia um item por vez enquanto está na tela, mostra
 "Enviando laudo X de N…", repete 2 vezes o que falhar e no fim avisa (no app instalado, a janela fecha sozinha).
 A ponte avisa `versao: 9` ao conectar; com ponte antiga, o app envia como antes.
+
+**Versão 10:** sem limite por toque. Fotos e Word/PDF vão para a janela como arquivo (Blob) e viram texto só na hora de enviar, um de cada vez; um único "Entrar no Google" envia tudo o que está pendente. Se a tela do iPhone apagar sozinha, o envio pausa (na primeira vez, bloqueio automático em "Nunca").
