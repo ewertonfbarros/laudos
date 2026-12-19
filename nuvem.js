@@ -712,7 +712,7 @@ window.Nuvem = (() => {
     setStatus('Entre na janela do Google que abriu…');
     try {
       const c = await p; est.precisaLogin = false; await salvarEst(); atualizarBotao();
-      if (usarLote() && c.versao >= 9 && (qtdPend() || docsNaFila) && await enviarLote()) return; // iPhone: a janela envia
+      if (usarLote() && c.versao >= 10 && (qtdPend() || docsNaFila) && await enviarLote()) return; // iPhone: a janela envia
       setStatus('Conectado. Enviando…'); await enviar();
     }
     catch (e) { setStatus('Não foi possível entrar: ' + e.message + '.'); }
@@ -724,35 +724,36 @@ window.Nuvem = (() => {
      aguarda envio e, ao conectar, entrega o lote inteiro à janela, que envia um por um enquanto está na tela, mostra o
      andamento e avisa no fim. O resultado de cada item volta para o app (se ele estiver acordado); se não voltar, na
      próxima vez o mesmo laudo é conferido de novo e o servidor responde "igual" (rápido, sem reenviar as fotos). */
-  const LOTE_MAX = 40 * 1024 * 1024; // no máximo ~40 MB por toque (memória do iPhone); o resto vai no próximo toque
+  // Versão 10: sem limite por toque. Fotos e Word/PDF vão como arquivo (Blob), que não pesa na memória ao passar para a
+  // janela; ela converte um de cada vez na hora de enviar. Um único "Entrar no Google" envia tudo o que está pendente.
+  const paraBlob = dataUrl => fetch(dataUrl).then(r => r.blob());
+  const chaveAleatoria = () => [...crypto.getRandomValues(new Uint8Array(20))].map(x => x.toString(16).padStart(2, '0')).join('');
   let lote = null, preparando = null, loteAtivo = 0; // loteAtivo: quando a janela começou a enviar (o app não envia junto)
   function usarLote() { return molduraFalhou; }
   async function prepararLote() {
     if (preparando) return preparando;
     preparando = (async () => {
-      const itens = []; let tam = 0;
+      const itens = [];
       for (const id of Object.keys(est.pend)) {
         const c = await DB.get('caso:' + id).catch(() => null); if (!c) continue;
-        const { copia, fotos } = await semFotos(c);
-        const t = JSON.stringify(copia).length + Object.values(fotos).reduce((a, f) => a + f.length, 0);
-        if (itens.length && tam + t > LOTE_MAX) break;
-        itens.push({ tipo: 'laudo', id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), fotos, rotulo: typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id) });
-        tam += t;
+        const { copia, fotos } = await semFotos(c), arqs = {};
+        for (const h of Object.keys(fotos)) arqs[h] = await paraBlob(fotos[h]);
+        itens.push({ tipo: 'laudo', id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), fotos: arqs, rotulo: typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id) });
       }
       for (const id of Object.keys(est.exc)) itens.push({ tipo: 'excluir', id, atualizadoEm: est.exc[id] });
       const fila = (await DB.get('nuvemDocs').catch(() => null)) || [];
-      for (const d of fila) {
-        if (tam > LOTE_MAX) break;
-        const b64 = await paraBase64(d.blob);
-        itens.push({ tipo: 'doc', idDoc: d.id, nome: d.nome, dados: b64, chave: await hash(b64) }); tam += b64.length;
-      }
-      lote = { itens, faltam: Object.keys(est.pend).length + Object.keys(est.exc).length + fila.length - itens.length };
+      for (const d of fila) itens.push({ tipo: 'doc', idDoc: d.id, nome: d.nome, arquivo: d.blob, chave: chaveAleatoria() });
+      lote = { itens, faltam: 0 };
       return lote;
     })().finally(() => { preparando = null; });
     return preparando;
   }
   function lotePrecisa() { return est.ligado && est.precisaLogin && usarLote() && (qtdPend() || docsNaFila); }
-  function prepararSePreciso() { if (lotePrecisa() && !preparando) prepararLote().catch(() => { lote = null; }); }
+  function prepararSePreciso() {
+    if (!lotePrecisa() || preparando) return;
+    if (lote && lote.itens.length === qtdPend() + docsNaFila) return; // já pronto com o que está na fila
+    prepararLote().catch(() => { lote = null; });
+  }
   async function enviarLote() {
     const l = lote && lote.itens.length ? lote : await prepararLote();
     if (!l.itens.length) return false;
@@ -861,7 +862,7 @@ window.Nuvem = (() => {
         if (acao === 'janela') {
           st('Entre na janela do Google que abriu…');
           if (est.ligado) { fechar(); const c = await conectar('janela'); est.precisaLogin = false; await salvarEst(); atualizarBotao();
-            if (usarLote() && c.versao >= 9 && (qtdPend() || docsNaFila) && await enviarLote()) { st('A janela do Google está enviando. Espere ela avisar que terminou.'); return; }
+            if (usarLote() && c.versao >= 10 && (qtdPend() || docsNaFila) && await enviarLote()) { st('A janela do Google está enviando. Espere ela avisar que terminou.'); return; }
             st('Conectado. Enviando…'); await enviar(); }
           else { const q = await ligar('janela'); semAcessoInfo = q && q.semAcesso || null; if (q) atualizarCfg(); else st('Cancelado.'); }
         } else { // ligar

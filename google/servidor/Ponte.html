@@ -19,11 +19,11 @@ else {
       .withFailureHandler(function (er) { fonte.postMessage({ tipo: 'resposta', id: d.id, r: { ok: false, erro: String(er && er.message || er) } }, ORIGEM); })
       .api(d.acao, d.dados);
   });
-  app.postMessage({ tipo: 'pronto', modo: MODO, versao: 9 }, ORIGEM);
+  app.postMessage({ tipo: 'pronto', modo: MODO, versao: 10 }, ORIGEM);
   st('Conectado. ' + (MODO === 'janela' ? 'Volte para o app de laudos e deixe esta aba aberta enquanto usa o app: é por ela que os laudos vão para o Drive. Se ela for fechada, o app pede para entrar no Google de novo.' : ''));
 }
 
-/* ===== iPhone: esta janela envia o lote de laudos que o app entregou (versão 9) =====
+/* ===== iPhone: esta janela envia o lote de laudos que o app entregou (versões 9 e 10) =====
    No iPhone o app fica congelado embaixo desta janela; por isso é ela que envia, um item por vez, enquanto está na tela.
    Cada resultado volta para o app (que atualiza a lista quando acordar). Pedidos que falham são repetidos mais 2 vezes. */
 var PEDACO = 256 * 1024, enviandoLote = false;
@@ -56,13 +56,21 @@ function enviarGrande(acao, base, campo, conteudo, chave) {
   }
   return proxima();
 }
+// Versão 10: fotos e Word/PDF chegam como arquivo (Blob); viram texto (base64) só na hora de enviar, um de cada vez
+function comoTexto(v) {
+  if (typeof v === 'string') return Promise.resolve(v);
+  return new Promise(function (ok, falha) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result)); }; fr.onerror = function () { falha(fr.error || new Error('arquivo ilegível')); }; fr.readAsDataURL(v); });
+}
 function enviarItem(it, aparelho) {
   if (it.tipo === 'excluir') return chamarR('excluir', { id: it.id, atualizadoEm: it.atualizadoEm, aparelho: aparelho });
-  if (it.tipo === 'doc') return enviarGrande('documentoSalvar', { nome: it.nome, aparelho: aparelho }, 'dados', it.dados, it.chave);
+  if (it.tipo === 'doc') return comoTexto(it.arquivo || it.dados).then(function (t) {
+    var b64 = t.indexOf('base64,') >= 0 ? t.split('base64,')[1] : t;
+    return enviarGrande('documentoSalvar', { nome: it.nome, aparelho: aparelho }, 'dados', b64, it.chave);
+  });
   var hs = Object.keys(it.fotos || {});
   var fotos = hs.length ? chamarR('fotosFaltando', { hashes: hs }).then(function (r) {
     var falt = (r && r.faltando) || [], j = 0;
-    function prox() { if (j >= falt.length) return; var h = falt[j++]; return enviarGrande('fotoSalvar', { hash: h }, 'dados', it.fotos[h], h).then(prox); }
+    function prox() { if (j >= falt.length) return; var h = falt[j++]; return comoTexto(it.fotos[h]).then(function (t) { return enviarGrande('fotoSalvar', { hash: h }, 'dados', t, h); }).then(prox); }
     return prox();
   }) : Promise.resolve();
   return fotos.then(function () { return chamarR('salvar', { id: it.id, caso: it.caso, atualizadoEm: it.atualizadoEm, resumo: it.resumo, aparelho: aparelho }); });
