@@ -728,7 +728,7 @@ window.Nuvem = (() => {
     const n = qtdPend() + docsNaFila;
     elCfg.innerHTML = est.ligado
       ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !n && !est.precisaLogin && !est.semAcesso ? ' Último erro: ' + esc(textoErro(ultimoErro)) : ''}</div>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${est.semAcesso ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}${n ? '<button class="sm pri" data-nv="enviar">Enviar agora</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${est.semAcesso ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
          ${htmlCatalogo()}`
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
          ${htmlSemAcesso()}
@@ -750,7 +750,7 @@ window.Nuvem = (() => {
       const r = await chamar('pedirAcesso', { nome: (typeof cfg === 'object' && cfg.perito) || '', aparelho: aparelho() });
       if (r.situacao === 'autorizado') { semAcessoInfo = null; est.semAcesso = false; await salvarEst(); atualizarCfg(); st('O acesso já está liberado.'); if (est.ligado) enviar(); return; }
       if (semAcessoInfo) Object.assign(semAcessoInfo, r); else semAcessoInfo = Object.assign({ email: est.email }, r);
-      atualizarCfg(); st('Pedido enviado. Você pode fechar o app: quando o gestor aprovar, toque em "Ligar e entrar"' + (est.ligado ? ' ou "Enviar agora".' : '.'));
+      atualizarCfg(); st('Pedido enviado. Você pode fechar o app: quando o gestor aprovar, toque em "Ligar e entrar"' + (est.ligado ? ' (com a conta já ligada, o envio recomeça sozinho).' : '.'));
     } catch (e) { st('Não foi possível pedir: ' + e.message + '.'); }
   }
   function htmlCatalogo() {
@@ -769,7 +769,6 @@ window.Nuvem = (() => {
       if (acao === 'desligar') { if (await desligar()) atualizarCfg(); return; }
       if (acao === 'apagar') { await sairEApagar(st); return; }
       if (acao === 'pedir') { b.disabled = true; try { if (!con) await conectar('janela'); await pedirAcesso(st); } catch (err) { st('Não foi possível conectar: ' + err.message + '.'); } finally { b.disabled = false; } return; }
-      if (acao === 'enviar') { est.precisaLogin = false; st('Enviando…'); await enviar(); return; }
       if (acao === 'equipe') { el.closest('dialog')?.close(); abrirEquipe(); return; }
       if (acao === 'catAplicar' || acao === 'catPublicar') {
         const sc = t => { const s = el.querySelector('[data-nv-cat]'); if (s) s.textContent = t; };
