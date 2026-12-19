@@ -93,7 +93,7 @@ window.Nuvem = (() => {
     if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error('a janela do Google foi fechada'); }
     const r = await new Promise((ok, falha) => {
       const id = ++nPedido;
-      respostas[id] = { ok, t: setTimeout(() => { delete respostas[id]; fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) };
+      respostas[id] = { ok, t: setTimeout(() => { delete respostas[id]; if (c.modo !== 'janela') fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) }; // a janela de login continua aberta: a próxima tentativa automática usa a mesma, sem o perito precisar entrar de novo
       c.fonte.postMessage({ tipo: 'pedido', id, acao, dados }, c.origem);
     });
     if (!r || !r.ok) throw new Error((r && r.erro) || 'erro no servidor');
@@ -313,6 +313,22 @@ window.Nuvem = (() => {
     await DB.set('indice', indice); await salvarEst();
     carimbadoCom = nome;
   }
+  /* Uma vez por abertura do app: confere com o Drive se algum laudo deste aparelho ficou fora da fila de envio
+     (não está no Drive, ou o daqui é mais novo) e põe na fila; o envio segue automático. Laudo excluído em outro
+     aparelho ou mais novo no Drive fica com o recebimento, como antes. */
+  let conferido = false;
+  async function conferirDrive() {
+    const noDrive = {};
+    for (const it of (await chamar('listar', { desde: 0 })).itens || []) noDrive[it.id] = it;
+    let n = 0;
+    for (const x of indice) {
+      if (x.id in est.pend || x.id in est.exc) continue;
+      const s = noDrive[x.id];
+      if (s && (s.excluido || (x.atualizadoEm || 0) <= (s.atualizadoEm || 0))) continue;
+      est.pend[x.id] = Date.now(); n++;
+    }
+    if (n) { await salvarEst(); setStatus(`Drive da instituição: ${n} laudo(s) deste aparelho ainda não estavam no Drive. Enviando…`); if (typeof renderLista === 'function') renderLista(); }
+  }
   function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
@@ -321,6 +337,7 @@ window.Nuvem = (() => {
     enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0; const conflitos = [];
     try {
       if (!soEnvio) await carimbarAntigos();
+      if (!soEnvio && !conferido) { await conferirDrive(); conferido = true; }
       // Um laudo que falha (ex.: conexão caiu no envio das fotos) não segura os outros: segue e tenta de novo depois.
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id];
@@ -475,16 +492,13 @@ window.Nuvem = (() => {
     for (const it of (await chamar('listar', { desde: 0 })).itens || []) noDrive[it.id] = it;
     const faltam = indice.filter(x => { const s = noDrive[x.id]; return !s || s.excluido || (x.atualizadoEm || 0) > (s.atualizadoEm || 0); });
     const n = faltam.length, ja = indice.length - n;
-    const jaTxt = ja ? `\n\n${ja === 1 ? '1 laudo deste aparelho já está' : `${ja} laudos deste aparelho já estão`} no Drive, iguais aos daqui, e não ${ja === 1 ? 'será enviado' : 'serão enviados'} de novo.` : '';
-    if (n && !confirm(`Conectado como ${quem.email}.\n\nCopiar ${n === 1 ? 'o laudo' : `os ${n} laudos`} deste aparelho que ainda não ${n === 1 ? 'está' : 'estão'} no Drive da instituição?${jaTxt}\n\nNada é apagado do aparelho. Daqui em diante, cada laudo salvo também é enviado, e os seus laudos de outros aparelhos aparecem aqui.`)) {
-      fechar(); return null;
-    }
+    // sem perguntar (pedido do Ewerton, 19/12): o que falta no Drive é enviado automaticamente
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
     semAcessoInfo = null;
     faltam.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = Date.now(); }); // desde quando aguarda envio (lembrete de backup)
     await salvarEst();
     if (typeof renderLista === 'function') renderLista(); // selos "☁" e lembrete de backup já com o que está no Drive
-    if (!n && ja) setStatus(`Conta institucional ligada. ${ja === 1 ? 'O laudo deste aparelho já estava' : `Os ${ja} laudos deste aparelho já estavam`} no Drive: nada a enviar.`);
+    setStatus(`Conta institucional ligada (${quem.email}). ` + (n ? `Enviando ${n === 1 ? 'o laudo' : `os ${n} laudos`} que ainda não ${n === 1 ? 'está' : 'estão'} no Drive${ja ? ` (${ja} já ${ja === 1 ? 'estava' : 'estavam'} lá)` : ''}…` : ja ? `${ja === 1 ? 'O laudo deste aparelho já estava' : `Os ${ja} laudos deste aparelho já estavam`} no Drive: nada a enviar.` : ''));
     try { await pessoaisAoLigar(); pessoalVisto = Date.now(); } catch (e) {}
     try { await receberCatalogo(true); } catch (e) {}
     enviar();
