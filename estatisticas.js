@@ -166,7 +166,10 @@ function estRender() {
   const laudos = EST.laudos.filter(l => noPer(l.data) && (inclComp || l.modo === 'Padrão'));
   const box = $('#estBody');
   if (!EST.laudos.length) { box.innerHTML = EST.fonte === 'equipe' ? '<p class="hint">Ainda não há laudos da equipe neste aparelho. Abra “Laudos da equipe” e toque em Atualizar.</p>' : '<p class="hint">Ainda não há laudos salvos neste aparelho.</p>'; return; }
-  if (!laudos.length) { box.innerHTML = '<p class="hint">Nenhum laudo no período escolhido.</p>'; return; }
+  if (!laudos.length) {
+    const nComp = inclComp ? 0 : EST.laudos.filter(l => noPer(l.data) && l.modo !== 'Padrão').length;
+    box.innerHTML = `<p class="hint">Nenhum laudo${nComp ? ' padrão' : ''} no período escolhido.${nComp ? ` Há ${estN(nComp)} complementar(es): marque “Incluir laudos complementares”.` : ''}</p>`; return;
+  }
 
   const comControl = L.filter(r => r.controladaPos.length);
   const massaControl = comControl.reduce((a, r) => a + (isNaN(r.massaG) ? 0 : r.massaG), 0);
@@ -227,7 +230,13 @@ function estRender() {
   const prelims = L.filter(r => r.preliminares.length).length;
 
   const kpi = (v, t) => `<div class="est-kpi"><b>${v}</b><span>${t}</span></div>`;
+  // laudos que existem mas ficaram fora da conta (complementares desmarcados ou fora do período): avisa para não parecer que faltam
+  const compFora = inclComp ? 0 : EST.laudos.filter(l => noPer(l.data) && l.modo !== 'Padrão').length;
+  const foraPer = EST.laudos.filter(l => !noPer(l.data)).length;
+  const fora = [compFora ? `${estN(compFora)} complementar(es) não ${compFora === 1 ? 'entrou' : 'entraram'} (marque “Incluir laudos complementares”)` : '',
+    foraPer ? `${estN(foraPer)} fora do período escolhido` : ''].filter(Boolean);
   box.innerHTML = `
+  <p class="hint" style="margin:4px 0 8px">${estN(EST.laudos.length)} laudo(s) ${EST.fonte === 'equipe' ? 'da equipe' : 'neste aparelho'}${fora.length ? `: ${fora.join('; ')}` : ''}.</p>
   <div class="est-kpis">
     ${kpi(estN(laudos.length), 'laudos')}
     ${kpi(estN(L.length), 'materiais examinados')}
