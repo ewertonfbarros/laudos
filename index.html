@@ -1002,10 +1002,16 @@ const EMB2=[['mochila','f'],['bolsa','f'],['sacola plástica','f'],['saco plást
 function emb2De(m){if(!m)return null;const nome=(m.emb2==='outro'?String(m.emb2Outro||''):String(m.emb2||'')).trim();if(!nome)return null;
   const g=m.emb2==='outro'?(m.emb2Gen==='m'?'m':'f'):((EMB2.find(x=>x[0]===nome)||[])[1]||'f');const cs=coresDe(m,'emb2Cor');
   const nc=nome+(cs.length?' '+corTxt(cs,1,false):'');
+  // fechamento (opcional): "fechado por nó do próprio plástico", "fechada por zíper"…
+  const o=g==='m'?'o':'a',pr=/plástic/i.test(nome)?'plástico':'material',cf=coresDe(m,'emb2FechCor'),ct=cf.length?' '+corTxt(cf,1,false):'';
+  const fx={no_plastico:`nó do próprio ${pr}`,linha:`nó de linha têxtil${ct||' de cor ___'}`,aquecimento:`aquecimento do próprio ${pr}`,dobradura:`dobradura do próprio ${pr}`,
+    fita:`fita adesiva${ct}`,grampo:'grampos metálicos',fragmento:`fragmento plástico${ct}`,ziper:'zíper',
+    livre:String(m.emb2FechLivre||'').trim().replace(/^fechad[ao]s? por /i,'').replace(/[.,;]$/,'')||'___'}[m.emb2Fech];
+  const fT=fx?`, fechad${o} por ${fx}`:'';
   // inscrições externas (opcional, separadas por vírgula ou ;): ", apresentando externamente as inscrições “X” e “Y”"
   const ins=String(m.emb2Insc||'').split(/[;,]/).map(x=>x.trim().replace(/^["“”]+|["“”.]+$/g,'')).filter(Boolean);
   const insT=ins.length?`, apresentando externamente ${ins.length>1?'as inscrições':'a inscrição'} ${juntar(ins.map(x=>`“${x}”`))}`:'';
-  return{g,nc,ind:(g==='m'?'um ':'uma ')+nc+insT,def:(g==='m'?'o ':'a ')+nc,qual:g==='m'?'o qual':'a qual',naQual:g==='m'?'no qual':'na qual'}}
+  return{g,nc,ind:(g==='m'?'um ':'uma ')+nc+fT+insT,dev:m.emb2Dev!=='nao',def:(g==='m'?'o ':'a ')+nc,qual:g==='m'?'o qual':'a qual',naQual:g==='m'?'no qual':'na qual'}}
 function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
 
 /* Correções de grafia aplicadas a todo o texto do laudo (inclusive modelos e textos salvos no aparelho) */
@@ -1442,7 +1448,8 @@ function montarLaudo0(c){
     const b=rqo.length?[T((pq?'os objetos ':'o objeto ')+(rqo.length>1?'dos Materiais ':'do Material ')),...listaRuns(rqo),T(pq?', dos quais foram coletados os resquícios':', do qual foram coletados os resquícios')]:[];
     return a.length&&b.length?[...a,T(' e '),...b]:[...a,...b]};
   // embalagens secundárias (mochila, bolsa…): objetos, sempre devolvidos — "a mochila de cor preta, na qual se encontravam os Materiais “A” e “B”"
-  const embD=gruposE.map(g=>[T(g.e.def+', '+g.e.naQual+(g.ids.length>1?' se encontravam os Materiais ':' se encontrava o Material ')),...listaRuns(g.ids.map(j=>L[j]))]);
+  const gDev=gruposE.filter(g=>g.e.dev); // embalagem marcada "não devolvida": vai para a frase de descarte, mais abaixo
+  const embD=gDev.map(g=>[T(g.e.def+', '+g.e.naQual+(g.ids.length>1?' se encontravam os Materiais ':' se encontrava o Material ')),...listaRuns(g.ids.map(j=>L[j]))]);
   const embRuns=embD.flatMap((r,k)=>k?[T(k===embD.length-1?', e ':', '),...r]:r);
   if(dev.length||objs.length||rso.length||seloD.length||embD.length){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
@@ -1467,7 +1474,7 @@ function montarLaudo0(c){
     else if(devT.length){const extra=joinR(extras);
       P([T((plD?'O restante dos materiais':'O restante do material')+', conforme Tabela 1, bem como '),...extra,T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
     else if(plantD.length)P([...cap(joinR(extras)),T((rqo.length&&!embRuns.length?',':'')+(extras.length>1?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    else if(embD.length){const verbo=extras.length>1?' são devolvidos':embD.length>1?(gruposE.every(g=>g.e.g==='f')?' são devolvidas':' são devolvidos'):(gruposE[0].e.g==='m'?' é devolvido':' é devolvida');
+    else if(embD.length){const verbo=extras.length>1?' são devolvidos':embD.length>1?(gDev.every(g=>g.e.g==='f')?' são devolvidas':' são devolvidos'):(gDev[0].e.g==='m'?' é devolvido':' é devolvida');
       P([...cap(joinR(extras)),T(','+verbo+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
     else if(seloD.length)P([...cap(joinR(extras)),T((rqo.length||!rso.length?',':'')+(extras.length>1?' são devolvidos':seloPl?' são devolvidas':' é devolvida')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else if(objs.length&&rso.length)P([...cap(objRuns),T(', bem como '),...supRuns(),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
@@ -1480,6 +1487,8 @@ function montarLaudo0(c){
   // planta in natura: o recipiente (vaso…) é descartado — "Os vasos do Material “A”, nos quais se encontravam os espécimes vegetais, foram descartados."
   mats.forEach((m,i)=>{if(!ehPlanta(m)||!plRecipDe(m))return;const n=Math.max(1,parseInt(m.qtd)||1),v=plIndiv(m),[sg,pv,fem]=plRecipNome(m),nome=(rec=>rec==='garrafa'?(v?'garrafas':'garrafa'):rec==='copo'?(v?'copos':'copo'):rec==='saco'?(v?'sacos':'saco'):v?pv:sg)(plRecipDe(m)),o=fem?'a':'o';
     P([T(`${v?(fem?'As ':'Os '):(fem?'A ':'O ')}${nome} do Material `),...listaRuns([L[i]]),T(`, n${o}${v?'s':''} qua${v?'is':'l'} se ${n>1?'encontravam os espécimes vegetais':'encontrava o espécime vegetal'}, ${v?'foram descartad'+o+'s':'foi descartad'+o}.`)],{ind:'first'})});
+  // embalagem secundária não devolvida: "O saco plástico de cor preta, no qual se encontravam os Materiais “A” e “B”, foi descartado."
+  gruposE.filter(g=>!g.e.dev).forEach(g=>P([T(cap1(g.e.def)+', '+g.e.naQual+(g.ids.length>1?' se encontravam os Materiais ':' se encontrava o Material ')),...listaRuns(g.ids.map(j=>L[j])),T(`, foi descartad${g.e.g==='m'?'o':'a'}.`)],{ind:'first'}));
   const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
   if(encL.length){
     const pl=encL.length>1,lac=String(c.lacreEncComp||'').trim(),prot=String(c.protComp||'').trim();
@@ -1804,7 +1813,7 @@ function encDevHTML(){
   // itens sem exame (objetos e material encaminhado por inteiro ao complementar) não entram na escolha de "sem devolução"
   const fora=m=>ehObj(m)||(semEx(m)&&m.encTodo),E=M.filter(m=>!fora(m));
   // objeto devolvido mesmo sem devolução de material: resquício em objeto, objeto suporte de resquício e embalagem secundária
-  const objDev=m=>ehObj(m)||ehResqObj(m)||(resquicio(m)&&m.resqSup==='obj')||!!emb2De(m);
+  const objDev=m=>ehObj(m)||ehResqObj(m)||(resquicio(m)&&m.resqSup==='obj')||!!emb2De(m)?.dev; // embalagem secundária só se marcada "devolvida"
   const todos=E.length>0&&E.every(sd),algum=M.some(objDev)||E.some(m=>!sd(m));
   const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="${objDev(m)?'Resquício: o objeto é devolvido; a contraprova fica armazenada':'Resquício: sem devolução; a contraprova fica armazenada'}">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
@@ -2032,13 +2041,21 @@ function semMaiuscula(raiz){raiz.querySelectorAll('input[data-mk]:not([autocapit
 function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
 /* Foto do lacre de entrada (envelope como recebido): presa ao material (campo do lacre); no laudo, citada onde o envelope aparece */
 /* Embalagem secundária (mochila, bolsa, sacola…) em que o item estava dentro do lacre; itens seguidos podem compartilhar a mesma */
+// fechamento e devolução da embalagem secundária
+const EMB2_NAO_DEV=['saco plástico','sacola plástica']; // ao escolher: já vem "não devolvida"
+function emb2FechHTML(m,i){const sel=(k,lab,cls,arr)=>`<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" data-rr>${opt(arr,m[k]||'')}</select></div>`;
+  const F=[['','(sem fechamento)'],...FECHS.filter(x=>x[0]!=='nenhum'&&x[0]!=='livre'),['ziper','Zíper'],['livre','Texto livre']],f=m.emb2Fech;
+  let h=sel('emb2Dev','Ao final','c6',[['sim','devolvida com o laudo'],['nao','não devolvida (descartada)']])+sel('emb2Fech','Fechamento da embalagem','c6',F);
+  if(f==='linha'||f==='fita'||f==='fragmento')h+=coresHTML(m,i,'emb2FechCor',f==='linha'?'Cor da linha':f==='fita'?'Cor da fita (opcional)':'Cor do fragmento (opcional)','c6');
+  if(f==='livre')h+=`<div class="c12"><label>Fechamento (texto livre, entra depois de "fechado(a) por")</label><input data-mi="${i}" data-mk="emb2FechLivre" value="${esc(m.emb2FechLivre||'')}" placeholder="ex.: elástico de borracha de cor amarela" autocomplete="off"></div>`;
+  return h}
 function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const chk=i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="emb2Igual" data-rr ${igual?'checked':''}> mesma embalagem secundária do item anterior</label>`:'';
   if(igual)return`<div class="c12"><label>Embalagem secundária <small style="font-weight:400">(opcional)</small></label>${chk}<div class="hint">Dados e foto da embalagem: ficam no primeiro item dela.</div></div>`;
   const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
   return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
     ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
-    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
+    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`:''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
@@ -2181,6 +2198,7 @@ function onEdit(e){
     if(k==='medida'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid=v==='massa'?'g':'mL';m.tipoMassa=massaPadrao()}
     if(k==='semExame'&&v){m.res={};m.prelim={};m.encComp=false;m.subIdent='';m.exPad={}}
     if(k==='vegTipo')aoMudarVegTipo(m);
+    if(k==='emb2'&&e.type==='change')m.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'; // saco/sacola plástica: em geral descartados
     if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
