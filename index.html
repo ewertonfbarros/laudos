@@ -435,7 +435,7 @@ const DEFAULT_CFG={
     // drogas sintéticas (microselos, comprimidos e pó): o nome que sai no laudo vem dos campos do material (ver expandirSint)
     {id:'nbome',rotulo:'NBOMe',pos:'NBOMe',neg:'NBOMe',controlada:true,sintetica:true,disc:''},
     {id:'sint',rotulo:'Outra droga sintética',pos:'droga sintética',neg:'droga sintética',controlada:true,sintetica:true,disc:''},
-    {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.'},
+    {id:'acb',rotulo:'Ácido Bórico',pos:'Ácido Bórico',neg:'Ácido Bórico',controlada:false,disc:'O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, que não consta nas listas da Portaria SVS/MS nº 344/1998, não sendo considerado substância entorpecente ou psicotrópica, nem possuindo efeito psicoativo ou capacidade de causar dependência física ou psíquica. É frequentemente adicionado à cocaína como adulterante ou diluente, para aumentar o volume e a massa do produto e, consequentemente, o lucro na comercialização ilícita. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002.'},
     {id:'amido',rotulo:'Amido',pos:'Amido',neg:'Amido',controlada:false,disc:'O amido é um polissacarídeo de origem vegetal, de amplo uso alimentício e como excipiente farmacêutico, de livre comercialização. Por ser um pó branco, inerte e de baixo custo, presta-se ao uso como diluente.'},
     {id:'bic',rotulo:'Bicarbonato de Sódio',pos:'Bicarbonato de Sódio',neg:'Bicarbonato de Sódio',controlada:false,disc:'O bicarbonato de sódio (NaHCO₃) é um sal de uso alimentício, farmacêutico e doméstico, de livre comercialização. Além de empregado como diluente, é utilizado na conversão do cloridrato de cocaína em cocaína na forma de base livre (crack), por aquecimento em meio aquoso.'},
     {id:'nacl',rotulo:'Cloreto de Sódio',pos:'Cloreto de Sódio',neg:'Cloreto de Sódio',controlada:false,disc:'O cloreto de sódio (NaCl), conhecido como sal de cozinha, é de uso alimentício e de livre comercialização. Por seu baixo custo e aspecto cristalino branco, semelhante ao de drogas na forma de sal, presta-se ao uso como diluente.'},
@@ -449,7 +449,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:17,
+  catalogoV:18,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -518,7 +518,10 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     DEFAULT_CFG.subs.filter(s=>s.sintetica).forEach(s=>{if(!c.subs.some(x=>x.id===s.id)){const k=c.subs.findIndex(x=>x.id==='acb');c.subs.splice(k<0?c.subs.length:k,0,clone(s))}})}
   if(v<17){ // psilocina (cogumelos; Lista F2 do Anexo I atual da 344/98, RDC nº 999/2025), depois do LSD
     DEFAULT_CFG.subs.filter(s=>s.id==='psilo').forEach(s=>{if(!c.subs.some(x=>x.id===s.id)){const k=c.subs.findIndex(x=>x.id==='lsd');c.subs.splice(k<0?c.subs.length:k+1,0,clone(s))}})}
-  c.catalogoV=17;return c}
+  if(v<18){ // ácido bórico: um parágrafo só no item 6 (sem o parágrafo genérico de não controlada); troca só se o texto salvo ainda for o padrão anterior
+    const ANT='O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.',a=c.subs.find(x=>x.id==='acb'),d=DEFAULT_CFG.subs.find(x=>x.id==='acb');
+    if(a&&d&&String(a.disc||'').trim()===ANT)a.disc=d.disc}
+  c.catalogoV=18;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
@@ -1026,6 +1029,8 @@ function montarLaudo(c){
       if(m.res&&m.res.sint&&!String(m.sintNome||'').trim())W.push(`Material ${letra(i)}: informe o nome da droga sintética.`)});
     return r}
   finally{cfg.subs=sv;Object.keys(x.L344).forEach(k=>delete LISTAS_344[k])}}
+// discussão própria que já diz que não é controlada (ácido bórico, texto padrão desde o catálogo v18): dispensa o parágrafo genérico
+const discCompleto=s=>{const d=DEFAULT_CFG.subs.find(x=>x.id===s.id);return s.id==='acb'&&!!d&&String(s.disc||'').trim()===d.disc}
 function montarLaudo0(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
@@ -1372,11 +1377,11 @@ function montarLaudo0(c){
    if(pm.length)P([T(pm.length>1?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pm),T(', as características morfológicas observadas, notadamente as folhas compostas palmadas com folíolos lanceolados de margens serrilhadas, são compatíveis com as descritas para a espécie '),It('Cannabis sativa'),T(' L. (UNODC, 2009).')],{ind:'first'})}
   if(subsPos.some(s=>s.id==='psilo')) // psilocina: relação com a psilocibina e com a análise por GC-MS
     P([T('A psilocina e a psilocibina são os principais alcaloides psicoativos dos cogumelos do gênero '),It('Psilocybe'),T('. A psilocibina converte-se em psilocina no organismo e também por aquecimento, razão pela qual é detectada como psilocina na análise por cromatografia gasosa acoplada à espectrometria de massas (GC-MS).')],{ind:'first'});
-  const naoCtrl=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica); // droga sintética fora das listas: só a frase própria (disc)
+  const naoCtrlT=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica),naoCtrl=naoCtrlT.filter(s=>!discCompleto(s)); // droga sintética fora das listas: só a frase própria (disc); ácido bórico com o texto padrão: só o parágrafo próprio
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>nomeRes(s.rotulo))); // minúsculas no meio da frase (mantém siglas)
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
       :`A substância ${nomes} não se encontra relacionada nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
-  naoCtrl.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
+  naoCtrlT.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
   subsPos.filter(s=>s.solvente&&s.disc.trim()).forEach(s=>P(s.disc.trim()+(DISC_PRELIM[s.id]&&mats.some(m=>ehPrelim(m,s))?' '+DISC_PRELIM[s.id]:''),{ind:'first'})); // solventes (itens líquidos): parágrafo próprio
   }
 
