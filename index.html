@@ -164,7 +164,7 @@ dialog::backdrop{background:#0006}
 .doc table.mass tr:last-child td{border-bottom:1.2px solid #000}
 .doc .sig{text-align:center;line-height:1.2;margin-top:24pt}
 .doc .sig .l1{display:inline-block;border-bottom:1px solid #000;padding:0 18px;font-style:italic}
-.doc figure{margin:6pt 0 18pt;text-align:center;break-inside:avoid}
+.doc figure{margin:6pt 0 12pt;text-align:center;break-inside:avoid}
 .doc figure img{max-width:10cm;max-height:7.5cm;border:1px solid #999}
 .doc figure .fig-lin{display:flex;justify-content:center;align-items:flex-end;gap:0.4cm}.doc figure .fig-lin+.fig-lin{margin-top:0.3cm}
 .doc figcaption{font-size:10pt;line-height:1.2;margin-top:2pt}
@@ -1135,7 +1135,8 @@ function montarLaudo0(c){
     if(!lacres[i]&&!lacreUnico)W.push(`Material ${L[i]}: lacre de entrada não informado.`);
     // lacre de entrada: formato livre (SENASP e outros órgãos usam outros padrões, inclusive com letras); só falta é pendência
   });
-  if(lacreUnico){B.push({t:'gap'});const o=acond(mats.map((_,j)=>j),'todos',0,fig);P([Bd('Obs.: '),...o.runs]);porFigs(o)}
+  if(lacreUnico){if(B[B.length-1]?.t!=='img')B.push({t:'gap'}); // após figura já há o espaço da legenda: não dobrar
+    const o=acond(mats.map((_,j)=>j),'todos',0,fig);P([Bd('Obs.: '),...o.runs]);porFigs(o)}
   else{const sob=FL.filter(f=>!numFig.has(f));if(sob.length){const a=fig+1,z=fig+sob.reduce((t,f)=>t+f.fotos.length,0); // fotos sem lacre indicado
     P([Bd('Obs.: '),T(sob.length>1?`Os envelopes de segurança, como recebidos, estão ilustrados nas ${refFig(a,z)}.`:`O envelope de segurança, como recebido, está ilustrado na ${refFig(a,z)}.`)]);
     sob.forEach(f=>{const a=fig+1;fig+=f.fotos.length;B.push(imgLacre(f,a,fig))})}}
@@ -3450,7 +3451,7 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
       case 'img':{const foto=x=>{const src=x.f.src,ext=src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
           return{raw:xdrawing(rid,Math.round(x.w*360000),Math.round(x.h*360000),'Foto')}};
         // fotos da mesma figura lado a lado: na mesma linha, separadas por dois espaços largos
-        return layoutFig(b).map((lin,k)=>xp(lin.flatMap((x,j)=>j?[{text:'\u2003\u2003'},foto(x)]:[foto(x)]),{align:'center',line:240,before:k?60:120,keepNext:true})).join('')+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:360})} // 1 linha em branco (18 pt) após a legenda
+        return layoutFig(b).map((lin,k)=>xp(lin.flatMap((x,j)=>j?[{text:'\u2003\u2003'},foto(x)]:[foto(x)]),{align:'center',line:240,before:k?60:120,keepNext:true})).join('')+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:240})} // 12 pt após a legenda
       case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
         return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
     }return''}).join('');
@@ -3598,7 +3599,7 @@ async function montarPdf(d){
           for(const fo of lin){const k=await img(fo.f.src),w=fo.w*CM;
             ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);x+=w+G}
           y+=h+(li<lins.length-1?0.3*CM:0)}
-        y+=2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=18;break} // 1 linha em branco após a legenda
+        y+=2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=12;break} // 12 pt após a legenda
       case 'sig':{const sz=12,lh=sz*1.2;cabe(24+lh*4);y+=24;const l1='Assinado Digitalmente',w1=pdfLarg(l1,false,sz)+36;
         txt(ML+(CW-pdfLarg(l1,false,sz))/2,y+sz*0.85,l1,false,true,sz);linha(ML+(CW-w1)/2,y+lh,ML+(CW+w1)/2,y+lh,0.75);y+=lh;
         [[b.nome,true],[b.cargo,false],['Matrícula '+b.mat,false]].forEach(([t,n])=>{t=String(t||'');txt(ML+(CW-pdfLarg(t,n,sz))/2,y+sz*0.85,t,n,false,sz);y+=lh});break}
