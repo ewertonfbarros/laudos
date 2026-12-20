@@ -415,15 +415,15 @@ const DEFAULT_CFG={
   espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent Technologies'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
-    {id:'coc',rotulo:'Cocaína: FTIR + Scott modificado',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado'},
-    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente Fast Blue Salt B'},
-    {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
-    {id:'acb',rotulo:'Ácido Bórico: FTIR + Scott modificado + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado e ao teste de chama'},
-    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Lugol'},
+    {id:'coc',rotulo:'Cocaína: FTIR + Scott modificado',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado'},
+    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente Fast Blue Salt B'},
+    {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
+    {id:'acb',rotulo:'Ácido Bórico: FTIR + Scott modificado + teste de chama',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado e ao teste de chama'},
+    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Lugol'},
     {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'},
     {id:'clet',rotulo:'Cloreto de etila (preliminar): Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de íons cloreto, por meio da formação de precipitado de cloreto de prata'},
     {id:'lsd',rotulo:'LSD (preliminar): Ehrlich',texto:'ao exame colorimétrico com o reagente de Ehrlich'},
-    {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
+    {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída na Lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam. na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
@@ -449,7 +449,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:18,
+  catalogoV:19,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -521,11 +521,13 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   if(v<18){ // ácido bórico: um parágrafo só no item 6 (sem o parágrafo genérico de não controlada); troca só se o texto salvo ainda for o padrão anterior
     const ANT='O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.',a=c.subs.find(x=>x.id==='acb'),d=DEFAULT_CFG.subs.find(x=>x.id==='acb');
     if(a&&d&&String(a.disc||'').trim()===ANT)a.disc=d.disc}
-  c.catalogoV=18;return c}
+  if(v<19){ // FTIR: "espectroscopia no infravermelho" (termo escolhido pelo Ewerton, igual ao Glossário)
+    (c.exames||[]).forEach(e=>{if(typeof e.texto==='string')e.texto=e.texto.split('exame de espectrometria no infravermelho').join('exame de espectroscopia no infravermelho')})}
+  c.catalogoV=19;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
-  mac:[{a:'o',n:'Tetra-hidrocanabinol (THC)',l:'F2'},{a:'a',n:'Cannabis sativa Lineu (MACONHA)',l:'E'}],
+  mac:[{a:'o',n:'TETRA-HIDROCANABINOL (THC)',l:'F2'},{a:'a',n:'Cannabis sativa L. (MACONHA)',l:'E'}],
   mdma:[{a:'o',n:'MDMA (3,4-metilenodioximetanfetamina)',l:'F2'}],
   mda:[{a:'o',n:'MDA (3,4-metilenodioxianfetamina)',l:'F2'}],
   lsd:[{a:'o',n:'LSD (dietilamida do ácido lisérgico)',l:'F2'}],
@@ -560,7 +562,7 @@ function expandirSint(c){
       const t=String(m.nbomeOutro||'').trim()||'NBOMe';return add('nbome:'+t.toLowerCase(),{...gN,id:'nbome:'+t.toLowerCase(),rotulo:t,pos:t,neg:t,disc:''})} // fora da lista nominal: sem citar lista
     if(gid==='sint'&&gS){const t=String(m.sintNome||'').trim()||'[nome da droga sintética]',l=m.sintLista||'',a=m.sintArt==='a'?'a':'o',id='sint:'+t.toLowerCase()+'|'+l+'|'+a;
       return add(id,{...gS,id,rotulo:t,pos:t,neg:t,controlada:!!l,
-        disc:l?'':`${a==='a'?'A':'O'} ${t} não se encontra relacionad${a} nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde.`},l?[{a,n:t,l}]:null)}
+        disc:l?'':`${a==='a'?'A':'O'} ${t} não se encontra relacionad${a} nas listas da Portaria SVS/MS nº 344/1998.`},l?[{a,n:t,l}]:null)}
     return gid};
   const troca=(r,m)=>{if(!r)return r;const o={};Object.keys(r).forEach(k=>{o[(k==='nbome'||k==='sint')?idDe(m,k):k]=r[k]});return o};
   const mats=(c.materiais||[]).map(m=>{if(!m.res||!(m.res.nbome||m.res.sint))return m;
@@ -1031,6 +1033,8 @@ function montarLaudo(c){
   finally{cfg.subs=sv;Object.keys(x.L344).forEach(k=>delete LISTAS_344[k])}}
 // discussão própria que já diz que não é controlada (ácido bórico, texto padrão desde o catálogo v18): dispensa o parágrafo genérico
 const discCompleto=s=>{const d=DEFAULT_CFG.subs.find(x=>x.id===s.id);return s.id==='acb'&&!!d&&String(s.disc||'').trim()===d.disc}
+// nomes científicos (gênero e espécie) em itálico: "a Erythroxylum coca Lam.", "a Cannabis sativa L."
+const italCient=t=>String(t).split(/(Erythroxylum coca|Cannabis sativa)/).filter(Boolean).map(x=>/^(Erythroxylum coca|Cannabis sativa)$/.test(x)?It(x):T(x));
 function montarLaudo0(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
@@ -1045,7 +1049,7 @@ function montarLaudo0(c){
   P([Bd('PROTOCOLO Nº '),T(c.protocolo||'________')],{align:'left'});
 
   H(1,'HISTÓRICO');
-  const lab=(l,v)=>P([Bd(l+': '),T(v)]);
+  const lab=(l,v)=>P([Bd(l+': '),T(/_{4,}$/.test(String(v||''))?v:ponto(v))]); // todos os campos com ponto final (campo em branco "________" fica sem)
   lab('Autoridade Requisitante',ponto([c.autoridade,c.autoridadeCargo].map(x=>(x||'').trim().replace(/\.$/,'')).filter(Boolean).join(' - '))||'________');
   lab('Órgão Solicitante',ponto(c.orgao)||'________');
   const docNum=String(c.docNumero||'').trim();
@@ -1062,7 +1066,7 @@ function montarLaudo0(c){
   lab('Nome(s) da(s) Vítima(s)',ponto(c.vitimas)||'Não consta no documento.');
   if(!ehComp(c))lab('Protocolo Preliminar Nº',ponto(c.protPreliminar)||'Não consta.');
   B.push({t:'gap'});
-  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, ${peritoFem()?'a signatária':'o signatário'} do presente Laudo, ${[cargoPerito(),cfg.perito].map(x=>String(x||'').trim()).filter(Boolean).join(' ')}, tem a finalidade de submeter o material recebido a exame.`,{ind:'first'});
+  P(`Em atendimento à requisição da autoridade supramencionada, e cumprindo determinação da chefia desta ${cfg.diretoriaIntro}, ${peritoFem()?'a signatária':'o signatário'} do presente Laudo, ${[cargoPerito(),cfg.perito].map(x=>String(x||'').trim()).filter(Boolean).join(' ')}, procedeu ao exame do material recebido, a fim de pesquisar a presença de substâncias entorpecentes e/ou psicotrópicas e responder aos quesitos formulados.`,{ind:'first'});
 
   // 2. Descrição
   H(2,'DESCRIÇÃO DO MATERIAL RECEBIDO');
@@ -1155,7 +1159,7 @@ function montarLaudo0(c){
   if(temSol){const u=unidadesDe(c),bg=balancaG(),bk=balancaKgDe(c)||'________';
    if(u.kg&&!balancaKgDe(c))W.push('Escolha a balança usada nas massas em quilogramas (Toledo ou AMIRA), no início dos itens periciados.');
    const txt=u.kg&&u.g?`nas balanças “${bg}” (massas em gramas) e “${bk}” (massas em quilogramas)`:`na balança “${u.kg?bk:bg}”`;
-   B.push({t:'caption',runs:[T(`Tabela 1 – Indica os valores de massas dos materiais aferidos ${txt}, desta Gerência.`)]})}
+   B.push({t:'caption',runs:[T(`Tabela 1 – Massas dos materiais questionados, aferidas ${txt}, desta Gerência.`)]})}
   const comp=ehComp(c);
   if(comp){
     const rows=[];
@@ -1192,7 +1196,7 @@ function montarLaudo0(c){
       if(!semDev(m)&&isNaN(vd))W.push(`Material ${L[i]}: informe o volume de devolução ou marque "sem devolução".`);
       if(devInvalida(m))W.push(`Material ${L[i]}: volume de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
       return[[Bd(L[i])],[T(isNaN(vi)?'—':volumeCompleta(vi,u))],[T(semDev(m)?'Sem devolução':isNaN(vd)?'—':volumeCompleta(vd,u))]]}).filter(Boolean);
-    B.push({t:'caption',runs:[T(`Tabela ${temSol?2:1} – Indica os valores de volume dos materiais medidos em proveta, desta Gerência.`)]});
+    B.push({t:'caption',runs:[T(`Tabela ${temSol?2:1} – Volumes dos materiais questionados, medidos em proveta, desta Gerência.`)]});
     B.push({t:'table',cols:[1600,4000,4000],nota:true,header:['Material','Volume inicial*','Volume de devolução*'],rows:vr});
     B.push({t:'nota',ultima:true,runs:[T('* Volumes aproximados, medidos em proveta. Por se tratar de material passível de evaporação, medições posteriores podem resultar em valores diferentes dos registrados.')]})}
   }
@@ -1205,7 +1209,7 @@ function montarLaudo0(c){
   if(selos.length&&!comp){ // microselos: contados em unidades, sem massa
     tabSelo=1+(temSol?1:0)+(temLiq?1:0);
     P(justSelo(`conforme Tabela ${tabSelo}.`),{ind:'first'});
-    B.push({t:'caption',runs:[T(`Tabela ${tabSelo} – Indica a quantidade de unidades de microselos dos materiais, contadas nesta Gerência.`)]});
+    B.push({t:'caption',runs:[T(`Tabela ${tabSelo} – Quantidade de unidades de microselos dos materiais, contadas nesta Gerência.`)]});
     const p2=x=>T(pad2(x));
     B.push({t:'table',cols:[1200,1500,1700,2000,1700,1500],header:['Material','Recebidas','Utilizadas nos exames','Encaminhadas p/ exame complementar','Contraprova armazenada','Devolvidas'],
       rows:selos.map(l=>{const m=mats[L.indexOf(l)],k=contaSelo(m);
@@ -1310,7 +1314,7 @@ function montarLaudo0(c){
     const suj=soResq?(pm?'os resquícios dos materiais questionados apresentaram':'os resquícios do material questionado apresentaram')
       :(pa?'as alíquotas':'a alíquota')+(pm?' dos materiais questionados':' do material questionado')+(pa?' apresentaram':' apresentou');
     P(`Após a realização dos exames, verificou-se que ${suj} ${pr?'os resultados descritos':'o resultado descrito'} na Tabela ${nTab}.`,{ind:'first'});
-    B.push({t:'caption',runs:[T(`Tabela ${nTab} – Indica ${pr?'os resultados obtidos':'o resultado obtido'} ${soResq?'nos resquícios':pa?'nas alíquotas':'na alíquota'} ${pm?'dos materiais questionados':'do material questionado'}.`)]});
+    B.push({t:'caption',runs:[T(`Tabela ${nTab} – ${pr?'Resultados obtidos':'Resultado obtido'} ${soResq?'nos resquícios':pa?'nas alíquotas':'na alíquota'} ${pm?'dos materiais questionados':'do material questionado'}.`)]});
     // notas abaixo da tabela: * para a primeira que aparecer, ** para a segunda
     const TXT_NOTA={[MARCA_PRE]:'Resultado preliminar: não foi possível, com as técnicas utilizadas, confirmá-lo de forma inequívoca, razão pela qual o resultado definitivo será obtido em exame complementar.',
       [MARCA_MAC]:'Material identificado como Cannabis sativa L. (maconha), planta que possui entre seus constituintes o canabinoide THC (tetra-hidrocanabinol).'};
@@ -1336,7 +1340,7 @@ function montarLaudo0(c){
    const it=[]; // da técnica menos para a mais complexa, como no item 4
    if(usa('cor'))it.push(nCor>1?'aos exames colorimétricos, técnicas de Categoria “C”':'ao exame colorimétrico, técnica de Categoria “C”');
    if(usa('ccd'))it.push('à cromatografia em camada delgada (CCD), técnica de Categoria “B”');
-   if(usa('ftir'))it.push('à espectrometria no infravermelho com transformada de Fourier (FTIR), técnica de Categoria “A”');
+   if(usa('ftir'))it.push('à espectroscopia no infravermelho com transformada de Fourier (FTIR), técnica de Categoria “A”');
    if(usa('gcms'))it.push('à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), que reúne técnicas de Categoria “B” (cromatografia gasosa) e de Categoria “A” (espectrometria de massas)');
    if(usa('lcms'))it.push('à cromatografia líquida acoplada à espectrometria de massas sequencial (LC-MS/MS), que reúne técnicas de Categoria “B” (cromatografia líquida) e de Categoria “A” (espectrometria de massas)');
    // requisito do SWGDRUG: em cada material, uma técnica de Categoria "A" e ao menos mais uma técnica (GC-MS e LC-MS/MS já contam como duas)
@@ -1368,7 +1372,7 @@ function montarLaudo0(c){
     const txt=cl.length>1?cl.slice(0,-1).join('; ')+'; e '+cl[cl.length-1]:cl[0];
     // dependência (2º quesito): só quando todas as substâncias estão em listas A, B, C ou F (entorpecentes/psicotrópicos), nunca só em D (precursores) ou sem lista
     const sDep=ctrl.filter(s=>(LISTAS_344[s.id]||[]).some(x=>/^[ABCF]/.test(x.l))),dep=sDep.length&&sDep.length===ctrl.length,pD=sDep.reduce((a,s)=>a+LISTAS_344[s.id].filter(x=>/^[ABCF]/.test(x.l)).length,0)>1; // plural conta as substâncias citadas (ex.: psilocina e psilocibina), não as plantas da Lista E
-    P('Conforme a Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.'+(dep?(pD?' Tratando-se de substâncias relacionadas nas listas da referida Portaria, são, nos termos da lei, consideradas drogas, isto é, substâncias capazes de causar dependência.':' Tratando-se de substância relacionada nas listas da referida Portaria, é, nos termos da lei, considerada droga, isto é, substância capaz de causar dependência.'):''),{ind:'first'})}
+    P(italCient('Conforme a Portaria SVS/MS nº 344/1998 e as suas atualizações posteriores, '+txt.trim()+'.'+(dep?(pD?' Tratando-se de substâncias relacionadas nas listas da referida Portaria, são, nos termos da lei, consideradas drogas, isto é, substâncias capazes de causar dependência.':' Tratando-se de substância relacionada nas listas da referida Portaria, é, nos termos da lei, considerada droga, isto é, substância capaz de causar dependência.'):'')),{ind:'first'})}
   // material sem substância controlada detectada (2º quesito): "Em relação ao Material “A”, com as técnicas empregadas, não foi detectada…"
   {const ng=exm.filter(i=>{const m=mats[i];return !semEx(m)&&!temPrelim(m)&&Object.values(m.res||{}).some(Boolean)&&!cfg.subs.some(s=>s.controlada&&algumP(m,s.id,c))}).map(i=>L[i]);
    if(ng.length){const pl=ng.length>1;
@@ -1379,8 +1383,8 @@ function montarLaudo0(c){
     P([T('A psilocina e a psilocibina são os principais alcaloides psicoativos dos cogumelos do gênero '),It('Psilocybe'),T('. A psilocibina converte-se em psilocina no organismo e também por aquecimento, razão pela qual é detectada como psilocina na análise por cromatografia gasosa acoplada à espectrometria de massas (GC-MS).')],{ind:'first'});
   const naoCtrlT=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica),naoCtrl=naoCtrlT.filter(s=>!discCompleto(s)); // droga sintética fora das listas: só a frase própria (disc); ácido bórico com o texto padrão: só o parágrafo próprio
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>nomeRes(s.rotulo))); // minúsculas no meio da frase (mantém siglas)
-    P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
-      :`A substância ${nomes} não se encontra relacionada nas listas da Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
+    P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da Portaria SVS/MS nº 344/1998, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
+      :`A substância ${nomes} não se encontra relacionada nas listas da Portaria SVS/MS nº 344/1998, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
   naoCtrlT.filter(s=>s.disc.trim()).forEach(s=>P(s.disc.trim(),{ind:'first'}));
   subsPos.filter(s=>s.solvente&&s.disc.trim()).forEach(s=>P(s.disc.trim()+(DISC_PRELIM[s.id]&&mats.some(m=>ehPrelim(m,s))?' '+DISC_PRELIM[s.id]:''),{ind:'first'})); // solventes (itens líquidos): parágrafo próprio
   }
