@@ -2042,7 +2042,7 @@ function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`:''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
-function fotosLacreHTML(m,i){if(ehObj(m))return'';migrarFotosLacre(caso);
+function fotosLacreHTML(m,i){migrarFotosLacre(caso); // vale para todos os tipos, inclusive "Objeto (sem exame)"
   if(m.lacreIgual)return`<div class="hint">Foto do lacre: fica no item do envelope (mesmo lacre do item anterior).</div>`;
   const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id),temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
   // frente e verso saem no laudo lado a lado, com uma legenda só e um nº de figura para cada foto
