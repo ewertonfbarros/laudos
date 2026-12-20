@@ -1397,9 +1397,10 @@ function montarLaudo0(c){
   const nAlEx=exq.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
   if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nAlEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
   const dev=[],sem=[];mats.forEach((m,i)=>{if(ehObj(m)||(semEx(m)&&m.encTodo)||(ehSelo(m)&&!comp))return;(comp||semDev(m)||resquicio(m)?sem:dev).push(L[i])}); // encaminhado por inteiro: nada fica nem volta
-  const itens=a=>[T(a.length>1?'nos itens ':'no item '),...listaRuns(a)];
-  const desc=a=>a.length>1?'dos materiais descritos ':'do material descrito ';
-  const guarda=`, de forma apropriada, na ${cfg.diretoriaGuarda} para a eventualidade de uma nova perícia.`;
+  const itens=a=>[T(a.length>1?'Materiais ':'Material '),...listaRuns(a)];
+  const desc=a=>a.length>1?'dos ':'do ';
+  // contraprova: guarda de amostra para preservação da prova (art. 50, § 3º, da Lei nº 11.343/2006)
+  const guarda=`, em condições apropriadas, na ${cfg.diretoriaGuarda}, como contraprova, para eventual nova perícia, em conformidade com a guarda de amostra necessária à preservação da prova prevista no artigo 50, § 3º, da Lei nº 11.343/2006.`;
   if(dev.length&&sem.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(', e o restante '+desc(sem)),...itens(sem),T(', ficarão armazenados'+guarda)],{ind:'first'});
   else if(dev.length)P([T('Uma parte '+desc(dev)),...itens(dev),T(' ficará armazenada'+guarda)],{ind:'first'});
   else if(sem.length)P([T('O restante '+desc(sem)),...itens(sem),T(' ficará armazenado'+guarda)],{ind:'first'});
