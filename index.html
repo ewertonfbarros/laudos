@@ -588,7 +588,7 @@ function textosExames(m,comp){
   return tx;
 }
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','vegNome','haxForma','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','mesTon','mesTones','vegNome','haxForma','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
@@ -763,22 +763,27 @@ function contaSelo(m){const n=Math.max(1,parseInt(m.qtd)||1),num=(v,d)=>{const x
   return{n,uso,enc,cp,dev:n-uso-enc-cp,se}}
 // Maconha: "material vegetal seco, de tonalidade X, constituído por ..., em estado descompactado" (estado no fim; "(não informar)" omite o trecho)
 // Tipo do material vegetal (m.vegTipo): maconha (padrão, vazio), haxixe, cogumelo ou outra erva
-const VEG_TIPOS=[['','Maconha'],['hax','Haxixe'],['cog','Cogumelo'],['outra','Outra erva']];
-const vegTipo=m=>m&&m.tipo==='vegetal'&&['hax','cog','outra'].includes(m.vegTipo)?m.vegTipo:'';
+const VEG_TIPOS=[['','Maconha'],['hax','Haxixe'],['cog','Cogumelo'],['outra','Outra erva'],['mescl','Mesclado (maconha + cocaína)']];
+const vegTipo=m=>m&&m.tipo==='vegetal'&&['hax','cog','outra','mescl'].includes(m.vegTipo)?m.vegTipo:'';
+const ehMescl=m=>vegTipo(m)==='mescl'; // mesclado: maconha + cocaína no mesmo invólucro (m.mesTon/m.forma = parte da cocaína)
 const CONSTIT_COG='píleos (chapéus) e estipes (caules)',CONSTIT_ERVA='fragmentos de folhas e caulículos';
-const VEG_TON={'':'castanho-esverdeada',hax:'castanho-escura',cog:'castanha',outra:'castanho-esverdeada'};
-const VEG_CONSTIT={'':CONSTIT,cog:CONSTIT_COG,outra:CONSTIT_ERVA};
+const VEG_TON={'':'castanho-esverdeada',hax:'castanho-escura',cog:'castanha',outra:'castanho-esverdeada',mescl:'castanho-esverdeada'};
+const VEG_CONSTIT={'':CONSTIT,cog:CONSTIT_COG,outra:CONSTIT_ERVA,mescl:CONSTIT};
 const vegConstit=m=>String(m.constituicao||'').trim()||VEG_CONSTIT[vegTipo(m)]||CONSTIT;
 // Haxixe: "material resinoso, de tonalidade castanho-escura, compactado, na forma de tablete"
 // Cogumelo: "fragmentos de cogumelos secos, de tonalidade castanha, constituídos por píleos (chapéus) e estipes (caules)"
 // Outra erva: "material vegetal seco, com características de folhas de coca, de tonalidade ..., constituído por ..."
+// Mesclado: "material constituído pela mistura de material vegetal seco, de tonalidade ..., composto por ..., em estado ..., e de material de tonalidade esbranquiçada na forma de pó e grânulos"
+const tonMescl=m=>{const t=coresDe(m,'mesTon');return `de tonalidade${t.length>1?'s':''} ${juntar(t.length?t:['___'])}`};
+const descMesclPo=m=>`material ${tonMescl(m)} na forma de ${m.forma||'___'}`;
 const descVegetal=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);
   if(t==='hax'){const f=String(m.haxForma||'').trim();return `material resinoso, ${ton}${f?', na forma de '+f:''}`} // haxixe: sem estado (sempre compactado)
   if(t==='cog')return `fragmentos de cogumelos secos, ${ton}, constituídos por ${vegConstit(m)}`;
+  if(t==='mescl')return `material constituído pela mistura de material vegetal seco, ${ton}, composto por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}, e de ${descMesclPo(m)}`;
   if(t==='outra'){const n=String(m.vegNome||'').trim();return `material vegetal seco${n?', com características de '+n:''}, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`}
   return `material vegetal seco, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`};
 // resquício: sem o texto padrão (folhas, caulículos...)
-const descVegResq=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);return t==='hax'?`material resinoso ${ton}`:t==='cog'?`fragmentos de cogumelos ${ton}`:`material vegetal ${ton}`};
+const descVegResq=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);return t==='hax'?`material resinoso ${ton}`:t==='mescl'?`material constituído pela mistura de material vegetal ${ton} e de ${descMesclPo(m)}`:t==='cog'?`fragmentos de cogumelos ${ton}`:`material vegetal ${ton}`};
 /* Planta de maconha in natura (espécimes vegetais frescos, ex.: mudas): contados e medidos (altura); sem aferição de massa (alto teor de umidade).
    Morfologia conforme UNODC (2009), §5.3.1: folha palmada com folíolos linear-lanceolados de margens serrilhadas. Qtd = nº de espécimes. */
 const ehPlanta=m=>!!m&&m.tipo==='planta'&&!ehComp();
@@ -962,13 +967,21 @@ const encComp=m=>semEx(m)||temPrelim(m)||(!!m.encComp&&semPositivo(m));
 // Complexidade da técnica, para a ordem no item 4: 1 = testes simples (colorimétricos, chama, nitrato de prata, solubilidade);
 // 2 = FTIR e CCD; 3 = técnicas hifenadas com espectrometria de massas (GC-MS, LC-MS/MS)
 const nivelExame=t=>/espectrometria de massas|gc-?ms|lc-?ms/i.test(t)?3:/infravermelho|ftir|camada delgada|\bccd\b/i.test(t)?2:1;
-function textoExame(m){
+// Dois ou mais exames colorimétricos (ex.: mesclado, cocaína + maconha) viram uma parte só:
+// "aos exames colorimétricos com os reagentes de Scott modificado e Fast Blue Salt B"
+function juntarColorimetricos(partes){const re=/^ao exame colorimétrico com (?:os|o) reagentes? (.+)$/,ix=[];
+  partes.forEach((p,k)=>{if(re.test(p))ix.push(k)});if(ix.length<2)return partes;
+  const rg=[];ix.forEach(k=>partes[k].match(re)[1].split(/,\s*|\s+e\s+(?=de\s)/).forEach(x=>{x=x.trim();if(x&&!rg.includes(x))rg.push(x)}));
+  partes.splice(ix[0],1,`aos exames colorimétricos com os reagentes ${juntar(rg)}`);
+  for(let j=ix.length-1;j>0;j--)partes.splice(ix[j],1);return partes}
+function textoExame(m,separados){ // separados: sem juntar os colorimétricos (contagem de reagentes no item 6)
   if(m.exame==='livre'&&String(m.exameLivre||'').trim())return m.exameLivre.trim().replace(/\.$/,'');
   const tx=textosExames(m,ehComp());
   if(!ehComp())exPad(m).forEach(id=>tx.push(EX_ADIC.find(x=>x.id===id).texto)); // CCD e GC-MS no laudo padrão
   const partes=[];tx.forEach(t=>String(t).split(/\s+e\s+(?=aos?\s)/).forEach(p=>{p=p.trim().replace(/\.$/,'');if(p&&!partes.includes(p))partes.push(p)}));
   if(!partes.length)return'[exames]';
   partes.sort((x,y)=>nivelExame(x)-nivelExame(y)); // da técnica menos complexa para a mais complexa (ordem estável no mesmo nível)
+  if(!separados)juntarColorimetricos(partes);
   const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
   return txt.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro);
 }
@@ -1336,7 +1349,7 @@ function montarLaudo0(c){
   {const tecs=i=>{const m=mats[i],ad=[...exPad(m,c),...(comp?aliqsDe(m).flatMap((_,k)=>exAliq(m,k,c)):[])],t=(textoExame(m)+' '+ad.join(' ')).toLowerCase();
       return{cor:/reagente|colorim/.test(t),ccd:/camada delgada|\bccd\b/.test(t),ftir:/infravermelho/.test(t),gcms:/cromatografia gasosa|gcms/.test(t),lcms:/cromatografia líquida|lcms/.test(t)}};
    const defs=exm.filter(i=>!semEx(mats[i])&&!temPrelim(mats[i])),T2=defs.map(tecs),usa=k=>T2.some(x=>x[k]);
-   const nCor=new Set(defs.flatMap(i=>textoExame(mats[i]).match(/reagente[^,.]*/gi)||[])).size;
+   const nCor=new Set(defs.flatMap(i=>textoExame(mats[i],true).match(/reagente[^,.]*/gi)||[])).size;
    const it=[]; // da técnica menos para a mais complexa, como no item 4
    if(usa('cor'))it.push(nCor>1?'aos exames colorimétricos, técnicas de Categoria “C”':'ao exame colorimétrico, técnica de Categoria “C”');
    if(usa('ccd'))it.push('à cromatografia em camada delgada (CCD), técnica de Categoria “B”');
@@ -1867,10 +1880,14 @@ function itemHTML(m,i){
   else if(ehResqObj(m))desc=`<div class="c12 hint">Resquícios em objeto: texto genérico, sem “porção” e sem tipo ou cor do material. Qtd = nº de objetos; Alíq. = nº de alíquotas (vazio = 01); o objeto é devolvido.</div>`+objCamposHTML(m,i);
   else if(m.tipo==='vegetal'){const vt=vegTipo(m),tp=`<div class="c3"><label>Tipo de material vegetal</label><select data-mi="${i}" data-mk="vegTipo" data-rr>${opt(VEG_TIPOS,vt)}</select></div>`,
       EST=[['descompactado','descompactado'],['compactado','compactado'],['prensado','prensado'],['','(não informar)']],cst=`<div class="c5"><label>Constituído por</label><input data-mi="${i}" data-mk="constituicao" value="${esc(m.constituicao)}" placeholder="${esc(VEG_CONSTIT[vt]||CONSTIT)}"></div>`;
-    if(!ehComp()&&resquicio(m))desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c6',TONS,TONS_MAIS,'tonalidade')+`<div class="c12 hint">Resquício: sem estado nem "constituído por" (folhas, caulículos…).</div>`;
+    if(!ehComp()&&resquicio(m))desc=tp+coresHTML(m,i,'tonalidade',vt==='mescl'?'Tonalidade do vegetal':'Tonalidade','c6',TONS,TONS_MAIS,'tonalidade')
+      +(vt==='mescl'?coresHTML(m,i,'mesTon','Tonalidade do pó/pedra','c6',TONS,TONS_MAIS,'tonalidade')+selListaHTML(m,i,'forma','Forma','c6',FORMAS,FORMAS_MAIS):'')
+      +`<div class="c12 hint">Resquício: sem estado nem "constituído por" (folhas, caulículos…).</div>`;
     else if(vt==='hax')desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')
       +`<div class="c5"><label>Forma (opcional)</label>${dl('dlHaxForma',['tablete','placa','bolota','fragmentos'])}<input data-mi="${i}" data-mk="haxForma" list="dlHaxForma" value="${esc(m.haxForma)}" placeholder="ex.: tablete"></div>`;
     else if(vt==='cog')desc=tp+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst;
+    else if(vt==='mescl')desc=tp+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade do vegetal','c4',TONS,TONS_MAIS,'tonalidade')+cst.replace('class="c5"','class="c12"')
+      +`<div class="c12 hint" style="margin-top:4px">Parte da cocaína (misturada ao vegetal):</div>`+coresHTML(m,i,'mesTon','Tonalidade do pó/pedra','c6',TONS,TONS_MAIS,'tonalidade')+selListaHTML(m,i,'forma','Forma','c6',FORMAS,FORMAS_MAIS);
     else if(vt==='outra')desc=tp+`<div class="c6"><label>Com características de (opcional)</label><input data-mi="${i}" data-mk="vegNome" value="${esc(m.vegNome)}" placeholder="ex.: folhas de coca"></div>`+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst;
     else desc=tp+sel('estado','Estado','c3',EST,false)+coresHTML(m,i,'tonalidade','Tonalidade','c4',TONS,TONS_MAIS,'tonalidade')+cst.replace('class="c5"','class="c12"')}
   else desc=`<div class="c12"><label>Descrição (após "porção(ões) de")</label><textarea data-mi="${i}" data-mk="descLivre">${esc(m.descLivre)}</textarea></div>`;
@@ -1942,7 +1959,7 @@ function itemHTML(m,i){
   const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button><button class="sm cortar" data-act="cortarfoto" data-mi="${i}" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
-     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],m.tipo)}</select>
+     <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['mesclado','Mesclado (maconha + cocaína)'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],ehMescl(m)?'mesclado':m.tipo)}</select>
      ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">${ehResqObj(m)?'Objetos':'Qtd'}</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">${ehObj(m)?'':ehResqObj(m)?`<label style="margin:0" title="Alíquotas de resquícios retiradas. Vazio = 01.">Alíq.</label><input data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="1" title="Alíquotas de resquícios retiradas. Vazio = 01." style="width:56px">`:`<label style="margin:0" title="Alíquotas retiradas (amostragem hipergeométrica, k = 0,5). Vazio = automático pela tabela.">Alíq.</label><input id="nal${i}" data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="${nAliqAuto(m)}" title="Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)" style="width:56px">`}`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${cfg.modelos.map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="sp"></span>
@@ -2072,9 +2089,10 @@ const F=$('#form');
 function aoMudarVegTipo(m){const t=vegTipo(m);delete m.tonalidadees;m.tonalidade=VEG_TON[t];
   if(Object.values(VEG_CONSTIT).includes(String(m.constituicao||'').trim()))m.constituicao=t?'':CONSTIT; // texto padrão de outro tipo: troca
   if(t==='hax'||t==='cog')m.estado='';else if(!m.estado)m.estado='descompactado';
-  if(t===''||t==='hax'){m.semExame=false;m.exame='mac';m.res={mac:'P'};m.prelim={}} // haxixe: mesmos exames e resultado da maconha
+  if(t==='mescl'){m.semExame=false;m.exame='mac';m.res={mac:'P',coc:'P'};m.prelim={};if(!coresDe(m,'mesTon').length)m.mesTon='esbranquiçada';if(!m.forma)m.forma='pó'} // mesclado: maconha + cocaína
+  else if(t===''||t==='hax'){m.semExame=false;m.exame='mac';m.res={mac:'P'};m.prelim={}} // haxixe: mesmos exames e resultado da maconha
   else{m.exame='';m.res={};m.prelim={};m.subIdent='';m.exPad={};m.encComp=false;m.semExame=t==='cog'}} // cogumelo: sem exame no plantão (vai ao complementar)
-const TIPO_CURTO={hax:'Haxixe',cog:'Cogumelo',outra:'Outra erva',planta:'Planta in natura',resqobj:'Resquício em objeto',solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',microselo:'Microselo',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
+const TIPO_CURTO={mescl:'Mesclado',hax:'Haxixe',cog:'Cogumelo',outra:'Outra erva',planta:'Planta in natura',resqobj:'Resquício em objeto',solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',microselo:'Microselo',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
 function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);return 'Objeto'+(objModo(m)!=='livre'&&o?': '+o[1]:'')}
   const p=[TIPO_CURTO[vegTipo(m)||m.tipo]||''];
   if(ehComp()){const A=aliqsDe(m),v=A.map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));p.push(A.length+' alíquota(s)');if(v.length)p.push('massa '+fmtMassa(v.reduce((a,b)=>a+b,0),'g'))}
@@ -2100,7 +2118,7 @@ function onEdit(e){
   const el=e.target;if(!el.dataset)return;
   if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
   if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);if(ehComp())m.tipoMassa='Líquida';caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
-  const v=el.type==='checkbox'?el.checked:el.value;
+  let v=el.type==='checkbox'?el.checked:el.value;
   if(el.dataset.hora!==undefined&&el.dataset.k){ // hora digitada (iPhone): só números, os dois-pontos entram sozinhos
     let d=String(v).replace(/\D/g,'').slice(0,4);
     if(e.type==='change'&&d.length===3&&!String(v).includes(':'))d='0'+d; // 930 → 09:30 ("14:3" continua incompleta)
@@ -2154,6 +2172,7 @@ function onEdit(e){
     if(k.includes('.')){const[a,b]=k.split('.');(m[a]=m[a]||[])[+b]=v; // cor adicional (embCores.0, fechCores.1…)
       if(el.dataset.rr!==undefined&&e.type==='change')renderItens();else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m)}
       alterado();return}
+    const virouMescl=k==='tipo'&&v==='mesclado';if(virouMescl)v='vegetal'; // "Mesclado (maconha + cocaína)" = material vegetal do tipo mesclado
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     if(k==='tipo'&&(m.tipo==='resqobj'||m.tipo==='planta')&&v!==m.tipo&&!ehComp())m.tipoMassa=massaPadrao(); // saiu de planta in natura: volta à massa comum
     if(k==='tipo'&&m.tipo==='resqobj'&&v!=='resqobj')m.tipoMassa=massaPadrao(); // saiu de "Resquício em objeto": volta à massa comum
@@ -2165,7 +2184,7 @@ function onEdit(e){
     if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
-    if(k==='tipo'&&e.type==='change')aoMudarTipo(m);
+    if(k==='tipo'&&e.type==='change'){aoMudarTipo(m);if(virouMescl){m.vegTipo='mescl';aoMudarVegTipo(m)}}
     if(k==='tipo'&&!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint} // NBOMe/droga sintética: só microselos, comprimidos e pó
     if((k==='tipoMassa'||k==='resqChk')&&!aceitaSolv(m)&&m.res)cfg.subs.filter(s=>s.solvente).forEach(s=>{delete m.res[s.id];if(m.prelim)delete m.prelim[s.id]}); // deixou de ser resquício: tira os solventes
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
@@ -2261,7 +2280,7 @@ F.addEventListener('click',async e=>{
   }
   renderItens();alterado();
 });
-function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='planta'?'planta in natura':m.tipo==='vegetal'?({hax:'haxixe',cog:'cogumelo',outra:'outra erva'}[vegTipo(m)]||'vegetal')+(m.estado?' '+m.estado:''):ehObj(m)?'objeto':m.tipo==='resqobj'?'resquício em objeto':ehLiq(m)?'líquido '+tonsDe(m,'incolor').join('/'):ehSelo(m)?`microselo ${coresDe(m,'seloCor').join('/')}`.trim():ehCompr(m)?`${(COMP_APRES.find(x=>x[0]===(m.compApres||'comprimido'))||['',''])[1].toLowerCase()} ${coresDe(m,'compCor').join('/')}`.trim():m.tipo==='solido'?`${m.forma} ${tonsDe(m).join('/')}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${(c=>c.length?' '+c.join('/'):'')(coresDe(m,'embCor').filter(c=>c!=='transparente'))}`}
+function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='planta'?'planta in natura':m.tipo==='vegetal'?({hax:'haxixe',cog:'cogumelo',outra:'outra erva',mescl:'mesclado'}[vegTipo(m)]||'vegetal')+(m.estado?' '+m.estado:''):ehObj(m)?'objeto':m.tipo==='resqobj'?'resquício em objeto':ehLiq(m)?'líquido '+tonsDe(m,'incolor').join('/'):ehSelo(m)?`microselo ${coresDe(m,'seloCor').join('/')}`.trim():ehCompr(m)?`${(COMP_APRES.find(x=>x[0]===(m.compApres||'comprimido'))||['',''])[1].toLowerCase()} ${coresDe(m,'compCor').join('/')}`.trim():m.tipo==='solido'?`${m.forma} ${tonsDe(m).join('/')}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${(c=>c.length?' '+c.join('/'):'')(coresDe(m,'embCor').filter(c=>c!=='transparente'))}`}
 
 /* ---- Fotos ---- */
 function carregarImagem(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const MAX=1600;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,MAX/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);res({src:cv.toDataURL('image/jpeg',0.85),w,h})};img.onerror=()=>rej(new Error('Imagem inválida'));img.src=fr.result};fr.onerror=()=>rej(fr.error);fr.readAsDataURL(file)})}
