@@ -1250,6 +1250,8 @@ function montarLaudo0(c){
       const ai=g.sb?' ':', ainda, ';
       if(g.l){const sj=sujeito(g.l);P([...sj.runs,T((sj.pa?' foram submetidas':' foi submetida')+ai),T(txEx(g.key)+'.')],{ind:'first'});return}
       const pa=g.al.length>1;P([T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns([L[g.i]]),T((pa?' foram submetidas':' foi submetida')+ai),T(txEx(g.key)+'.')],{ind:'first'})})}
+  // FTIR: os espectros são comparados com espectros de referência (uma frase só, depois dos exames)
+  if(gE.some(g=>/infravermelho/i.test(g.t)))P('Os espectros obtidos no exame de espectrometria no infravermelho foram comparados com espectros de referência.',{ind:'first'});
   mats.forEach((m,i)=>{if(!semEx(m))return;const n=nAliqDe(m);
     P([T('O Material '),...listaRuns([L[i]]),T(' não foi submetido a exames preliminares, uma vez que não há técnica de triagem aplicável ao tipo de material questionado, '+(m.encTodo?'tendo sido integralmente encaminhado para exame complementar.':n>1?`tendo sido separadas ${pad2(n)} (${extenso(n,true)}) alíquotas para exame complementar.`:'tendo sido separada uma alíquota para exame complementar.'))],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
