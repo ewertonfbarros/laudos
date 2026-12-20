@@ -1467,6 +1467,7 @@ function montarLaudo0(c){
    ...(/Marquis|Simon|Ehrlich/i.test(txEx)?[[T('NIJ (National Institute of Justice). '),Bd('Color Test Reagents/Kits for Preliminary Identification of Drugs of Abuse.'),T(' NIJ Standard-0604.01. Washington: U.S. Department of Justice, 2000.')]]:[]),
    ...(/Lugol/i.test(txEx)?[[T('PESEK, S.; SILAGHI-DUMITRESCU, R. '),Bd('The Iodine/Iodide/Starch Supramolecular Complex.'),T(' Molecules, v. 29, n. 3, 641, 2024. DOI: 10.3390/molecules29030641.')]]:[]),
    [T('SWGDRUG (Scientific Working Group for the Analysis of Seized Drugs) '),Bd('Recommendations.'),T(' Version 8.3, 01 set. 2026. Disponível em: <www.swgdrug.org/Documents/Recommendations/SWGDRUG%20Recommendations%20Version%208.3%20Sept012026_Final.pdf>. Acesso em: 16 dez. 2026.')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section; ENFSI (European Network of Forensic Science Institutes). Drugs Working Group. '),Bd('Guidelines on Representative Drug Sampling.'),T(' Nova York, 2009.')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Rapid Testing Methods of Drugs of Abuse.'),T(' Nova York, 1994.')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Nova York, 2009.')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cocaine in seized materials.'),T(' Nova York, 2012.')],
@@ -1489,7 +1490,7 @@ function montarLaudo0(c){
    [Bd('EXAME COLORIMÉTRICO:'),T(' Os testes colorimétricos, em sua grande maioria, possuem caráter presuntivo, estando sujeitos a confirmações com exames definitivos, com a devida corroboração dos resultados.')],
    ...COLORIM.filter(x=>x.re.test(txEx)).map(x=>x.runs),
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2025).')],
-   [Bd('AMOSTRAGEM:'),T(' Amostragem realizada conforme '),It('United Nations Office on Drugs and Crime; Drugs Working Group of the European Network of Forensic Science Institutes. Guidelines on Representative Drug Sampling. New York'),T(', 2009.')]
+   [Bd('AMOSTRAGEM:'),T(' Realizada conforme a abordagem hipergeométrica descrita no guia '),It('Guidelines on Representative Drug Sampling'),T(' (UNODC, 2009).')]
   ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first'})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
   return{blocks:B,warnings:W};
