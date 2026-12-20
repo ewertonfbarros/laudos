@@ -1321,7 +1321,7 @@ function montarLaudo0(c){
   // 6. Discussão
   H(6,'DISCUSSÃO E CONSIDERAÇÕES');
   if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});else{ // só objetos sem exame: sem discussão
-  P('A correta identificação de uma droga ou substância química depende da utilização de uma rotina analítica baseada em métodos validados não correlatos e na competência do analista, de modo a escolher o método mais apropriado, afastando, assim, resultados incertos sobre as peças em análise (SWGDRUG).',{ind:'first'});
+  P('A identificação inequívoca de uma droga depende de uma rotina analítica que combine métodos validados e não correlacionados, escolhidos por analista competente de acordo com a natureza do material, de modo a afastar resultados incertos (SWGDRUG, 2026).',{ind:'first'});
   P('As técnicas para a análise de drogas estão classificadas em três categorias “A”, “B” e “C”, com base no seu potencial de discriminação em relação à amostra questionada. Quando uma técnica de Categoria “A” é incorporada à rotina analítica, pelo menos uma outra técnica, de qualquer categoria, deve ser utilizada. Na ausência de uma análise de Categoria “A”, a rotina analítica adotará ao menos 03 (três) análises diferentes, sendo que duas destas técnicas deverão ser obrigatoriamente de Categoria “B” não correlacionadas, garantindo assim a capacidade discriminatória necessária para identificar inequivocamente a amostra questionada.',{ind:'first'});
   // SWGDRUG aplicado ao caso: técnicas usadas e suas categorias (A, B, C)
   {const tecs=i=>{const m=mats[i],ad=[...exPad(m,c),...(comp?aliqsDe(m).flatMap((_,k)=>exAliq(m,k,c)):[])],t=(textoExame(m)+' '+ad.join(' ')).toLowerCase();
