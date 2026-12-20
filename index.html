@@ -1323,6 +1323,21 @@ function montarLaudo0(c){
   if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});else{ // só objetos sem exame: sem discussão
   P('A correta identificação de uma droga ou substância química depende da utilização de uma rotina analítica baseada em métodos validados não correlatos e na competência do analista, de modo a escolher o método mais apropriado, afastando, assim, resultados incertos sobre as peças em análise (SWGDRUG).',{ind:'first'});
   P('As técnicas para a análise de drogas estão classificadas em três categorias “A”, “B” e “C”, com base no seu potencial de discriminação em relação à amostra questionada. Quando uma técnica de Categoria “A” é incorporada à rotina analítica, pelo menos uma outra técnica, de qualquer categoria, deve ser utilizada. Na ausência de uma análise de Categoria “A”, a rotina analítica adotará ao menos 03 (três) análises diferentes, sendo que duas destas técnicas deverão ser obrigatoriamente de Categoria “B” não correlacionadas, garantindo assim a capacidade discriminatória necessária para identificar inequivocamente a amostra questionada.',{ind:'first'});
+  // SWGDRUG aplicado ao caso: técnicas usadas e suas categorias (A, B, C)
+  {const tecs=i=>{const m=mats[i],ad=[...exPad(m,c),...(comp?aliqsDe(m).flatMap((_,k)=>exAliq(m,k,c)):[])],t=(textoExame(m)+' '+ad.join(' ')).toLowerCase();
+      return{cor:/reagente|colorim/.test(t),ccd:/camada delgada|\bccd\b/.test(t),ftir:/infravermelho/.test(t),gcms:/cromatografia gasosa|gcms/.test(t),lcms:/cromatografia líquida|lcms/.test(t)}};
+   const defs=exm.filter(i=>!semEx(mats[i])&&!temPrelim(mats[i])),T2=defs.map(tecs),usa=k=>T2.some(x=>x[k]);
+   const nCor=new Set(defs.flatMap(i=>textoExame(mats[i]).match(/reagente[^,.]*/gi)||[])).size;
+   const it=[]; // da técnica menos para a mais complexa, como no item 4
+   if(usa('cor'))it.push(nCor>1?'aos exames colorimétricos, técnicas de Categoria “C”':'ao exame colorimétrico, técnica de Categoria “C”');
+   if(usa('ccd'))it.push('à cromatografia em camada delgada (CCD), técnica de Categoria “B”');
+   if(usa('ftir'))it.push('à espectrometria no infravermelho com transformada de Fourier (FTIR), técnica de Categoria “A”');
+   if(usa('gcms'))it.push('à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), que reúne técnicas de Categoria “B” (cromatografia gasosa) e de Categoria “A” (espectrometria de massas)');
+   if(usa('lcms'))it.push('à cromatografia líquida acoplada à espectrometria de massas sequencial (LC-MS/MS), que reúne técnicas de Categoria “B” (cromatografia líquida) e de Categoria “A” (espectrometria de massas)');
+   // requisito do SWGDRUG: em cada material, uma técnica de Categoria "A" e ao menos mais uma técnica (GC-MS e LC-MS/MS já contam como duas)
+   const ok=T2.length>0&&T2.every(x=>(x.ftir||x.gcms||x.lcms)&&(+x.cor+x.ccd+x.ftir+2*x.gcms+2*x.lcms)>=2);
+   if(usa('ftir')||usa('gcms')||usa('lcms')){const lista=it.length>1?it.slice(0,-1).join(', ')+', e '+it[it.length-1]:it[0];
+     P('No presente caso, '+(defs.length>1?'os materiais foram submetidos ':'o material foi submetido ')+lista+(ok?', atendendo aos requisitos mínimos de identificação recomendados pelo SWGDRUG.':'.'),{ind:'first'})}}
   P('Conforme o artigo 66 da Lei nº 11.343/2006, consideram-se drogas as substâncias entorpecentes, psicotrópicas, precursoras e outras sob controle especial da Portaria SVS/MS nº 344, de 12 de maio de 1998.',{ind:'first'});
   {const pre=mats.map((m,i)=>temPrelim(m)?L[i]:'').filter(Boolean);
    if(pre.length){const pl=pre.length>1,plS=pl||cfg.subs.filter(s=>ehPrelim(mats[L.indexOf(pre[0])],s)).length>1; // 2+ substâncias preliminares: plural
