@@ -1338,7 +1338,7 @@ function montarLaudo0(c){
    const ok=T2.length>0&&T2.every(x=>(x.ftir||x.gcms||x.lcms)&&(+x.cor+x.ccd+x.ftir+2*x.gcms+2*x.lcms)>=2);
    if(usa('ftir')||usa('gcms')||usa('lcms')){const lista=it.length>1?it.slice(0,-1).join(', ')+', e '+it[it.length-1]:it[0];
      P('No presente caso, '+(defs.length>1?'os materiais foram submetidos ':'o material foi submetido ')+lista+(ok?', atendendo aos requisitos mínimos de identificação recomendados pelo SWGDRUG.':'.'),{ind:'first'})}}
-  P('Conforme o artigo 66 da Lei nº 11.343/2006, consideram-se drogas as substâncias entorpecentes, psicotrópicas, precursoras e outras sob controle especial da Portaria SVS/MS nº 344, de 12 de maio de 1998.',{ind:'first'});
+  P('Nos termos do artigo 1º, parágrafo único, da Lei nº 11.343/2006, consideram-se como drogas as substâncias ou os produtos capazes de causar dependência, assim especificados em lei ou relacionados em listas atualizadas periodicamente pelo Poder Executivo da União. Conforme o artigo 66 da mesma lei, até que seja atualizada a terminologia da lista mencionada, denominam-se drogas as substâncias entorpecentes, psicotrópicas, precursoras e outras sob controle especial da Portaria SVS/MS nº 344, de 12 de maio de 1998.',{ind:'first'});
   {const pre=mats.map((m,i)=>temPrelim(m)?L[i]:'').filter(Boolean);
    if(pre.length){const pl=pre.length>1,plS=pl||cfg.subs.filter(s=>ehPrelim(mats[L.indexOf(pre[0])],s)).length>1; // 2+ substâncias preliminares: plural
     P([T(pl?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pre),
@@ -1361,7 +1361,9 @@ function montarLaudo0(c){
     const cl=ordem.filter(l=>grupos[l]).map(l=>{const g=grupos[l],fem=g.every(x=>x.a==='a');
       return juntar(g.map(x=>x.a+' '+x.n))+(g.length>1?(fem?' estão incluídas':' estão incluídos'):(fem?' está incluída':' está incluído'))+' na Lista '+l+' '+(LISTA_DESC[l]||'')}).concat(extras);
     const txt=cl.length>1?cl.slice(0,-1).join('; ')+'; e '+cl[cl.length-1]:cl[0];
-    P('Conforme a Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.',{ind:'first'})}
+    // dependência (2º quesito): só quando todas as substâncias estão em listas A, B, C ou F (entorpecentes/psicotrópicos), nunca só em D (precursores) ou sem lista
+    const sDep=ctrl.filter(s=>(LISTAS_344[s.id]||[]).some(x=>/^[ABCF]/.test(x.l))),dep=sDep.length&&sDep.length===ctrl.length,pD=sDep.reduce((a,s)=>a+LISTAS_344[s.id].filter(x=>/^[ABCF]/.test(x.l)).length,0)>1; // plural conta as substâncias citadas (ex.: psilocina e psilocibina), não as plantas da Lista E
+    P('Conforme a Portaria nº 344/98 da Secretaria de Vigilância Sanitária do Ministério da Saúde e as suas atualizações posteriores, '+txt.trim()+'.'+(dep?(pD?' Tratando-se de substâncias relacionadas nas listas da referida Portaria, são, nos termos da lei, consideradas drogas, isto é, substâncias capazes de causar dependência.':' Tratando-se de substância relacionada nas listas da referida Portaria, é, nos termos da lei, considerada droga, isto é, substância capaz de causar dependência.'):''),{ind:'first'})}
   {const pm=mats.map((m,i)=>ehPlanta(m)&&algumP(m,'mac',c)?L[i]:'').filter(Boolean); // planta in natura positiva para maconha: morfologia compatível
    if(pm.length)P([T(pm.length>1?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pm),T(', as características morfológicas observadas, notadamente as folhas compostas palmadas com folíolos lanceolados de margens serrilhadas, são compatíveis com as descritas para a espécie '),It('Cannabis sativa'),T(' L. (UNODC, 2009).')],{ind:'first'})}
   if(subsPos.some(s=>s.id==='psilo')) // psilocina: relação com a psilocibina e com a análise por GC-MS
