@@ -1482,7 +1482,7 @@ function montarLaudo0(c){
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
   conferenciasCoerencia(c,mats,L,W);
-  P(`Nada mais havendo a lavrar, é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'}, que, relatado ${peritoFem()?'pela signatária, vai devidamente assinado digitalmente pela mesma':'pelo signatário, vai devidamente assinado digitalmente pelo mesmo'}.`,{ind:'first'});
+  P(`Nada mais havendo a lavrar, é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'}, que, relatado ${peritoFem()?'pela signatária, vai por ela assinado digitalmente':'pelo signatário, vai por ele assinado digitalmente'}.`,{ind:'first'});
   B.push({t:'gap'});
   B.push({t:'sig',nome:cfg.perito,cargo:cargoPerito(),mat:cfg.matricula});
 
