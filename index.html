@@ -415,15 +415,15 @@ const DEFAULT_CFG={
   espectrometros:['modelo SpectrumTwo da marca PerkinElmer','modelo 4500 da marca Agilent Technologies'],
   siglasLacre:['PJC','PM','SENASP','POLITEC','Polícia Penal'],
   exames:[
-    {id:'coc',rotulo:'Cocaína: FTIR + Scott modificado',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado'},
-    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente Fast Blue Salt B'},
-    {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
-    {id:'acb',rotulo:'Ácido Bórico: FTIR + Scott modificado + teste de chama',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado e ao teste de chama'},
-    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Lugol'},
+    {id:'coc',rotulo:'Cocaína: FTIR + Scott modificado',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado'},
+    {id:'mac',rotulo:'Maconha: FTIR + Fast Blue Salt B',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente Fast Blue Salt B'},
+    {id:'mdma',rotulo:'MDMA/MDA: FTIR + Simon e Marquis',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com os reagentes de Simon e de Marquis'},
+    {id:'acb',rotulo:'Ácido Bórico: FTIR + Scott modificado + teste de chama',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Scott modificado e ao teste de chama'},
+    {id:'amido',rotulo:'Amido: FTIR + Lugol',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao exame colorimétrico com o reagente de Lugol'},
     {id:'nacl',rotulo:'Cloretos: Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de cloretos'},
     {id:'clet',rotulo:'Cloreto de etila (preliminar): Nitrato de Prata',texto:'ao teste com Nitrato de Prata para detecção de íons cloreto, por meio da formação de precipitado de cloreto de prata'},
     {id:'lsd',rotulo:'LSD (preliminar): Ehrlich',texto:'ao exame colorimétrico com o reagente de Ehrlich'},
-    {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectrometria no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
+    {id:'solv',rotulo:'Solventes (líquidos): FTIR + solubilidade',texto:'ao exame de espectroscopia no infravermelho médio com transformada de Fourier no espectrômetro {espectrometro} e ao teste de solubilidade'}
   ],
   subs:[
     {id:'coc',rotulo:'Cocaína',pos:'Cocaína',neg:'Cocaína',controlada:true,disc:'a COCAÍNA está incluída na Lista F1 de substâncias entorpecentes de uso proscrito no Brasil e a Erythroxylum coca Lam. na Lista E de plantas que podem originar substâncias entorpecentes e/ou psicotrópicas'},
@@ -449,7 +449,7 @@ const DEFAULT_CFG={
     // cloreto de etila: controlado (Lista B1) e só em itens líquidos; no plantão, só o teste preliminar (nitrato de prata)
     {id:'clet',rotulo:'Cloreto de Etila',pos:'cloreto de etila (cloroetano)',neg:'cloreto de etila (cloroetano)',controlada:true,solvente:true,disc:'O cloreto de etila (cloroetano) é um solvente orgânico halogenado, altamente volátil, principal componente do produto conhecido popularmente como “lança-perfume”, utilizado como droga de abuso por inalação, com efeito depressor do sistema nervoso central. Nos termos do Adendo 3 da Lista B1 da Portaria SVS/MS nº 344/1998, é proibido o seu uso para fins médicos, cabendo seu controle e fiscalização ao Ministério da Justiça e Segurança Pública, nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002. A substância integra também a Lista D2 da mesma Portaria e a Lista II do Anexo I da Portaria MJSP nº 204/2022, sujeita a controle em qualquer concentração.'},
   ],
-  catalogoV:18,
+  catalogoV:19,
   modelos:[
     {id:'m1',nome:'Cocaína · pó/grânulos amarelado · trouxa preta, linha vermelha',c:{tipo:'solido',tonalidade:'amarelada',forma:'pó e grânulos',emb:'trouxa',embCor:'preta',fech:'linha',fechCor:'vermelha',trouxa:true,exame:'coc',res:{coc:'P'}}},
     {id:'m2',nome:'Cocaína · pedras amareladas · trouxa branca, nó do plástico',c:{tipo:'solido',tonalidade:'amarelada',forma:'pedras',emb:'trouxa',embCor:'branca',fech:'no_plastico',trouxa:true,exame:'coc',res:{coc:'P'}}},
@@ -521,7 +521,9 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   if(v<18){ // ácido bórico: um parágrafo só no item 6 (sem o parágrafo genérico de não controlada); troca só se o texto salvo ainda for o padrão anterior
     const ANT='O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.',a=c.subs.find(x=>x.id==='acb'),d=DEFAULT_CFG.subs.find(x=>x.id==='acb');
     if(a&&d&&String(a.disc||'').trim()===ANT)a.disc=d.disc}
-  c.catalogoV=18;return c}
+  if(v<19){ // FTIR: "espectroscopia no infravermelho" (termo escolhido pelo Ewerton, igual ao Glossário)
+    (c.exames||[]).forEach(e=>{if(typeof e.texto==='string')e.texto=e.texto.split('exame de espectrometria no infravermelho').join('exame de espectroscopia no infravermelho')})}
+  c.catalogoV=19;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
@@ -1047,7 +1049,7 @@ function montarLaudo0(c){
   P([Bd('PROTOCOLO Nº '),T(c.protocolo||'________')],{align:'left'});
 
   H(1,'HISTÓRICO');
-  const lab=(l,v)=>P([Bd(l+': '),T(v)]);
+  const lab=(l,v)=>P([Bd(l+': '),T(/_{4,}$/.test(String(v||''))?v:ponto(v))]); // todos os campos com ponto final (campo em branco "________" fica sem)
   lab('Autoridade Requisitante',ponto([c.autoridade,c.autoridadeCargo].map(x=>(x||'').trim().replace(/\.$/,'')).filter(Boolean).join(' - '))||'________');
   lab('Órgão Solicitante',ponto(c.orgao)||'________');
   const docNum=String(c.docNumero||'').trim();
@@ -1338,7 +1340,7 @@ function montarLaudo0(c){
    const it=[]; // da técnica menos para a mais complexa, como no item 4
    if(usa('cor'))it.push(nCor>1?'aos exames colorimétricos, técnicas de Categoria “C”':'ao exame colorimétrico, técnica de Categoria “C”');
    if(usa('ccd'))it.push('à cromatografia em camada delgada (CCD), técnica de Categoria “B”');
-   if(usa('ftir'))it.push('à espectrometria no infravermelho com transformada de Fourier (FTIR), técnica de Categoria “A”');
+   if(usa('ftir'))it.push('à espectroscopia no infravermelho com transformada de Fourier (FTIR), técnica de Categoria “A”');
    if(usa('gcms'))it.push('à cromatografia gasosa acoplada à espectrometria de massas (GC-MS), que reúne técnicas de Categoria “B” (cromatografia gasosa) e de Categoria “A” (espectrometria de massas)');
    if(usa('lcms'))it.push('à cromatografia líquida acoplada à espectrometria de massas sequencial (LC-MS/MS), que reúne técnicas de Categoria “B” (cromatografia líquida) e de Categoria “A” (espectrometria de massas)');
    // requisito do SWGDRUG: em cada material, uma técnica de Categoria "A" e ao menos mais uma técnica (GC-MS e LC-MS/MS já contam como duas)
