@@ -774,17 +774,18 @@ const vegConstit=m=>String(m.constituicao||'').trim()||VEG_CONSTIT[vegTipo(m)]||
 // Haxixe: "material resinoso, de tonalidade castanho-escura, compactado, na forma de tablete"
 // Cogumelo: "fragmentos de cogumelos secos, de tonalidade castanha, constituídos por píleos (chapéus) e estipes (caules)"
 // Outra erva: "material vegetal seco, com características de folhas de coca, de tonalidade ..., constituído por ..."
-// Mesclado: "material constituído pela mistura de material vegetal seco, de tonalidade ..., composto por ..., em estado ..., e de material de tonalidade esbranquiçada na forma de pó e grânulos"
+// Mesclado (cocaína antes da maconha, padrão de descrição da Gerência): "material constituído pela mistura de material de tonalidade esbranquiçada,
+// na forma de pó, e de material vegetal seco, de tonalidade castanho-esverdeada, composto por ..., em estado ..."
 const tonMescl=m=>{const t=coresDe(m,'mesTon');return `de tonalidade${t.length>1?'s':''} ${juntar(t.length?t:['___'])}`};
-const descMesclPo=m=>`material ${tonMescl(m)} na forma de ${m.forma||'___'}`;
+const descMesclPo=m=>`material ${tonMescl(m)}, na forma de ${m.forma||'___'}`;
 const descVegetal=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);
   if(t==='hax'){const f=String(m.haxForma||'').trim();return `material resinoso, ${ton}${f?', na forma de '+f:''}`} // haxixe: sem estado (sempre compactado)
   if(t==='cog')return `fragmentos de cogumelos secos, ${ton}, constituídos por ${vegConstit(m)}`;
-  if(t==='mescl')return `material constituído pela mistura de material vegetal seco, ${ton}, composto por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}, e de ${descMesclPo(m)}`;
+  if(t==='mescl')return `material constituído pela mistura de ${descMesclPo(m)}, e de material vegetal seco, ${ton}, composto por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`;
   if(t==='outra'){const n=String(m.vegNome||'').trim();return `material vegetal seco${n?', com características de '+n:''}, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`}
   return `material vegetal seco, ${ton}, constituído por ${vegConstit(m)}${m.estado?', em estado '+m.estado:''}`};
 // resquício: sem o texto padrão (folhas, caulículos...)
-const descVegResq=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);return t==='hax'?`material resinoso ${ton}`:t==='mescl'?`material constituído pela mistura de material vegetal ${ton} e de ${descMesclPo(m)}`:t==='cog'?`fragmentos de cogumelos ${ton}`:`material vegetal ${ton}`};
+const descVegResq=m=>{const t=vegTipo(m),ton=tonTxt(m,VEG_TON[t]);return t==='hax'?`material resinoso ${ton}`:t==='mescl'?`material constituído pela mistura de ${descMesclPo(m)}, e de material vegetal ${ton}`:t==='cog'?`fragmentos de cogumelos ${ton}`:`material vegetal ${ton}`};
 /* Planta de maconha in natura (espécimes vegetais frescos, ex.: mudas): contados e medidos (altura); sem aferição de massa (alto teor de umidade).
    Morfologia conforme UNODC (2009), §5.3.1: folha palmada com folíolos linear-lanceolados de margens serrilhadas. Qtd = nº de espécimes. */
 const ehPlanta=m=>!!m&&m.tipo==='planta'&&!ehComp();
