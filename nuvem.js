@@ -27,6 +27,7 @@ window.Nuvem = (() => {
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
   const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0 };
   let est = JSON.parse(JSON.stringify(EST0));
+  let lido = false; // estado do aparelho já lido: até lá o lembrete de backup não aparece (evitava piscar ao abrir o app)
   const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
   let ultimaDigitacao = 0;       // não troca o laudo aberto enquanto o perito digita
   addEventListener('input', e => { if (e.target.closest && e.target.closest('#form')) ultimaDigitacao = Date.now(); }, true);
@@ -881,7 +882,8 @@ window.Nuvem = (() => {
     while (!pronto()) await new Promise(r => setTimeout(r, 300));
     const s = await DB.get('nuvem').catch(() => null);
     if (s) est = Object.assign(est, s);
-    if (!est.ligado) return;
+    lido = true;
+    if (!est.ligado) { if (typeof renderLista === 'function') renderLista(); return; } // sem conta: mostra o lembrete de backup, se houver
     if (est.listV !== 2) { est.cursor = 0; est.listV = 2; await salvarEst(); } // uma vez: confere de novo todos os laudos do Drive
     await contarDocs();
     if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"
@@ -892,5 +894,5 @@ window.Nuvem = (() => {
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
   setInterval(() => { if (est.ligado && qtdPend() && typeof renderLembreteBackup === 'function') renderLembreteBackup(); }, 5 * 60000); // sem internet também: avisa quando passar de 1 hora
 
-  return { statusLaudo, pendDesde, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; } };
+  return { statusLaudo, pendDesde, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; }, get lido() { return lido; } };
 })();

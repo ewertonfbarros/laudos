@@ -2574,6 +2574,7 @@ const BACKUP_DIAS=7,BACKUP_LAUDOS=50,BACKUP_DRIVE_ESPERA=3600e3;
 let ultimoBackup=null; // {em: data do último backup, adiadoAte: "lembrar depois"}
 function renderLembreteBackup(){const el=$('#lembreteBackup');if(!el)return;
   const ub=ultimoBackup||{},em=ub.em||0,agora=Date.now(),adiado=ub.adiadoAte&&agora<ub.adiadoAte;
+  if(window.Nuvem&&!Nuvem.lido){el.hidden=true;el.innerHTML='';return} // ao abrir o app: espera saber se a conta institucional está ligada (senão o aviso de 7 dias piscava e sumia)
   const nuvem=window.Nuvem&&Nuvem.estado.ligado;
   const dias=em?Math.floor((agora-em)/864e5):0,quando=!em?'Nenhum backup feito neste aparelho.':`Último backup ${dias?`há ${dias} dia${dias===1?'':'s'}`:'hoje'}.`;
   const botoes=`<div class="lb-b"><button class="pri sm" data-lb="fazer">Fazer backup</button><button class="sm" data-lb="depois" title="Lembrar de novo amanhã">Depois</button></div>`;
