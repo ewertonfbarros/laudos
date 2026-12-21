@@ -173,7 +173,8 @@ dialog::backdrop{background:#0006}
 .hdr .logo img{max-height:2.8cm;max-width:2.3cm;display:block}
 .hdr .logo .ph{width:2.3cm;height:2.3cm;border:1px dashed #bbb;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8pt;color:#999;font-weight:400;text-align:center}
 .hdr .end{text-align:right;border-left:4px solid var(--hc,#193DB1);padding-left:10px}
-.hdr-line{border-bottom:4px solid var(--hc,#193DB1);margin:4px 0 14pt}
+.hdr-line{border-bottom:4px solid var(--hc,#193DB1);margin:4px 0 0}
+.hdr-id{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-family:'Segoe UI','Segoe UI Web',system-ui,Arial,sans-serif;font-size:10pt;color:#000;padding:3pt 0 2pt;border-bottom:1px solid var(--hc,#193DB1);margin-bottom:12pt}
 .ftr{background:var(--hc,#193DB1);color:#fff;font-family:'Segoe UI','Segoe UI Web',system-ui,Arial,sans-serif;font-size:9pt;text-align:center;padding:4px 10px;line-height:1.3;margin-left:-7.3mm;margin-right:-7.3mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ftr .pg{float:right}
 #preview .ftr{margin-top:8pt}
@@ -1064,8 +1065,7 @@ function montarLaudo0(c){
   if((c.autoridade||'').trim()&&!pareceNome(String(c.autoridade).trim().replace(/\.$/,'')))W.push('Autoridade requisitante: informe somente o nome da pessoa (o cargo vai no campo Cargo).');
   if(!mats.length)W.push('Adicione ao menos um item.');
 
-  P([Bd('LAUDO PERICIAL Nº '),T(c.numero||'________')],{align:'left'});
-  P([Bd('PROTOCOLO Nº '),T(c.protocolo||'________')],{align:'left'});
+  // nº do laudo e protocolo: só no cabeçalho, em todas as páginas (linha abaixo da linha azul)
 
   H(1,'HISTÓRICO');
   const lab=(l,v)=>P([Bd(l+': '),T(/_{4,}$/.test(String(v||''))?v:ponto(v))]); // todos os campos com ponto final (campo em branco "________" fica sem)
@@ -1545,14 +1545,15 @@ function montarLaudo0(c){
    [Bd('AMOSTRAGEM:'),T(' Realizada conforme a abordagem hipergeométrica descrita no guia '),It('Guidelines on Representative Drug Sampling'),T(' (UNODC, 2009).')]
   ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first'})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
-  return{blocks:B,warnings:W};
+  return{blocks:B,warnings:W,numero:c.numero||'',protocolo:c.protocolo||''};
 }
 
 /* ================= Renderização HTML ================= */
 function runsHTML(runs){return runs.map(r=>{let s=esc(r.text);if(r.b)s='<b>'+s+'</b>';if(r.i)s='<i>'+s+'</i>';if(r.u)s='<u>'+s+'</u>';return s}).join('')}
-function headerHTML(){
+function headerHTML(d){d=d||ultimoDoc||{numero:caso&&caso.numero,protocolo:caso&&caso.protocolo};
   const lines=t=>t.split('\n').map(esc).join('<br>');
-  return `<div class="hdr"><div class="logo">${cfg.logo?`<img src="${cfg.logo}" alt="">`:'<div class="ph">Logo<br>(Configurações)</div>'}</div><div class="org">${lines(cfg.orgLinhas)}</div><div class="end">${lines(cfg.endLinhas)}</div></div><div class="hdr-line"></div>`}
+  const ident=`<div class="hdr-id"><span>LAUDO PERICIAL Nº <b>${esc(d.numero||'________')}</b></span><span>PROTOCOLO Nº <b>${esc(d.protocolo||'________')}</b></span></div>`;
+  return `<div class="hdr"><div class="logo">${cfg.logo?`<img src="${cfg.logo}" alt="">`:'<div class="ph">Logo<br>(Configurações)</div>'}</div><div class="org">${lines(cfg.orgLinhas)}</div><div class="end">${lines(cfg.endLinhas)}</div></div><div class="hdr-line"></div>${ident}`}
 /* Rodapé em linhas: 1ª = título (ex.: MISSÃO POLITEC); depois o texto da missão.
    Se o texto tiver quebras de linha (Configurações), elas são respeitadas; senão, quebra antes de "contribuindo" (com vírgula antes). */
 function linhasRodape(){
@@ -3531,8 +3532,10 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   const hrels=[];let logoCell=xp([],{line:240});
   if(cfg.logo){media.push({name:'word/media/logo.png',data:dataURLBytes(cfg.logo)});hrels.push('<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>');
     const[cw,ch]=fit(cfg.logoW||100,cfg.logoH||100,2.3*360000,2.8*360000);logoCell=xp([{raw:xdrawing('rIdLogo',cw,ch,'Logo',false)}],{align:'left',line:240})}
+  // nº do laudo (esquerda) e protocolo (direita) em todas as páginas, abaixo da linha azul, com fio fino embaixo
+  const ho={font:'Segoe UI',sz:20},hid=`<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="2" w:color="${color}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs><w:spacing w:before="60" w:after="200" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>${[{text:'LAUDO PERICIAL Nº '},{text:d.numero||'________',b:true},{tab:true},{text:'PROTOCOLO Nº '},{text:d.protocolo||'________',b:true}].map(r=>xr(r,ho)).join('')}</w:p>`;
   const hp=(txt,al)=>txt.split('\n').map(l=>xp([Bd(l)],{align:al,line:240,font:'Segoe UI',color,sz:20})).join('');
-  add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5528"/><w:gridCol w:w="2550"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5528" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2550" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${xp([],{line:120,pBdr:`<w:pBdr><w:bottom w:val="single" w:sz="24" w:space="1" w:color="${color}"/></w:pBdr>`})}</w:hdr>`);
+  add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5528"/><w:gridCol w:w="2550"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5528" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2550" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${xp([],{line:120,pBdr:`<w:pBdr><w:bottom w:val="single" w:sz="24" w:space="1" w:color="${color}"/></w:pBdr>`})}${hid}</w:hdr>`);
   // Rodapé
   const fo={font:'Segoe UI',color:'FFFFFF',sz:18,line:240};const rod=linhasRodape();
   add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/><w:tblInd w:w="-414" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="57" w:type="dxa"/><w:left w:w="142" w:type="dxa"/><w:bottom w:w="57" w:type="dxa"/><w:right w:w="142" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="10466"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="10466" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(rod[0]||''),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="5091"/><w:tab w:val="right" w:pos="10182"/></w:tabs>'})}${rod.slice(1).map(l=>xp([T(l)],{...fo,align:'center'})).join('')}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
@@ -3621,7 +3624,7 @@ async function montarPdf(d){
   const ew=Math.max(0,...endL.map(l=>pdfLarg(l,true,hsz))),ex=ML+CW-ew,orgX=ML+26*MM+8,orgMax=(endL.length?ex-12:ML+CW)-orgX-8;
   const orgL=[];String(cfg.orgLinhas||'').split('\n').forEach(l=>{let cur='';l.split(/\s+/).filter(Boolean).forEach(w=>{const t=cur?cur+' '+w:w;if(cur&&pdfLarg(t,true,hsz)>orgMax){orgL.push(cur);cur=w}else cur=t});orgL.push(cur)});
   let logo=null;if(cfg.logo){const k=await img(cfg.logo);const im=imgs[k];const f=Math.min(23*MM/im.w,28*MM/im.h);logo={k,w:im.w*f,h:im.h*f}}
-  const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=8*MM;const corpoTopo=topo+hH+4+3+14;
+  const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=8*MM;const idSz=10,idY=topo+hH+5.5+3+idSz;const corpoTopo=idY+5+14; // linha do nº do laudo/protocolo abaixo da linha azul
   const ft=linhasRodape(),ftSz=9,ftLh=ftSz*1.3,ftH=Math.max(2,ft.length)*ftLh+8,ftW=184.6*MM,ftX=(PW-ftW)/2,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
   const pages=[];let ops=null,y=0;
   const novaPagina=()=>{ops=[];pages.push(ops);y=corpoTopo};
@@ -3681,6 +3684,10 @@ async function montarPdf(d){
     orgL.forEach((l,i)=>txt(orgX,hy+(hH-orgL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));
     if(endL.length){endL.forEach((l,i)=>txt(ML+CW-pdfLarg(l,true,hsz),hy+(hH-endL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));linha(ex-12,hy+(hH-endL.length*hlh)/2,ex-12,hy+(hH+endL.length*hlh)/2,4,cor)}
     linha(ML,hy+hH+5.5,ML+CW,hy+hH+5.5,3,cor);
+    {const n=d.numero||'________',pr=d.protocolo||'________',a='LAUDO PERICIAL Nº ',b='PROTOCOLO Nº ';
+      txt(ML,idY,a,false,false,idSz);txt(ML+pdfLarg(a,false,idSz),idY,n,true,false,idSz);
+      const wb=pdfLarg(pr,true,idSz),xb=ML+CW-wb;txt(xb-pdfLarg(b,false,idSz),idY,b,false,false,idSz);txt(xb,idY,pr,true,false,idSz);
+      linha(ML,idY+4,ML+CW,idY+4,0.5,cor)}
     ops.push(`q ${cor} rg ${ftX.toFixed(2)} ${(PH-ftY-ftH).toFixed(2)} ${ftW.toFixed(2)} ${ftH.toFixed(2)} re f Q`);
     ft.forEach((l,i)=>{let s2=ftSz;const lim=i?ftW-16:ftW-130;while(pdfLarg(l,false,s2)>lim&&s2>5)s2-=0.25;txt((PW-pdfLarg(l,false,s2))/2,ftY+4+i*ftLh+ftSz,l,false,false,s2,'1 1 1')});
     const pg=`Página ${pi+1} de ${N}`;txt(ftX+ftW-pdfLarg(pg,false,ftSz)-8,ftY+4+ftSz,pg,false,false,ftSz,'1 1 1')});
