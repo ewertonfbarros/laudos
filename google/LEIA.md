@@ -55,7 +55,7 @@ Regras do servidor:
 - cada perito lê e grava só os seus laudos; o gestor (lista `GESTORES`) lê os de todos, mas não altera os de outro perito;
 - os peritos não recebem acesso à pasta do Drive: quem lê e grava é o script, publicado como "Executar como: Eu";
 - vale a versão mais nova do laudo; a versão substituída vai para a pasta `versoes`;
-- laudo excluído vai para a pasta `lixeira` (não é apagado);
+- laudo excluído vai para a pasta `lixeira`; passados 180 dias (`DIAS_LIXEIRA`), a limpeza diária o manda para a lixeira do Google, que o guarda por mais 30 dias;
 - catálogo de textos único: só o gestor altera, e cada versão anterior fica guardada;
 - dados pessoais de cada perito (nome, cargo, matrícula, órgão) num arquivo por perito;
 - planilha "Laudos - índice e registro": aba `indice` (uma linha por laudo) e aba `registro` (quem fez o quê e quando).
@@ -190,3 +190,14 @@ em "Entrar no Google", entrega o lote à janela (`Ponte.html`), que envia um ite
 A ponte avisa `versao: 9` ao conectar; com ponte antiga, o app envia como antes.
 
 **Versão 10:** sem limite por toque. Fotos e Word/PDF vão para a janela como arquivo (Blob) e viram texto só na hora de enviar, um de cada vez; um único "Entrar no Google" envia tudo o que está pendente. Se a tela do iPhone apagar sozinha, o envio pausa (na primeira vez, bloqueio automático em "Nunca").
+
+## Limpeza da lixeira (180 dias)
+
+Laudo excluído fica na pasta `lixeira/<perito>` do Drive compartilhado por 180 dias (constante `DIAS_LIXEIRA`,
+contados da exclusão). Depois disso, a função `limparLixeira` manda o arquivo para a lixeira do Google, que ainda
+o guarda por 30 dias antes de apagar de vez (dá para restaurar por lá nesse período).
+- Roda sozinha uma vez por dia, por volta das 3 h, depois de instalar o gatilho: no editor, escolha a função
+  `instalarLimpeza` e clique em **Executar** (uma vez só; rodar de novo não duplica o gatilho).
+- Cada laudo enviado à lixeira do Google fica anotado na aba `registro` ("limpeza automática").
+- O índice continua dizendo que o laudo foi excluído, para os aparelhos não o trazerem de volta.
+- Se um laudo excluído voltar a ser salvo depois (editado em outro aparelho), o servidor cria um arquivo novo.
