@@ -628,7 +628,7 @@ async function gravarCaso(){
     const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
     await DB.set('indice',indice); await DB.set('atual',caso.id);
     if(window.Nuvem)Nuvem.salvo(caso); // conta institucional ligada: envia uma cópia ao Drive da instituição
-    setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();
+    setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();return true;
   }catch(err){setStatus('Erro ao salvar: '+err.message)}
 }
 const salvarCaso=debounce(gravarCaso,500);
@@ -3580,14 +3580,11 @@ async function entregar(blob,nome,acao){
         if(e.name==='NotAllowedError'){botaoCompartilhar(file);return true}}}
     const r=await salvarArquivos([file]);if(r==='escolhida'||r==='downloads')avisoSemCompartilhar(nome,null,r);return!!r}
   return!!await salvarArquivos([new File([blob],nome,{type:blob.type})])}
-/* Depois de gerar o Word/PDF: o laudo concluído fica salvo na lista e a tela começa um laudo novo, em branco */
+/* Depois de gerar o Word/PDF: grava o laudo e continua nele, para gerar o outro formato sem precisar reabrir (laudo novo: botão "Novo laudo") */
 async function concluirLaudo(nome){
   limparReq(); // a requisição lida não passa para o próximo laudo
-  try{await gravarCaso()}catch(e){}
-  caso=novoCaso();caso._vazio=true;itemAtivo=0;try{await DB.set('atual','')}catch(e){}renderForm();renderLista();atualizarPreviewAgora();
-  if(document.body.dataset.view&&document.body.dataset.view!=='form'&&matchMedia('(max-width:860px)').matches)mudarVista('form');
-  $('#form').scrollTop=0;
-  setTimeout(()=>setStatus(`"${nome}" gerado. O laudo concluído está salvo na lista; a tela está pronta para um novo laudo.`),50)}
+  const ok=await gravarCaso();renderAvisoGerado();
+  if(ok||caso._vazio)setStatus(`"${nome}" gerado. O laudo continua aberto.`)} // se a gravação falhou, fica à vista o "Erro ao salvar"
 function avisoSemCompartilhar(nome,aoPdf,onde='downloads'){ // o Chrome só compartilha PDF, imagens, áudio, vídeo e texto; Word (.docx) não
   const nomes=Array.isArray(nome)?nome:[nome],varios=nomes.length>1;
   const pasta=onde==='escolhida'?'na pasta que você escolheu':'pasta <b>Downloads</b>';
