@@ -6,9 +6,7 @@
  *  - só contas do DOMINIO entram, e só as autorizadas (aba "autorizados" da planilha, mantida pelo gestor no app;
  *    quem não está na lista pode "Pedir acesso", e o gestor aprova ou recusa). Gestores e PERITOS entram sempre.
  * Os peritos não recebem acesso à pasta do Drive: quem lê e grava é este script.
- * A versão substituída vai para "versoes" e o laudo excluído vai para "lixeira". Passados DIAS_LIXEIRA dias da exclusão,
- * a limpeza diária (gatilho instalado por "instalarLimpeza") manda o arquivo para a lixeira do Google, que o guarda
- * por mais 30 dias antes de apagar de vez.
+ * Nada é apagado: a versão substituída vai para "versoes" e o laudo excluído vai para "lixeira", sem prazo.
  *
  * Passo a passo em google/LEIA.md (seção "Etapa 1").
  */
@@ -18,7 +16,6 @@ const DOMINIO = 'politec.mt.gov.br';
 const GESTORES = ['ewertonbarros@politec.mt.gov.br'];  // acrescente o e-mail do outro gestor, entre aspas e separado por vírgula
 const PERITOS = [];                                    // autorizados fixos (além dos da aba "autorizados", que o gestor mantém pelo app)
 const LIMITE_LAUDO = 20 * 1024 * 1024;                 // 20 MB por laudo (as fotos ainda vão dentro do laudo até a etapa 4)
-const DIAS_LIXEIRA = 180;                              // dias que o laudo excluído fica na pasta "lixeira" antes da lixeira do Google
 
 /* ================= Configuração (rode uma vez pelo editor: escolha "configurar" e clique em Executar) ================= */
 function configurar() {
@@ -233,36 +230,6 @@ function excluir_(u, d) {
     registrar_(u.email, 'excluir', id, u.email, 'enviado à lixeira', d.aparelho);
     return { vencedor: 'aparelho', atualizadoEm: quando };
   });
-}
-
-/* ================= Limpeza da lixeira =================
-   Rode "instalarLimpeza" uma vez pelo editor: cria um gatilho que roda "limparLixeira" todo dia de madrugada.
-   Laudo excluído há mais de DIAS_LIXEIRA dias (conta a partir da exclusão, coluna "gravadoEm" do índice) vai para a
-   lixeira do Google (setTrashed), que ainda o guarda por 30 dias. A linha do índice continua marcada "excluido"
-   (os aparelhos seguem sabendo que ele foi excluído), só perde o arquivoId. Se o perito voltar a salvar esse laudo,
-   o servidor cria um arquivo novo. */
-function instalarLimpeza() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'limparLixeira') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('limparLixeira').timeBased().everyDays(1).atHour(3).create();
-  Logger.log('Limpeza diária instalada (por volta das 3 h). Laudo excluído há mais de ' + DIAS_LIXEIRA + ' dias vai para a lixeira do Google.');
-}
-function limparLixeira() {
-  const limite = Date.now() - DIAS_LIXEIRA * 86400000, inicio = Date.now();
-  let enviados = 0, falhas = 0;
-  comTrava_(function () {
-    linhasIndice_().forEach(function (l) {
-      if (!l.excluido || !l.arquivoId || !l.gravadoEm || l.gravadoEm > limite) return;
-      if (Date.now() - inicio > 4 * 60000) return; // o Google corta a execução em 6 min: o resto fica para o dia seguinte
-      let ok = true;
-      try { DriveApp.getFileById(l.arquivoId).setTrashed(true); }
-      catch (e) { ok = /not found|não encontrad|no item/i.test(String(e)); if (!ok) { falhas++; Logger.log(l.id + ': ' + e); } }
-      if (!ok) return; // erro de acesso: tenta de novo amanhã
-      gravarLinha_(l, Object.assign({}, l, { arquivoId: '' }));
-      registrar_('limpeza automática', 'lixeira', l.id, l.dono, 'lixeira do Google (excluído há mais de ' + DIAS_LIXEIRA + ' dias)', '');
-      enviados++;
-    });
-  });
-  Logger.log('Limpeza: ' + enviados + ' laudo(s) enviados à lixeira do Google' + (falhas ? ', ' + falhas + ' falha(s)' : '') + '.');
 }
 
 /* ================= Fotos (etapa 4) =================
