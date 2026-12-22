@@ -181,6 +181,9 @@ dialog::backdrop{background:#0006}
 #print-root{display:none}
 #mnav{display:none}
 .lacre-row{display:flex;gap:6px;align-items:center}.lacre-row input{flex:1;min-width:0}.lacre-row button{flex:none;padding:5px 10px}
+.lacre-ja{margin-top:7px}.lacre-ja:empty{display:none}.lacre-ja .hint{margin-bottom:5px}.lacre-ja .ls{display:flex;gap:8px;flex-wrap:wrap}
+.lacre-ja button{border:1.5px solid var(--c);border-radius:999px;color:var(--c);font-weight:600;padding:6px 12px}.lacre-ja button small{font-weight:400;color:var(--mut)}
+.lacre-ja button.on{background:var(--c);color:#fff}.lacre-ja button.on small{color:#fff}
 .lacre-av{color:var(--warn);margin-top:2px}.lacre-row input:disabled{background:#eef1f7;color:var(--mut)}
 #scanOv{position:fixed;inset:0;z-index:200;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 #scanOv .vbox{position:relative;width:min(560px,100%);border-radius:12px;overflow:hidden;background:#000}
@@ -592,7 +595,7 @@ const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
 const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','mesTon','mesTones','vegNome','haxForma','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
-  emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',lacreIgual:false,
+  emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
   override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
@@ -1980,9 +1983,9 @@ function itemHTML(m,i){
      <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></div>
    <div class="item-b">
      <div class="grid" style="grid-column:1/-1;margin-bottom:4px"><div class="sec">Lacre de entrada <span style="font-weight:400;text-transform:none">· antes de abrir: nº e foto do envelope</span></div>
-       <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${senasp()?'':'inputmode="decimal"'} autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>
-         ${senasp()?`<label style="margin-top:6px">Nº da fita lacre de segurança (opcional)</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="fitaLacre" value="${esc(m.fitaLacre||'')}" placeholder="nº da fita lacre" autocomplete="off"${m.lacreIgual?' disabled':''}><button class="sm" data-scan="fita" data-mi="${i}" title="Ler o código de barras da fita com a câmera"${m.lacreIgual?' disabled':''}>📷 Ler</button></div>`:''}
-         ${i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="lacreIgual" data-rr ${m.lacreIgual?'checked':''}> mesmo lacre do item anterior</label>`:''}
+       <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${senasp()?'':'inputmode="decimal"'} autocomplete="off"><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
+         ${senasp()?`<label style="margin-top:6px">Nº da fita lacre de segurança (opcional)</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="fitaLacre" value="${esc(m.fitaLacre||'')}" placeholder="nº da fita lacre" autocomplete="off"><button class="sm" data-scan="fita" data-mi="${i}" title="Ler o código de barras da fita com a câmera">📷 Ler</button></div>`:''}
+         <div class="lacre-ja" id="lja${i}">${lacresJaHTML(m,i)}</div>
          <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
        ${emb2HTML(m,i)}
      </div>
@@ -2040,7 +2043,7 @@ function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
 // Ficam de fora: texto manual (frase completa), indicação na embalagem e marca do objeto (nomes comerciais).
 const MAIUSC_OK=new Set(['textoManual','indicacao','objMarca']);
 function semMaiuscula(raiz){raiz.querySelectorAll('input[data-mk]:not([autocapitalize]),textarea[data-mk]:not([autocapitalize])').forEach(e=>{if(!MAIUSC_OK.has(e.dataset.mk)&&(e.tagName==='TEXTAREA'||['text','search',''].includes((e.getAttribute('type')||'').toLowerCase())))e.setAttribute('autocapitalize','none')})}
-function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
+function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));caso.materiais.forEach((m,i)=>{const d=$('#lja'+i);if(d)d._h=lacresJaHTML(m,i)});renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
 /* Foto do lacre de entrada (envelope como recebido): presa ao material (campo do lacre); no laudo, citada onde o envelope aparece */
 /* Embalagem secundária (mochila, bolsa, sacola…) em que o item estava dentro do lacre; itens seguidos podem compartilhar a mesma */
 // fechamento e devolução da embalagem secundária
@@ -2062,10 +2065,12 @@ function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
     ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`+emb2DevHTML(m,i):''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
-  const dono=f.lacre?M.find(m=>!m.lacreIgual&&splitLacres(m.lacre).includes(f.lacre))||M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
+  const dono=f.lacre?M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
 function fotosLacreHTML(m,i){migrarFotosLacre(caso); // vale para todos os tipos, inclusive "Objeto (sem exame)"
-  if(m.lacreIgual)return`<div class="hint">Foto do lacre: fica no item do envelope (mesmo lacre do item anterior).</div>`;
-  const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id),temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
+  const F=(caso.fotosLacre||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
+  if(!F.length&&chaveLacre(m)){const j=caso.materiais.findIndex(x=>x!==m&&chaveLacre(x)===chaveLacre(m)&&(caso.fotosLacre||[]).some(f=>f.mat===x.id));
+    if(j>=0)return`<div class="hint">Foto do lacre: já está no Material ${letra(j)} (mesmo envelope).</div>`}
+  const temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
   // frente e verso saem no laudo lado a lado, com uma legenda só e um nº de figura para cada foto
   return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortarlac" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${temF?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}">
@@ -2215,8 +2220,7 @@ function onEdit(e){
     if(k==='massa'||k==='massaDev'){
       const fd=$(`[data-mi="${i}"][data-mk="massaDev"]`);if(fd)fd.classList.toggle('massa-erro',devInvalida(m));
       const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
-    if(k==='fitaLacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="fitaLacre"]`);if(f)f.value=x.fitaLacre||''}})}
-    if(k==='lacre'){syncLacres();caso.materiais.forEach((x,j)=>{if(j!==i&&x.lacreIgual){const f=$(`[data-mi="${j}"][data-mk="lacre"]`);if(f)f.value=x.lacre}const av=$('#lav'+j);if(av)av.textContent=''})}
+    if(k==='lacre'||k==='fitaLacre')atualizarLacresJa();
     alterado();
   }
 }
@@ -2267,6 +2271,8 @@ F.addEventListener('click',async e=>{
     case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
     case 'up':if(i>0){[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
+    case 'usarlacre':{const x=M[+b.dataset.j],m=M[i];if(!x||!m)return; // toca de novo no lacre já usado: limpa
+      if(chaveLacre(m)===chaveLacre(x)){m.lacre='';m.fitaLacre=''}else{m.lacre=x.lacre;m.fitaLacre=x.fitaLacre||''}break}
     case 'addtampa':{const m=M[i];m.tampaN=Math.min(3,nTampas(m)+1);break}
     case 'deltampa':{const m=M[i],j=+b.dataset.j,nt=nTampas(m),ks=['Tipo','Mat','Cor','Cores','Livre'];
       for(let x=j;x<nt;x++)ks.forEach(k=>{const de=tampaK(x+1,k),pa=tampaK(x,k);if(x+1<nt)m[pa]=m[de];else delete m[pa]});
@@ -2670,7 +2676,17 @@ async function lerCodigoImagem(file){
     const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);const rd=new ZXing.BrowserMultiFormatReader(hints);
     for(const cv of versoes){try{const r=await rd.decodeFromImageUrl(cv.toDataURL('image/jpeg',0.92));const v=escolher([r.getText()]);if(v)return v}catch(e){}}}catch(e){}
   return null}
-function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(i===0)m.lacreIgual=false;if(m.lacreIgual){m.lacre=M[i-1].lacre||'';m.fitaLacre=M[i-1].fitaLacre||''}})}
+// Laudos antigos tinham a caixa "mesmo lacre do item anterior": o nº fica gravado no próprio item
+function syncLacres(){const M=caso.materiais;M.forEach((m,i)=>{if(m.lacreIgual&&i>0){m.lacre=M[i-1].lacre||'';m.fitaLacre=M[i-1].fitaLacre||''}});M.forEach(m=>{delete m.lacreIgual})}
+/* Lacres já informados no laudo: um botão por envelope (nº + fita, na SENASP); o toque preenche o lacre do item */
+const chaveLacre=m=>{const l=splitLacres(m.lacre).join(', ');return l&&l+(senasp()?'|'+splitLacres(m.fitaLacre).join(', '):'')};
+function lacresJaHTML(m,i){const G=new Map();
+  caso.materiais.forEach((x,j)=>{const k=chaveLacre(x);if(!k)return;if(!G.has(k))G.set(k,[]);G.get(k).push(j)});
+  const L=[...G].filter(([,js])=>js.some(j=>j!==i));if(!L.length)return'';const eu=chaveLacre(m);
+  return`<div class="hint">Lacres já informados neste laudo (toque para usar):</div><div class="ls">${L.map(([k,js])=>{const on=k===eu,o=js.filter(j=>j!==i),[l,f]=k.split('|');
+    return`<button type="button" class="${on?'on':''}" data-act="usarlacre" data-mi="${i}" data-j="${o[0]}" aria-pressed="${on}">${on?'✓ ':''}${esc(l)}${f?` <small>fita ${esc(f)}</small>`:''} <small>· ${o.map(letra).join(', ')}</small></button>`}).join('')}</div>`}
+// só troca o que mudou: refazer os botões entre o toque e o clique faria o clique se perder
+function atualizarLacresJa(){caso.materiais.forEach((m,i)=>{const d=$('#lja'+i);if(!d)return;const h=lacresJaHTML(m,i);if(d._h!==h){d.innerHTML=h;d._h=h}})}
 // Celular: um único botão de foto abre a escolha entre câmera e galeria
 function escolherFoto(i){
   const ov=document.createElement('div');ov.id='fotoOv';
