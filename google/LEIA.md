@@ -226,3 +226,24 @@ Como publicar:
 Publicado em 22/12/2026 (Versão 12 na implantação da MTI; a segunda implantação saiu como Versão 13, com o mesmo código).
 
 Ao mudar o servidor depois, publicar a nova versão **nas duas** implantações. Para desligar tudo de uma vez: arquivar a segunda.
+
+## Pasta de cada perito, só de leitura (`servidor/Pastas.gs`)
+
+Cada perito vê os próprios laudos no Drive funcional. Um segundo Drive compartilhado, `Laudos dos peritos`, tem uma pasta por
+perito, compartilhada só com ele como **Leitor** (pode abrir e baixar, não pode alterar). O Drive `Laudos` continua fechado.
+- **Conteúdo:** uma pasta por laudo, com o número do laudo. Dentro, o Word/PDF (só depois de gerado no app) e as fotos com nomes
+  legíveis (`Foto 1 (lacre)`, `Foto 2 (material)`...). São cópias: mexer nelas não muda o laudo do app.
+- **Outros arquivos:** Word/PDF que não casa com nenhum laudo pelo nome (por exemplo, o número mudou depois de gerar).
+- **Atualização:** o gatilho `atualizarPastas` roda a cada 10 minutos e inclui os laudos já salvos. Não depende do envio do app e
+  não o atrasa. Erros aparecem na aba `registro`, com a ação `pastas`. A aba `pastas` guarda o que já foi feito.
+- **Laudo excluído:** a pasta dele vai para a lixeira do Google. **Quem perde o acesso ao app** perde a pasta em até 10 minutos.
+- **Quem tem pasta:** constante `PASTAS_PARA` no editor: `[]` ninguém, e-mails para teste, `['*']` todos os autorizados.
+  Os e-mails do teste ficam só no editor, porque este repositório é público.
+
+Como instalar (no editor do projeto `Laudos - servidor`):
+1. **Serviços** → **+** → **Drive API** (v3, nome `Drive`) → Adicionar.
+2. **Arquivos** → **+** → **Script** → nome `Pastas`. Cole `servidor/Pastas.gs` e preencha `PASTAS_PARA`.
+3. Execute `criarDrivePeritos` (uma vez) e depois `atualizarPastas`. Confira o resultado no Drive.
+4. Execute `instalarPastas` para ligar a atualização automática. Para desligar: `desinstalarPastas`.
+
+Gatilho usa o código salvo no editor: não é preciso publicar nova versão das implantações.
