@@ -5,7 +5,7 @@
  *  - o gestor lê os laudos de todos, mas não altera os de outro perito;
  *  - só contas do DOMINIO entram, e só as autorizadas (aba "autorizados" da planilha, mantida pelo gestor no app;
  *    quem não está na lista pode "Pedir acesso", e o gestor aprova ou recusa). Gestores e PERITOS entram sempre.
- * Os peritos não recebem acesso à pasta do Drive: quem lê e grava é este script.
+ * Quem grava é sempre este script. Cada perito só lê, no Drive, as próprias pastas de Word/PDF e de fotos (Pastas.gs).
  * A versão substituída vai para "versoes" e o laudo excluído vai para "lixeira". Passados DIAS_LIXEIRA dias da exclusão,
  * a limpeza diária (gatilho instalado por "instalarLimpeza") manda o arquivo para a lixeira do Google, que o guarda
  * por mais 30 dias antes de apagar de vez.
@@ -266,8 +266,10 @@ function limparLixeira() {
 }
 
 /* ================= Fotos (etapa 4) =================
-   As fotos vão como arquivos separados em fotos/<perito>, com o nome igual ao "hash" (impressão digital) do conteúdo.
-   No laudo guardado no Drive, a foto vira só a referência "@foto:<hash>". Foto igual não é enviada duas vezes. */
+   As fotos vão como arquivos separados em fotos/<perito>. No laudo guardado no Drive, a foto vira só a referência
+   "@foto:<hash>" (impressão digital do conteúdo). Foto igual não é enviada duas vezes.
+   O arquivo chega com o hash no nome; depois Pastas.gs troca o nome por um legível e guarda o hash na propriedade "hash".
+   Por isso a busca é sempre por acharFotos_, que aceita os dois casos. */
 const LIMITE_FOTO = 15 * 1024 * 1024;
 function hashValido_(h) {
   h = String(h || '');
@@ -278,10 +280,24 @@ function hashDe_(texto) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8)
     .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 40);
 }
+// Devolve { hash: {id, name, mimeType} } das fotos que já estão na pasta do perito. Usa o serviço avançado Drive API (v3).
+function acharFotos_(dono, hs) {
+  const pasta = pastaDoDono_('fotos', dono).getId(), out = {};
+  for (let i = 0; i < hs.length; i += 20) {
+    const cond = hs.slice(i, i + 20).map(function (h) { return "name = '" + h + "' or properties has { key='hash' and value='" + h + "' }"; }).join(' or ');
+    let pagina;
+    do {
+      const r = Drive.Files.list({ q: "'" + pasta + "' in parents and trashed = false and (" + cond + ')', pageSize: 1000, pageToken: pagina,
+        supportsAllDrives: true, includeItemsFromAllDrives: true, fields: 'nextPageToken,files(id,name,mimeType,properties)' });
+      (r.files || []).forEach(function (f) { out[(f.properties || {}).hash || f.name] = f; });
+      pagina = r.nextPageToken;
+    } while (pagina);
+  }
+  return out;
+}
 function fotosFaltando_(u, d) {
-  const hs = (Array.isArray(d.hashes) ? d.hashes : []).slice(0, 500).map(hashValido_);
-  const pasta = pastaDoDono_('fotos', u.email);
-  return { faltando: hs.filter(function (h) { return !pasta.getFilesByName(h).hasNext(); }) };
+  const hs = (Array.isArray(d.hashes) ? d.hashes : []).slice(0, 500).map(hashValido_), tem = acharFotos_(u.email, hs);
+  return { faltando: hs.filter(function (h) { return !tem[h]; }) };
 }
 function fotoSalvar_(u, d) {
   const h = hashValido_(d.hash), dados = d.partes ? juntarPartes_(u, d.partes) : String(d.dados || '');
@@ -289,16 +305,15 @@ function fotoSalvar_(u, d) {
   if (!m) throw new Error('foto inválida');
   if (dados.length > LIMITE_FOTO) throw new Error('foto grande demais');
   if (hashDe_(dados) !== h) throw new Error('a foto chegou incompleta; tente de novo');
-  const pasta = pastaDoDono_('fotos', u.email);
-  if (!pasta.getFilesByName(h).hasNext()) pasta.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], h));
+  if (!acharFotos_(u.email, [h])[h]) pastaDoDono_('fotos', u.email).createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], h));
   return { gravada: h };
 }
 function fotoLer_(u, d) {
   const h = hashValido_(d.hash), dono = d.dono ? minusc_(d.dono) : u.email;
   if (dono !== u.email && !u.gestor) throw new Error('Sem permissão para ver fotos de outro perito.');
-  const it = pastaDoDono_('fotos', dono).getFilesByName(h);
-  if (!it.hasNext()) return { dados: null };
-  const b = it.next().getBlob();
+  const f = acharFotos_(dono, [h])[h];
+  if (!f) return { dados: null };
+  const b = DriveApp.getFileById(f.id).getBlob();
   return { dados: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 
