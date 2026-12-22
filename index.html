@@ -607,6 +607,7 @@ const DB={db:null,
   open(){return new Promise((res,rej)=>{const r=indexedDB.open('laudosEntorpecentes',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
   get(k){return new Promise((res,rej)=>{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
   set(k,v){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})},
+  keys(p){return new Promise((res,rej)=>{const q=this.db.transaction('kv').objectStore('kv').getAllKeys(IDBKeyRange.bound(p,p+'\uffff'));q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
   del(k){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').delete(k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 };
 let cfg=clone(DEFAULT_CFG), indice=[], caso=null, itemAtivo=0;
@@ -3750,7 +3751,10 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   DB.del('salvarModo').catch(()=>{});DB.del('pastaSalvar').catch(()=>{}); // versões antigas: modo de salvar e pasta padrão (subpastas por data)
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<15)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
   document.documentElement.style.setProperty('--c',cfg.cor);renderMarca();
-  indice=(await DB.get('indice'))||[];ultimoBackup=(await DB.get('ultimoBackup'))||null;
+  indice=(await DB.get('indice'))||[];
+  // laudo guardado no aparelho mas fora da lista (o app foi fechado antes de gravar a lista): volta para a lista
+  try{const na=new Set(indice.map(x=>x.id));let m=0;for(const k of await DB.keys('caso:'))if(!na.has(k.slice(5))){const c=await DB.get(k);if(c&&c.id&&!c._vazio){indice.unshift(entradaIndice(c));m++}}if(m)await DB.set('indice',indice)}catch(e){}
+  ultimoBackup=(await DB.get('ultimoBackup'))||null;
   (async()=>{let m=0;for(const x of indice){if('busca' in x&&'modo' in x)continue;const c=await DB.get('caso:'+x.id);if(c)Object.assign(x,entradaIndice(c));else{x.busca='';x.modo='padrao'}m++}if(m){await DB.set('indice',indice);renderLista()}})().catch(()=>{}); // índices antigos: acrescenta protocolo, texto de busca e tipo de laudo
   // laudos salvos antes desta versão: guarda a data de criação no índice (usada para ordenar a lista)
   if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
