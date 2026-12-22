@@ -201,3 +201,28 @@ o guarda por 30 dias antes de apagar de vez (dá para restaurar por lá nesse pe
 - Cada laudo enviado à lixeira do Google fica anotado na aba `registro` ("limpeza automática").
 - O índice continua dizendo que o laudo foi excluído, para os aparelhos não o trazerem de volta.
 - Se um laudo excluído voltar a ser salvo depois (editado em outro aparelho), o servidor cria um arquivo novo.
+
+## iPhone: chave por aparelho, só envia (Versão 12)
+
+O iPhone não mantém a conexão com o Google. Com a chave, o perito entra uma vez e depois os laudos, fotos e Word/PDF sobem
+sem novo login, com o app aberto.
+- **Como nasce:** o app sorteia a chave (256 bits). Quando o perito entra pela janela do Google, a janela registra o aparelho
+  (ação `chaveRegistrar`). Na planilha, aba `chaves`, fica só a impressão digital (SHA-256), nunca a chave.
+- **Como envia:** o app chama `doPost` numa **segunda implantação** do mesmo projeto, com acesso "Qualquer pessoa". O pedido vai
+  como `text/plain` e sem cookies. Aberta sem conta do domínio, essa implantação não mostra a ponte.
+- **O que a chave faz:** só as ações de `ACOES_CHAVE_` (salvar laudo, fotos, Word/PDF e situação do aparelho). Não lista, não lê
+  e não exclui. No registro, o que entrou por ela aparece com "(chave)" depois do nome do aparelho.
+- **O que ainda pede login:** trazer laudos de outros aparelhos e mandar exclusões. O botão do topo vira **Receber do Drive**.
+- **Cancelar:** Laudos da equipe → "Aparelhos que enviam sem login" → **Cancelar chave**. Desligar a conta no aparelho também
+  cancela, e remover o acesso do perito bloqueia as chaves dele. Para voltar a enviar, é preciso entrar no Google de novo.
+- **Risco:** quem copiar a chave de um aparelho consegue enviar laudos em nome do perito até ela ser cancelada (a versão
+  anterior de um laudo substituído fica em `versoes`). Não consegue ler nada.
+
+Como publicar:
+1. Atualizar `Codigo.gs` e `Ponte.html` e publicar **Nova versão** na implantação atual (a da MTI), sem mudar o acesso dela.
+2. **Implantar** → **Nova implantação** → **App da Web**: Executar como **Eu**; Quem pode acessar: **Qualquer pessoa**.
+3. Colar o endereço dessa segunda implantação em `URL_ENVIO`, no topo de `nuvem.js`. Com `URL_ENVIO` vazio o recurso fica desligado.
+
+Publicado em 22/12/2026 (Versão 12 na implantação da MTI; a segunda implantação saiu como Versão 13, com o mesmo código).
+
+Ao mudar o servidor depois, publicar a nova versão **nas duas** implantações. Para desligar tudo de uma vez: arquivar a segunda.

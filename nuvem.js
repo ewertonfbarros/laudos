@@ -22,10 +22,13 @@
    Usa do app: DB, indice, caso, entradaIndice, setStatus, esc, renderLista, renderForm, atualizarPreviewAgora, ordemLaudos, novoCaso. */
 window.Nuvem = (() => {
   const URL_SERVIDOR = 'https://script.google.com/a/macros/politec.mt.gov.br/s/AKfycbx_uOvTEe7XbdrlaPexZd6GIX_KmksvoULcCvnbPFqBMJF3lzyFd5Z3_VbeEchV37hrhg/exec';
+  // Segunda implantação do mesmo servidor, com acesso "Qualquer pessoa": recebe envios com a chave do aparelho (iPhone).
+  // Vazio = recurso desligado (o app funciona como antes).
+  const URL_ENVIO = 'https://script.google.com/macros/s/AKfycbzi4BJuOcgT6T6sk_RJPh6ZgYGLas6_R4Cxulgpgv4img4avyAgebieWn94Pte0j-j8/exec';
   const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
   const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
-  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0 };
+  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0, chave: '', chaveOk: false };
   let est = JSON.parse(JSON.stringify(EST0));
   let lido = false; // estado do aparelho já lido: até lá o lembrete de backup não aparece (evitava piscar ao abrir o app)
   const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
@@ -40,6 +43,8 @@ window.Nuvem = (() => {
   const salvarEst = () => DB.set('nuvem', est).catch(() => {});
   const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const qtdPend = () => Object.keys(est.pend).length + Object.keys(est.exc).length;
+  // o que dá para enviar agora: só com a chave do aparelho, as exclusões esperam o login
+  const qtdEnviar = () => Object.keys(est.pend).length + (semLogin() ? 0 : Object.keys(est.exc).length) + docsNaFila;
   function aparelho() {
     const u = navigator.userAgent;
     const so = /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'outro';
@@ -57,6 +62,9 @@ window.Nuvem = (() => {
       const r = respostas[d.id]; delete respostas[d.id]; clearTimeout(r.t); r.ok(d.r);
     } else if ((d.tipo === 'loteItem' || d.tipo === 'loteFeito') && con && ev.source === con.fonte) {
       loteResposta(d); // envio feito pela janela do Google (iPhone)
+    } else if (d.tipo === 'chaveOk' && con && ev.source === con.fonte) {
+      loteAtivo = 0; est.chaveOk = true; salvarEst(); atualizarBotao(); atualizarCfg();
+      setStatus('Este aparelho já envia os laudos sem novo login.'); agendar(500);
     }
   });
   function fechar() {
@@ -93,13 +101,54 @@ window.Nuvem = (() => {
   // app instalado pelo ícone da tela inicial (iPhone): a janela do Google abre por cima do app
   const instalado = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const janelaAberta = () => !!(con && con.modo === 'janela' && !con.el.closed);
+
+  /* ---------- chave do aparelho (iPhone): envia sem login ----------
+     No iPhone a conexão com o Google não fica aberta. O app sorteia uma chave e, quando o perito entra pela janela do Google,
+     o servidor a registra (só a impressão digital). Depois disso os envios (ACOES_CHAVE) vão direto, com a chave.
+     A chave não lê nem exclui: receber laudos de outro aparelho e enviar exclusões continuam pedindo o login. */
+  const ACOES_CHAVE = ['salvar', 'fotosFaltando', 'fotoSalvar', 'documentoSalvar', 'parteSalvar', 'pulso'];
+  const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const temCon = () => !!con && (con.modo === 'moldura' || !con.el.closed);
+  const comChave = () => !!(URL_ENVIO && est.chave && est.chaveOk && !(con && con.modo === 'moldura'));
+  const semLogin = () => comChave() && !temCon(); // só a chave: dá para enviar, não para receber nem excluir
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  async function dadosRegistro(versao) { // o que a janela do Google precisa para registrar a chave (null: não se aplica)
+    if (!URL_ENVIO || !ehIOS || versao < 12 || est.chaveOk) return null;
+    if (!est.aparelhoId) est.aparelhoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (!est.chave) est.chave = hex(crypto.getRandomValues(new Uint8Array(32)));
+    await salvarEst();
+    return { aparelhoId: est.aparelhoId, aparelho: aparelho(), hash: hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(est.chave))) };
+  }
+  async function chamarChave(acao, dados) {
+    const ab = new AbortController(), t = setTimeout(() => ab.abort(), ESPERA_RESPOSTA);
+    let r;
+    try {
+      // text/plain e sem cookies: o Google só aceita assim um pedido vindo de outro site
+      const resp = await fetch(URL_ENVIO, { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ chave: est.chave, acao, dados }), signal: ab.signal });
+      r = await resp.json();
+    } catch (e) { throw new Error('NetworkError: o Google não respondeu ao envio'); }
+    finally { clearTimeout(t); }
+    if (r && r.ok) return r.r;
+    if (r && r.chaveInvalida) { // cancelada pelo gestor (ou não chegou a ser registrada): volta a pedir o login
+      est.chave = ''; est.chaveOk = false; est.precisaLogin = true; await salvarEst();
+      throw new Error('Entre com a janela do Google');
+    }
+    throw new Error((r && r.erro) || 'erro no servidor');
+  }
+  async function encerrarChave() { // ao desligar a conta ou apagar o aparelho; sem internet, o gestor pode cancelar no painel
+    if (URL_ENVIO && est.chave && est.chaveOk) await chamarChave('chaveEncerrar', {}).catch(() => {});
+  }
+
+  const JANELA_FECHADA = 'a janela do Google foi fechada';
   async function chamar(acao, dados) {
+    if (comChave() && ACOES_CHAVE.includes(acao)) return chamarChave(acao, dados);
     if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
     const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
-    if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error('a janela do Google foi fechada'); }
+    if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error(JANELA_FECHADA); }
     const r = await new Promise((ok, falha) => {
       const id = ++nPedido;
-      respostas[id] = { ok, t: setTimeout(() => { delete respostas[id]; if (c.modo !== 'janela') fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) }; // a janela de login continua aberta: a próxima tentativa automática usa a mesma, sem o perito precisar entrar de novo
+      const vigia = c.modo === 'janela' && setInterval(() => { if (c.el.closed && respostas[id]) { clearTimeout(respostas[id].t); clearInterval(vigia); delete respostas[id]; falha(new Error(JANELA_FECHADA)); } }, 1000); // fechada no meio do pedido: não espera os 2 minutos
+      respostas[id] = { ok: r => { clearInterval(vigia); ok(r); }, t: setTimeout(() => { clearInterval(vigia); delete respostas[id]; if (c.modo !== 'janela') fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) }; // a janela de login continua aberta: a próxima tentativa automática usa a mesma, sem o perito precisar entrar de novo
       c.fonte.postMessage({ tipo: 'pedido', id, acao, dados }, c.origem);
     });
     if (!r || !r.ok) throw new Error((r && r.erro) || 'erro no servidor');
@@ -116,10 +165,10 @@ window.Nuvem = (() => {
   }
   // Fotos e Word/PDF grandes vão em partes de até 256 KB (cada parte com nova tentativa); o servidor junta as partes.
   // Servidor antigo (sem a ação parteSalvar): manda inteiro, como antes.
-  const PEDACO = 256 * 1024;
+  const PEDACO = 256 * 1024, INTEIRO_CHAVE = 3 * 1024 * 1024; // com a chave o envio é direto: até 3 MB vai de uma vez
   let semPartes = false;
   async function enviarGrande(acao, base, campo, conteudo, chave) {
-    if (conteudo.length > PEDACO && !semPartes) {
+    if (conteudo.length > (comChave() ? INTEIRO_CHAVE : PEDACO) && !semPartes) {
       const n = Math.ceil(conteudo.length / PEDACO);
       try {
         for (let i = 0; i < n; i++) await chamarR('parteSalvar', { chave, i, n, dados: conteudo.slice(i * PEDACO, (i + 1) * PEDACO) });
@@ -293,11 +342,13 @@ window.Nuvem = (() => {
   /* ---------- envio ---------- */
   function situacao() {
     if (!est.ligado) return '';
-    const n = qtdPend() + docsNaFila;
+    const n = qtdEnviar();
     if (est.semAcesso) return `Drive da instituição: acesso não autorizado para ${est.email}. Peça acesso em Configurações → Conta institucional.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
-    if (est.precisaLogin) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
+    if (est.precisaLogin && !comChave()) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
     if (n) return `Drive da instituição: ${n} item(ns) aguardando envio${docsNaFila ? ` (${docsNaFila} arquivo(s) Word/PDF)` : ''}${navigator.onLine ? (ultimoErro ? ` (último erro: ${textoErro(ultimoErro)}; o app tenta de novo a cada 2 minutos)` : '') : ' (sem internet)'}.`;
-    return est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.';
+    const exc = semLogin() ? Object.keys(est.exc).length : 0;
+    return (est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.')
+      + (exc ? ` ${exc} exclusão(ões) vai(vão) para o Drive quando você tocar em "Receber do Drive".` : '');
   }
   /* Laudos deste perito gravados quando o nome dele estava vazio nas Configurações (ou só no outro aparelho):
      recebem o nome e a matrícula de agora e vão de novo para o Drive, para o painel do gestor e as estatísticas
@@ -339,12 +390,12 @@ window.Nuvem = (() => {
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
     if (loteAtivo && Date.now() - loteAtivo < 30 * 60000 && janelaAberta()) return; // a janela do Google está enviando o lote
-    if (soEnvio && !qtdPend() && !docsNaFila && !est.pessoalPend) return;
-    if (!navigator.onLine) { if (qtdPend() || docsNaFila) setStatus(situacao()); return; }
+    if (soEnvio && !qtdEnviar() && !est.pessoalPend) return;
+    if (!navigator.onLine) { if (qtdEnviar()) setStatus(situacao()); return; }
     enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0; const conflitos = [];
     try {
       if (!soEnvio) await carimbarAntigos();
-      if (!soEnvio && !conferido) { await conferirDrive(); conferido = true; }
+      if (!soEnvio && !conferido && !semLogin()) { await conferirDrive(); conferido = true; }
       // Um laudo que falha (ex.: conexão caiu no envio das fotos) não segura os outros: segue e tenta de novo depois.
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id];
@@ -366,18 +417,22 @@ window.Nuvem = (() => {
         if (est.pend[id] === quando) delete est.pend[id]; // alterado de novo durante o envio: fica para a próxima
         n++; await salvarEst();
       }
-      for (const id of Object.keys(est.exc)) {
+      if (!semLogin()) for (const id of Object.keys(est.exc)) {
         await chamar('excluir', { id, atualizadoEm: est.exc[id], aparelho: aparelho() });
         delete est.exc[id]; n++; await salvarEst();
       }
       try { n += await enviarDocumentos(); } catch (e) { if (ehErroLogin(e)) throw e; n += e.enviados || 0; falhou = falhou || e; }
       if (falhou) throw falhou;
-      if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
-      if (!soEnvio) await receberPessoais();
-      if (!soEnvio) await receberCatalogo();
-      if (!soEnvio) recebidos = await receber();
-      if (!soEnvio && est.gestor) await contarPedidos();
-      est.precisaLogin = false; est.semAcesso = false; ultimoErro = '';
+      if (semLogin()) est.precisaLogin = true; // enviado com a chave; receber só com o login (botão "Receber do Drive")
+      else {
+        if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
+        if (!soEnvio) await receberPessoais();
+        if (!soEnvio) await receberCatalogo();
+        if (!soEnvio) recebidos = await receber();
+        if (!soEnvio && est.gestor) await contarPedidos();
+        est.precisaLogin = false;
+      }
+      est.semAcesso = false; ultimoErro = '';
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
       if (n && !recebidos && typeof renderLista === 'function') renderLista(); // atualiza "☁ Na nuvem" na lista
       if (conflitos.length) avisarConflito(conflitos);
@@ -390,14 +445,14 @@ window.Nuvem = (() => {
       await salvarEst();
       if (typeof renderLista === 'function') renderLista();
       setStatus(situacao());
-      agendar(120000); // tenta de novo em 2 minutos
+      agendar(e.message === JANELA_FECHADA && semLogin() && qtdEnviar() ? 1000 : 120000); // tenta de novo em 2 minutos (com a chave do aparelho, segue já)
     } finally {
       await pulsar().catch(() => {});
       enviando = false;
       if (con && con.modo === 'janela' && !qtdPend() && !docsNaFila && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
       atualizarCfg(); atualizarBotao();
       if (typeof renderLembreteBackup === 'function') renderLembreteBackup(); // laudo há mais de 1 hora sem ir para o Drive
-      if ((qtdPend() || docsNaFila) && !ultimoErro) agendar(3000);
+      if (qtdEnviar() && !ultimoErro) agendar(3000);
     }
   }
 
@@ -409,7 +464,7 @@ window.Nuvem = (() => {
   /* Situação deste aparelho para o painel do gestor: a cada 30 min, ou logo que mudar o que aguarda envio ou o erro */
   let ultimoPulso = { t: 0, chave: '' };
   async function pulsar() {
-    if (!est.ligado || est.precisaLogin || est.semAcesso || !navigator.onLine) return;
+    if (!est.ligado || (est.precisaLogin && !comChave()) || est.semAcesso || !navigator.onLine) return;
     if (!est.aparelhoId) { est.aparelhoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); await salvarEst(); }
     const docs = ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
     const d = { aparelhoId: est.aparelhoId, aparelho: aparelho(), pendentes: qtdPend(), docsPendentes: docs, ultimoEnvio: est.ultimoEnvio || 0, erro: ultimoErro };
@@ -502,6 +557,10 @@ window.Nuvem = (() => {
     // sem perguntar (pedido do Ewerton, 19/12): o que falta no Drive é enviado automaticamente
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
     semAcessoInfo = null;
+    if (modo === 'janela' && con) { // iPhone: já deixa o aparelho autorizado a enviar sem novo login
+      const reg = await dadosRegistro(con.versao);
+      if (reg) { try { await chamar('chaveRegistrar', reg); est.chaveOk = true; } catch (e) {} } // não deu: tenta no próximo "Entrar no Google"
+    }
     faltam.forEach(x => { if (!(x.id in est.pend)) est.pend[x.id] = Date.now(); }); // desde quando aguarda envio (lembrete de backup)
     await salvarEst();
     if (typeof renderLista === 'function') renderLista(); // selos "☁" e lembrete de backup já com o que está no Drive
@@ -513,7 +572,7 @@ window.Nuvem = (() => {
   }
   async function desligar() {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
-    clearTimeout(timer); fechar();
+    clearTimeout(timer); await encerrarChave(); fechar();
     if (eq || await DB.get('equipeIdx').catch(() => null)) { await eqCarregar(); for (const k of Object.keys(eq.itens)) await DB.del('equipe:' + k).catch(() => {}); await DB.del('equipeIdx').catch(() => {}); eq = null; } // cópias da equipe saem do aparelho
     est = Object.assign(JSON.parse(JSON.stringify(EST0)), { aparelhoId: est.aparelhoId }); atualizarBotao(); // mesmo aparelho continua com o mesmo código no painel
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
@@ -555,7 +614,7 @@ window.Nuvem = (() => {
   }
   const dataRef = c => (typeof estDataRef === 'function' ? estDataRef(c) : new Date(c.criadoEm || 0).toISOString().slice(0, 10));
   const nomePerito = c => String(c.perito || '').trim() || String(c._dono || '').split('@')[0];
-  let dlgEq = null, eqCasos = [], eqAparelhos = null, eqAcessos = null;
+  let dlgEq = null, eqCasos = [], eqAparelhos = null, eqAcessos = null, eqChaves = null;
   // avisos sobre cada aparelho: envios presos, erro no envio, muitos dias sem contato
   function avisosAparelho(a, agora) {
     const dias = t => Math.floor((agora - t) / 86400000), falta = a.pendentes + a.docsPendentes, out = [];
@@ -580,6 +639,24 @@ window.Nuvem = (() => {
       <div style="overflow:auto"><table class="est-t" style="width:100%;margin-top:6px"><thead><tr><th>Perito</th><th>Aparelho</th><th>Último contato</th><th>Aguardando envio</th><th>Situação</th></tr></thead><tbody>
       ${linhas.map(({ a, av, sub }) => `<tr${sub ? ' style="color:var(--mut)"' : ''}><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${sub ? '–' : a.pendentes + a.docsPendentes}</td><td style="text-align:left;${sub ? '' : av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${sub ? 'conexão antiga: o mesmo tipo de aparelho enviou depois (conta desligada e ligada de novo)' : av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
       </tbody></table></div></details>`;
+  }
+  // chaves de envio (iPhone): quem envia sem login, com o botão para cancelar (celular perdido ou trocado)
+  function htmlChaves(nomes) {
+    const lista = (eqChaves && eqChaves.chaves) || []; if (!lista.length) return '';
+    return `<details style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600">Aparelhos que enviam sem login (${lista.length})</summary>
+      <p class="hint" style="margin:6px 0">Estes iPhones enviam laudos com uma chave própria, que não permite ler laudos. Celular perdido ou trocado: cancele a chave. Para impedir também um novo login, use "Remover" em Acesso ao app.</p>
+      <div style="overflow:auto"><table class="est-t" style="width:100%"><thead><tr><th>Perito</th><th>Aparelho</th><th>Desde</th><th></th></tr></thead><tbody>
+      ${lista.map(k => `<tr><td>${esc(nomes[k.conta] || k.conta.split('@')[0])}</td><td>${esc(k.aparelho)}</td><td>${k.criadaEm ? new Date(k.criadaEm).toLocaleDateString('pt-BR') : '–'}</td><td><button class="sm danger" data-ch="${esc(k.aparelhoId)}" data-conta="${esc(k.conta)}">Cancelar chave</button></td></tr>`).join('')}
+      </tbody></table></div></details>`;
+  }
+  async function cancelarChave(b) {
+    const { conta, ch } = b.dataset;
+    if (!confirm(`Cancelar a chave de envio deste aparelho de ${conta}?\n\nO aparelho para de enviar sozinho. Para voltar a enviar, o perito precisa entrar no Google de novo.`)) return;
+    b.disabled = true;
+    try {
+      await chamar('chaveCancelar', { conta, aparelhoId: ch });
+      eqChaves = await chamar('chavesListar'); renderEquipe('Chave cancelada.');
+    } catch (e) { b.disabled = false; renderEquipe('Não foi possível cancelar a chave: ' + e.message + '.'); }
   }
   // acesso ao app: pedidos (Aprovar/Recusar), autorizados (Remover) e incluir um e-mail
   function htmlAcessos(nomes) {
@@ -640,7 +717,7 @@ window.Nuvem = (() => {
       && termos.every(t => [c.numero, c.protocolo, c.investigados, c.municipio, nomes[c._dono], c._dono].join(' ').toLowerCase().includes(t)))
       .sort((a, b) => dataRef(b) < dataRef(a) ? -1 : dataRef(b) > dataRef(a) ? 1 : (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
     const br = d => d ? d.split('-').reverse().join('/') : '';
-    box.innerHTML = `${htmlAcessos(nomes)}${htmlAparelhos(nomes)}<div class="est-filtro">
+    box.innerHTML = `${htmlAcessos(nomes)}${htmlAparelhos(nomes)}${htmlChaves(nomes)}<div class="est-filtro">
         <div><label>Perito</label><select id="eqPerito"><option value="">Todos (${peritos.length})</option>${peritos.map(p => `<option value="${esc(p)}"${p === eqFiltro.perito ? ' selected' : ''}>${esc(nomes[p])} (${eqCasos.filter(c => c._dono === p).length})</option>`).join('')}</select></div>
         <div><label>De</label><input type="date" id="eqDe" value="${esc(eqFiltro.de)}"></div>
         <div><label>Até</label><input type="date" id="eqAte" value="${esc(eqFiltro.ate)}"></div>
@@ -653,7 +730,7 @@ window.Nuvem = (() => {
     const upd = () => { eqFiltro = { perito: box.querySelector('#eqPerito').value, de: box.querySelector('#eqDe').value, ate: box.querySelector('#eqAte').value, busca: box.querySelector('#eqBusca').value }; };
     box.querySelector('#eqPerito').onchange = box.querySelector('#eqDe').onchange = box.querySelector('#eqAte').onchange = () => { upd(); renderEquipe(); };
     box.querySelector('#eqBusca').oninput = () => { upd(); clearTimeout(box._t); box._t = setTimeout(() => { renderEquipe(); const b = box.querySelector('#eqBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 300); };
-    box.onclick = e => { const a = e.target.closest('[data-ac]'); if (a) return decidirAcesso(a); const b = e.target.closest('[data-eq-ver]'); if (b) verLaudo(b.dataset.eqVer); };
+    box.onclick = e => { const a = e.target.closest('[data-ac]'); if (a) return decidirAcesso(a); const k = e.target.closest('[data-ch]'); if (k) return cancelarChave(k); const b = e.target.closest('[data-eq-ver]'); if (b) verLaudo(b.dataset.eqVer); };
     const novo = box.querySelector('#acNovo'); if (novo) novo.onkeydown = e => { if (e.key === 'Enter') box.querySelector('[data-ac="incluir"]').click(); };
   }
   async function verLaudo(k) {
@@ -687,6 +764,7 @@ window.Nuvem = (() => {
         try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
       } catch (e) { msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
     }
+    if (navigator.onLine) { try { eqChaves = await chamar('chavesListar'); } catch (e) { eqChaves = null; } } // servidor anterior: sem a seção
     if (navigator.onLine) eqAcessos = await contarPedidos(true) || null; // pedidos e lista de acesso: sempre atualizados ao abrir
     renderEquipe(msg);
   }
@@ -700,10 +778,12 @@ window.Nuvem = (() => {
       const cfgBtn = document.getElementById('bCfg'); if (!cfgBtn) return;
       elBotao = document.createElement('button');
       elBotao.type = 'button'; elBotao.className = 'pri'; elBotao.hidden = true;
-      elBotao.textContent = 'Entrar no Google';
-      elBotao.title = 'Entrar na conta institucional para enviar e receber os laudos do Drive da instituição';
       elBotao.onclick = entrarPelaJanela;
       cfgBtn.before(elBotao);
+    }
+    if (elBotao) { // com a chave o envio não depende do login: o botão só serve para receber
+      const k = comChave(); elBotao.className = k ? '' : 'pri'; elBotao.textContent = k ? 'Receber do Drive' : 'Entrar no Google';
+      elBotao.title = k ? 'Os laudos deste aparelho já são enviados sozinhos. Entre no Google para trazer laudos salvos em outro aparelho' : 'Entrar na conta institucional para enviar e receber os laudos do Drive da instituição';
     }
     if (elBotao && elBotao.hidden !== !mostrar) { elBotao.hidden = !mostrar; if (typeof medirTopo === 'function') requestAnimationFrame(medirTopo); }
   }
@@ -713,7 +793,7 @@ window.Nuvem = (() => {
     setStatus('Entre na janela do Google que abriu…');
     try {
       const c = await p; est.precisaLogin = false; await salvarEst(); atualizarBotao();
-      if (usarLote() && c.versao >= 10 && (qtdPend() || docsNaFila) && await enviarLote()) return; // iPhone: a janela envia
+      if (await entregarAJanela(c)) return; // iPhone: a janela autoriza o aparelho ou envia
       setStatus('Conectado. Enviando…'); await enviar();
     }
     catch (e) { setStatus('Não foi possível entrar: ' + e.message + '.'); }
@@ -749,18 +829,27 @@ window.Nuvem = (() => {
     })().finally(() => { preparando = null; });
     return preparando;
   }
-  function lotePrecisa() { return est.ligado && est.precisaLogin && usarLote() && (qtdPend() || docsNaFila); }
+  function lotePrecisa() { return est.ligado && est.precisaLogin && !comChave() && usarLote() && (qtdPend() || docsNaFila); }
   function prepararSePreciso() {
     if (!lotePrecisa() || preparando) return;
     if (lote && lote.itens.length === qtdPend() + docsNaFila) return; // já pronto com o que está na fila
     prepararLote().catch(() => { lote = null; });
   }
-  async function enviarLote() {
+  async function entregarAJanela(c) {
+    if (comChave()) return false; // já autorizado: o próprio app envia; a janela serve para receber
+    const registrar = await dadosRegistro(c.versao);
+    if (!registrar && !(usarLote() && c.versao >= 10 && (qtdPend() || docsNaFila))) return false;
+    return enviarLote(registrar);
+  }
+  async function enviarLote(registrar) {
     const l = lote && lote.itens.length ? lote : await prepararLote();
-    if (!l.itens.length) return false;
+    if (!l.itens.length && !registrar) return false;
     lote = null; loteAtivo = Date.now();
-    con.fonte.postMessage({ tipo: 'lote', itens: l.itens, aparelho: aparelho(), faltam: l.faltam, fechar: instalado }, con.origem);
-    setStatus(`A janela do Google está enviando ${l.itens.length} item(ns). Espere ela avisar que terminou.`);
+    // Se o aviso da janela se perder (o iPhone congela o app embaixo dela), o app tenta a chave ao voltar; se ela não tiver sido
+    // registrada, o servidor recusa e o app volta a pedir o login.
+    if (registrar) { est.chaveOk = true; await salvarEst(); }
+    con.fonte.postMessage({ tipo: 'lote', registrar, itens: l.itens, aparelho: aparelho(), faltam: l.faltam, fechar: instalado }, con.origem);
+    setStatus(registrar ? 'A janela do Google está autorizando este aparelho a enviar os laudos…' : `A janela do Google está enviando ${l.itens.length} item(ns). Espere ela avisar que terminou.`);
     return true;
   }
   async function loteResposta(d) {
@@ -792,7 +881,7 @@ window.Nuvem = (() => {
     const faltam = qtdPend() + ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
     if (faltam && !confirm(`ATENÇÃO: ${faltam} item(ns) ainda NÃO foram enviados ao Drive (sem internet ou sem login).\n\nSe apagar agora, essas alterações serão PERDIDAS. É melhor cancelar, conectar à internet e tentar de novo.\n\nApagar mesmo assim?`)) { st('Cancelado. Nada foi apagado.'); return; }
     if (!confirm('Última confirmação: apagar agora todos os dados do app deste aparelho? Esta ação não pode ser desfeita no aparelho.')) { st('Cancelado. Nada foi apagado.'); return; }
-    clearTimeout(timer); fechar();
+    clearTimeout(timer); await encerrarChave(); fechar();
     await new Promise((ok, falha) => { const tx = DB.db.transaction('kv', 'readwrite'); tx.objectStore('kv').clear(); tx.oncomplete = ok; tx.onerror = () => falha(tx.error); });
     alert('Pronto: os dados do app foram apagados deste aparelho.\n\nPara terminar, saia também da conta do Google institucional neste navegador (no Google: foto do perfil → Sair).');
     location.reload();
@@ -802,10 +891,10 @@ window.Nuvem = (() => {
   let elCfg = null;
   function atualizarCfg() {
     if (!elCfg || !elCfg.isConnected) return;
-    const n = qtdPend() + docsNaFila;
+    const n = qtdEnviar();
     elCfg.innerHTML = est.ligado
       ? `<div class="hint" style="margin-bottom:6px">Ligada neste aparelho: <b>${esc(est.email)}</b>${est.gestor ? ' (gestor)' : ''}. ${esc(situacao().replace(/^Drive da instituição: /, ''))}${ultimoErro && !n && !est.precisaLogin && !est.semAcesso ? ' Último erro: ' + esc(textoErro(ultimoErro)) : ''}</div>
-         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${est.semAcesso ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">Entrar pela janela do Google</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${est.semAcesso ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}${est.precisaLogin ? '<button class="sm" data-nv="janela">' + (comChave() ? 'Receber do Drive (entrar no Google)' : 'Entrar pela janela do Google') + '</button>' : ''}<button class="sm danger" data-nv="desligar">Desligar</button><button class="sm danger" data-nv="apagar" title="Para celular trocado, devolvido ou emprestado: envia o que falta e apaga deste aparelho os laudos e as configurações">Sair e apagar deste aparelho</button><span class="hint" data-nv-st></span></div>
          ${htmlCatalogo()}`
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
          ${htmlSemAcesso()}
@@ -863,7 +952,7 @@ window.Nuvem = (() => {
         if (acao === 'janela') {
           st('Entre na janela do Google que abriu…');
           if (est.ligado) { fechar(); const c = await conectar('janela'); est.precisaLogin = false; await salvarEst(); atualizarBotao();
-            if (usarLote() && c.versao >= 10 && (qtdPend() || docsNaFila) && await enviarLote()) { st('A janela do Google está enviando. Espere ela avisar que terminou.'); return; }
+            if (await entregarAJanela(c)) { st('Espere a janela do Google avisar que terminou.'); return; }
             st('Conectado. Enviando…'); await enviar(); }
           else { const q = await ligar('janela'); semAcessoInfo = q && q.semAcesso || null; if (q) atualizarCfg(); else st('Cancelado.'); }
         } else { // ligar

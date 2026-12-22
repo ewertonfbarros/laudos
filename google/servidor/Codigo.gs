@@ -36,6 +36,8 @@ function configurar() {
 
 /* ================= Página-ponte (o app abre este endereço numa moldura oculta ou numa janela) ================= */
 function doGet(e) {
+  // A implantação pública (só para doPost, com chave) não entrega a ponte: sem conta do domínio, nada além deste aviso.
+  if (!Session.getActiveUser().getEmail()) return ContentService.createTextOutput('Servidor do app de laudos. Entre com o e-mail funcional pelo app.');
   const p = (e && e.parameter) || {};
   const t = HtmlService.createTemplateFromFile('Ponte');
   t.modo = p.modo === 'moldura' ? 'moldura' : 'janela';
@@ -79,7 +81,10 @@ const ACOES_ = {
   documentoSalvar: documentoSalvar_,
   parteSalvar: parteSalvar_,
   pulso: pulso_,
-  aparelhosListar: aparelhosListar_
+  aparelhosListar: aparelhosListar_,
+  chaveRegistrar: chaveRegistrar_,
+  chavesListar: chavesListar_,
+  chaveCancelar: chaveCancelar_
 };
 const LIVRES_ = ['quem', 'pedirAcesso']; // o que uma conta do domínio ainda não autorizada pode fazer
 
@@ -399,6 +404,116 @@ function aparelhosListar_(u) {
       docsPendentes: Number(r[5]) || 0, ultimoEnvio: Number(r[6]) || 0, erro: String(r[7] || '') });
   }
   return { aparelhos: out, agora: Date.now() };
+}
+
+/* ================= Chave por aparelho (iPhone): só ENVIA, sem login do Google =================
+   O iPhone não mantém a conexão com o Google. O perito entra uma vez; nessa hora o app registra a chave que ele mesmo
+   sorteou (aqui fica só a impressão digital dela, na aba "chaves"). Depois o app envia por doPost, numa segunda
+   implantação deste projeto com acesso "Qualquer pessoa".
+   A chave só faz o que está em ACOES_CHAVE_: não lista, não lê e não exclui laudos. Deixa de valer quando é cancelada
+   (painel do gestor, ou ao desligar a conta no aparelho) ou quando a conta perde o acesso ao app. */
+const ACOES_CHAVE_ = ['salvar', 'fotosFaltando', 'fotoSalvar', 'documentoSalvar', 'parteSalvar', 'pulso', 'chaveEncerrar'];
+const LIMITE_POST = 32 * 1024 * 1024;
+const COLS_CHAVES = ['conta', 'aparelhoId', 'aparelho', 'hash', 'situacao', 'criadaEm', 'canceladaEm', 'canceladaPor'];
+function doPost(e) {
+  let r;
+  try {
+    const txt = (e && e.postData && e.postData.contents) || '';
+    if (!txt || txt.length > LIMITE_POST) throw new Error('pedido inválido');
+    let p; try { p = JSON.parse(txt); } catch (x) { throw new Error('pedido inválido'); }
+    r = apiChave_(p || {});
+  } catch (x) { r = { ok: false, erro: String(x && x.message || x) }; }
+  return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+function apiChave_(p) {
+  const k = chaveAtiva_(p.chave);
+  if (!k) return { ok: false, chaveInvalida: true, erro: 'A chave de envio deste aparelho não vale mais.' }; // sem registro na planilha: qualquer um pode chamar
+  const acao = String(p.acao || ''), d = p.dados && typeof p.dados === 'object' ? p.dados : {};
+  try {
+    if (ACOES_CHAVE_.indexOf(acao) < 0) throw new Error('A chave do aparelho só envia laudos.');
+    const fixo = GESTORES.concat(PERITOS).map(minusc_).indexOf(k.conta) >= 0;
+    if (!fixo && acessoDe_(k.conta).situacao !== 'autorizado') throw new Error('Acesso não autorizado: peça acesso ao gestor pelo app (Configurações → Conta institucional).');
+    const u = { email: k.conta, gestor: false, autorizado: true };
+    if (acao === 'chaveEncerrar') return { ok: true, r: encerrarChave_(k.conta, k.aparelhoId, k.conta) };
+    if (acao === 'pulso') d.aparelhoId = k.aparelhoId;
+    else d.aparelho = k.aparelho + ' (chave)'; // no registro dá para ver o que entrou pela chave
+    return { ok: true, r: ACOES_[acao](u, d) };
+  } catch (x) {
+    const msg = String(x && x.message || x);
+    try { registrar_(k.conta, acao, d.id, k.conta, 'erro: ' + msg, k.aparelho + ' (chave)'); } catch (x2) {}
+    return { ok: false, erro: msg };
+  }
+}
+function hashChave_(chave) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, chave, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+function abaChaves_() {
+  const ss = planilha_();
+  let a = ss.getSheetByName('chaves');
+  if (!a) { a = ss.insertSheet('chaves'); a.appendRow(COLS_CHAVES); }
+  return a;
+}
+function linhasChaves_() {
+  const v = abaChaves_().getDataRange().getValues(), out = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i]; if (!r[0]) continue;
+    out.push({ linha: i + 1, conta: minusc_(r[0]), aparelhoId: String(r[1]), aparelho: String(r[2] || ''), hash: String(r[3] || ''),
+      situacao: String(r[4] || ''), criadaEm: Number(r[5]) || 0, canceladaEm: Number(r[6]) || 0, canceladaPor: String(r[7] || '') });
+  }
+  return out;
+}
+// A lista de chaves ativas fica 2 minutos no cache (limpo ao registrar ou cancelar): chamada com chave errada não lê a planilha toda vez.
+function chaveAtiva_(chave) {
+  if (!/^[0-9a-f]{64}$/.test(String(chave || ''))) return null;
+  const c = CacheService.getScriptCache(), v = c.get('chaves');
+  let ativas = v ? JSON.parse(v) : null;
+  if (!ativas) {
+    ativas = {};
+    linhasChaves_().forEach(function (l) { if (l.situacao === 'ativa' && l.hash) ativas[l.hash] = { conta: l.conta, aparelhoId: l.aparelhoId, aparelho: l.aparelho }; });
+    try { c.put('chaves', JSON.stringify(ativas), 120); } catch (x) {} // lista grande demais para o cache: lê da planilha
+  }
+  const h = hashChave_(chave);
+  return Object.prototype.hasOwnProperty.call(ativas, h) ? ativas[h] : null;
+}
+function idAparelho_(v) {
+  v = String(v || '');
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(v)) throw new Error('aparelho inválido');
+  return v;
+}
+// Só pela ponte (login do Google). Uma chave por aparelho: registrar de novo substitui a anterior.
+function chaveRegistrar_(u, d) {
+  const id = idAparelho_(d.aparelhoId), h = String(d.hash || '');
+  if (!/^[0-9a-f]{64}$/.test(h)) throw new Error('chave inválida');
+  return comTrava_(function () {
+    const ls = linhasChaves_(), l = ls.filter(function (x) { return x.conta === u.email && x.aparelhoId === id; })[0];
+    if (ls.some(function (x) { return x.hash === h && x !== l; })) throw new Error('chave inválida');
+    const vals = [u.email, id, String(d.aparelho || '').slice(0, 80), h, 'ativa', Date.now(), '', ''], a = abaChaves_();
+    if (l) a.getRange(l.linha, 1, 1, vals.length).setValues([vals]); else a.appendRow(vals);
+    CacheService.getScriptCache().remove('chaves');
+    registrar_(u.email, 'chaveRegistrar', '', u.email, 'aparelho autorizado a enviar', d.aparelho);
+    return { registrada: true };
+  });
+}
+function encerrarChave_(conta, aparelhoId, por) {
+  return comTrava_(function () {
+    const l = linhasChaves_().filter(function (x) { return x.conta === conta && x.aparelhoId === aparelhoId && x.situacao === 'ativa'; })[0];
+    if (!l) return { cancelada: false };
+    abaChaves_().getRange(l.linha, 5, 1, 4).setValues([['cancelada', l.criadaEm, Date.now(), por]]);
+    CacheService.getScriptCache().remove('chaves');
+    registrar_(por, 'chaveCancelar', '', conta, 'chave cancelada', l.aparelho);
+    return { cancelada: true };
+  });
+}
+function chaveCancelar_(u, d) {
+  const conta = d.conta ? minusc_(d.conta) : u.email;
+  if (conta !== u.email && !u.gestor) throw new Error('Só o gestor cancela a chave de outro perito.');
+  return encerrarChave_(conta, idAparelho_(d.aparelhoId), u.email);
+}
+function chavesListar_(u) {
+  if (!u.gestor) throw new Error('Só o gestor vê as chaves dos aparelhos.');
+  return { chaves: linhasChaves_().filter(function (l) { return l.situacao === 'ativa'; })
+    .map(function (l) { return { conta: l.conta, aparelhoId: l.aparelhoId, aparelho: l.aparelho, criadaEm: l.criadaEm }; }) };
 }
 
 /* ================= Dados pessoais do perito (nome, cargo, matrícula, órgão) ================= */
