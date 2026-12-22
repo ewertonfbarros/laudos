@@ -223,4 +223,6 @@ Como publicar:
 2. **Implantar** → **Nova implantação** → **App da Web**: Executar como **Eu**; Quem pode acessar: **Qualquer pessoa**.
 3. Colar o endereço dessa segunda implantação em `URL_ENVIO`, no topo de `nuvem.js`. Com `URL_ENVIO` vazio o recurso fica desligado.
 
+Publicado em 22/12/2026 (Versão 12 na implantação da MTI; a segunda implantação saiu como Versão 13, com o mesmo código).
+
 Ao mudar o servidor depois, publicar a nova versão **nas duas** implantações. Para desligar tudo de uma vez: arquivar a segunda.

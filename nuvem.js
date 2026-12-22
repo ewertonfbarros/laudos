@@ -24,7 +24,7 @@ window.Nuvem = (() => {
   const URL_SERVIDOR = 'https://script.google.com/a/macros/politec.mt.gov.br/s/AKfycbx_uOvTEe7XbdrlaPexZd6GIX_KmksvoULcCvnbPFqBMJF3lzyFd5Z3_VbeEchV37hrhg/exec';
   // Segunda implantação do mesmo servidor, com acesso "Qualquer pessoa": recebe envios com a chave do aparelho (iPhone).
   // Vazio = recurso desligado (o app funciona como antes).
-  const URL_ENVIO = '';
+  const URL_ENVIO = 'https://script.google.com/macros/s/AKfycbzi4BJuOcgT6T6sk_RJPh6ZgYGLas6_R4Cxulgpgv4img4avyAgebieWn94Pte0j-j8/exec';
   const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
   const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
@@ -139,14 +139,16 @@ window.Nuvem = (() => {
     if (URL_ENVIO && est.chave && est.chaveOk) await chamarChave('chaveEncerrar', {}).catch(() => {});
   }
 
+  const JANELA_FECHADA = 'a janela do Google foi fechada';
   async function chamar(acao, dados) {
     if (comChave() && ACOES_CHAVE.includes(acao)) return chamarChave(acao, dados);
     if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
     const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
-    if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error('a janela do Google foi fechada'); }
+    if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error(JANELA_FECHADA); }
     const r = await new Promise((ok, falha) => {
       const id = ++nPedido;
-      respostas[id] = { ok, t: setTimeout(() => { delete respostas[id]; if (c.modo !== 'janela') fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) }; // a janela de login continua aberta: a próxima tentativa automática usa a mesma, sem o perito precisar entrar de novo
+      const vigia = c.modo === 'janela' && setInterval(() => { if (c.el.closed && respostas[id]) { clearTimeout(respostas[id].t); clearInterval(vigia); delete respostas[id]; falha(new Error(JANELA_FECHADA)); } }, 1000); // fechada no meio do pedido: não espera os 2 minutos
+      respostas[id] = { ok: r => { clearInterval(vigia); ok(r); }, t: setTimeout(() => { clearInterval(vigia); delete respostas[id]; if (c.modo !== 'janela') fechar(); falha(new Error('o Google não respondeu')); }, ESPERA_RESPOSTA) }; // a janela de login continua aberta: a próxima tentativa automática usa a mesma, sem o perito precisar entrar de novo
       c.fonte.postMessage({ tipo: 'pedido', id, acao, dados }, c.origem);
     });
     if (!r || !r.ok) throw new Error((r && r.erro) || 'erro no servidor');
@@ -443,7 +445,7 @@ window.Nuvem = (() => {
       await salvarEst();
       if (typeof renderLista === 'function') renderLista();
       setStatus(situacao());
-      agendar(120000); // tenta de novo em 2 minutos
+      agendar(e.message === JANELA_FECHADA && semLogin() && qtdEnviar() ? 1000 : 120000); // tenta de novo em 2 minutos (com a chave do aparelho, segue já)
     } finally {
       await pulsar().catch(() => {});
       enviando = false;
