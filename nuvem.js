@@ -28,7 +28,7 @@ window.Nuvem = (() => {
   const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
   const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
-  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0, chave: '', chaveOk: false };
+  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0, faltaReceber: 0, chave: '', chaveOk: false };
   let est = JSON.parse(JSON.stringify(EST0));
   let lido = false; // estado do aparelho já lido: até lá o lembrete de backup não aparece (evitava piscar ao abrir o app)
   const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
@@ -340,14 +340,16 @@ window.Nuvem = (() => {
   function configSalva() { if (est.ligado) { est.pessoalPend = true; salvarEst(); agendar(2000); } }
 
   /* ---------- envio ---------- */
+  const faltaTxt = () => `Ainda falta(m) ${est.faltaReceber} laudo(s) para receber: toque em "${comChave() ? 'Receber do Drive' : 'Entrar no Google'}" para continuar de onde parou.`;
   function situacao() {
     if (!est.ligado) return '';
     const n = qtdEnviar();
     if (est.semAcesso) return `Drive da instituição: acesso não autorizado para ${est.email}. Peça acesso em Configurações → Conta institucional.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
-    if (est.precisaLogin && !comChave()) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}`;
+    if (est.precisaLogin && !comChave()) return `Drive da instituição: toque em "Entrar no Google" para enviar e receber os laudos.${n ? ` ${n} laudo(s) aguardando envio.` : ''}${est.faltaReceber ? ` ${faltaTxt()}` : ''}`;
     if (n) return `Drive da instituição: ${n} item(ns) aguardando envio${docsNaFila ? ` (${docsNaFila} arquivo(s) Word/PDF)` : ''}${navigator.onLine ? (ultimoErro ? ` (último erro: ${textoErro(ultimoErro)}; o app tenta de novo a cada 2 minutos)` : '') : ' (sem internet)'}.`;
     const exc = semLogin() ? Object.keys(est.exc).length : 0;
     return (est.ultimoEnvio ? `Laudos no aparelho e no Drive da instituição (último envio às ${hora(est.ultimoEnvio)}).` : 'Laudos no aparelho e no Drive da instituição.')
+      + (est.faltaReceber ? ` ${faltaTxt()}` : '')
       + (exc ? ` ${exc} exclusão(ões) vai(vão) para o Drive quando você tocar em "Receber do Drive".` : '');
   }
   /* Laudos deste perito gravados quando o nome dele estava vazio nas Configurações (ou só no outro aparelho):
@@ -441,7 +443,7 @@ window.Nuvem = (() => {
       ultimoErro = e.message;
       if (n) est.ultimoEnvio = Date.now(); // parte foi enviada antes do erro
       if (/Acesso não autorizado/.test(e.message)) est.semAcesso = true; // o gestor ainda não liberou (ou retirou) o acesso desta conta
-      else if (/não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true;
+      else if (e.message === JANELA_FECHADA || /não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true; // o botão do topo volta na hora
       await salvarEst();
       if (typeof renderLista === 'function') renderLista();
       setStatus(situacao());
@@ -494,37 +496,53 @@ window.Nuvem = (() => {
   /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
   async function receber() {
     const r = await chamar('listar', { desde: desdeCom(est.cursor) });
-    let n = 0, mudouLista = false, mudouAberto = false, adiar = false;
-    for (const it of r.itens || []) {
-      if (est.pend[it.id] || est.exc[it.id]) continue; // há mudança daqui ainda não enviada: ela é que vai ao servidor primeiro
-      const local = await DB.get('caso:' + it.id);
-      const tLocal = local ? (local.atualizadoEm || 0) : -1;
-      const aberto = typeof caso !== 'undefined' && caso && caso.id === it.id;
-      if (aberto && Date.now() - ultimaDigitacao < 15000) { adiar = true; continue; } // perito digitando: este laudo fica para a próxima rodada
-      if (aberto && (caso.atualizadoEm || 0) > it.atualizadoEm) continue;
-      if (it.excluido) {
-        if (!local || tLocal > it.atualizadoEm) continue;
-        await DB.del('caso:' + it.id);
-        indice = indice.filter(x => x.id !== it.id); mudouLista = true; n++;
-        if (aberto) mudouAberto = 'excluido';
-        continue;
+    let n = 0, mudouLista = false, mudouAberto = false, adiar = false, erro = null;
+    // A lista é gravada a cada laudo recebido: no iPhone a janela do Google (ou o app) pode ser fechada no meio, e o que já chegou fica salvo.
+    const naLista = async c => { const e = entradaIndice(c), i = indice.findIndex(x => x.id === c.id); if (i >= 0) indice[i] = e; else indice.unshift(e); await DB.set('indice', indice); mudouLista = true; };
+    const itens = r.itens || [], baixar = [];
+    try {
+      for (const it of itens) {
+        if (est.pend[it.id] || est.exc[it.id]) continue; // há mudança daqui ainda não enviada: ela é que vai ao servidor primeiro
+        const local = await DB.get('caso:' + it.id);
+        const tLocal = local ? (local.atualizadoEm || 0) : -1;
+        const aberto = typeof caso !== 'undefined' && caso && caso.id === it.id;
+        if (aberto && Date.now() - ultimaDigitacao < 15000) { adiar = true; continue; } // perito digitando: este laudo fica para a próxima rodada
+        if (aberto && (caso.atualizadoEm || 0) > it.atualizadoEm) continue;
+        if (it.excluido) {
+          if (!local || tLocal > it.atualizadoEm) continue;
+          await DB.del('caso:' + it.id);
+          indice = indice.filter(x => x.id !== it.id); await DB.set('indice', indice); mudouLista = true; n++;
+          if (aberto) mudouAberto = 'excluido';
+          continue;
+        }
+        if (tLocal >= it.atualizadoEm) { if (!indice.some(x => x.id === it.id)) { await naLista(local); n++; } continue; } // já está no aparelho, mas tinha ficado fora da lista
+        baixar.push(it);
       }
-      if (tLocal >= it.atualizadoEm) continue;
-      const l = await chamar('ler', { id: it.id });
-      if (!l || !l.existe || l.excluido || !l.caso) continue;
-      await comFotos(l.caso, local);
-      await DB.set('caso:' + it.id, l.caso);
-      const e = entradaIndice(l.caso), i = indice.findIndex(x => x.id === it.id);
-      if (i >= 0) indice[i] = e; else indice.unshift(e);
-      mudouLista = true; n++;
-      if (aberto) mudouAberto = l.caso;
-    }
-    if (mudouLista) await DB.set('indice', indice);
-    if (!adiar) { est.cursor = r.agora || est.cursor; await salvarEst(); } else agendar(20000);
+      // o que falta fica anotado: se a janela for fechada no meio, o app avisa quantos faltam e continua do ponto em que parou
+      est.faltaReceber = baixar.length; await salvarEst();
+      for (const it of baixar) {
+        if (baixar.length > 1) setStatus(`Recebendo do Drive: laudo ${baixar.length - est.faltaReceber + 1} de ${baixar.length}. Deixe a janela do Google aberta.`);
+        const l = await chamar('ler', { id: it.id });
+        if (l && l.existe && !l.excluido && l.caso) {
+          const local = await DB.get('caso:' + it.id);
+          await comFotos(l.caso, local);
+          const aberto = typeof caso !== 'undefined' && caso && caso.id === it.id;
+          if (est.pend[it.id] || est.exc[it.id] || (aberto && Date.now() - ultimaDigitacao < 15000)) adiar = true; // mexeram neste laudo enquanto ele baixava
+          else {
+            await DB.set('caso:' + it.id, l.caso); await naLista(l.caso); n++;
+            if (aberto) mudouAberto = l.caso;
+            renderLista();
+          }
+        }
+        est.faltaReceber--; await salvarEst();
+      }
+    } catch (e) { erro = e; }
+    if (!erro) { if (!adiar) { est.cursor = r.agora || est.cursor; await salvarEst(); } else agendar(20000); }
     if (mudouAberto === 'excluido') {
       if (indice.length) await abrirCaso(ordemLaudos()[0].id); else { caso = novoCaso(); caso._vazio = true; renderForm(); atualizarPreviewAgora(); }
     } else if (mudouAberto) { caso = mudouAberto; renderForm(); atualizarPreviewAgora(); }
     if (mudouLista) renderLista();
+    if (erro) throw erro;
     return n;
   }
 
@@ -782,7 +800,7 @@ window.Nuvem = (() => {
       cfgBtn.before(elBotao);
     }
     if (elBotao) { // com a chave o envio não depende do login: o botão só serve para receber
-      const k = comChave(); elBotao.className = k ? '' : 'pri'; elBotao.textContent = k ? 'Receber do Drive' : 'Entrar no Google';
+      const k = comChave(); elBotao.className = k ? '' : 'pri'; elBotao.textContent = (k ? 'Receber do Drive' : 'Entrar no Google') + (est.faltaReceber ? ` (faltam ${est.faltaReceber})` : '');
       elBotao.title = k ? 'Os laudos deste aparelho já são enviados sozinhos. Entre no Google para trazer laudos salvos em outro aparelho' : 'Entrar na conta institucional para enviar e receber os laudos do Drive da instituição';
     }
     if (elBotao && elBotao.hidden !== !mostrar) { elBotao.hidden = !mostrar; if (typeof medirTopo === 'function') requestAnimationFrame(medirTopo); }
