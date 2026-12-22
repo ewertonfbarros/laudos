@@ -53,7 +53,7 @@ servidor (isso entra na etapa 2), então publicar o servidor não muda nada no a
 Regras do servidor:
 - só entram contas `@politec.mt.gov.br` (e, se a lista `PERITOS` for preenchida, só elas e os gestores);
 - cada perito lê e grava só os seus laudos; o gestor (lista `GESTORES`) lê os de todos, mas não altera os de outro perito;
-- os peritos não recebem acesso à pasta do Drive: quem lê e grava é o script, publicado como "Executar como: Eu";
+- quem grava é sempre o script, publicado como "Executar como: Eu"; o perito só lê as próprias pastas de Word/PDF e fotos (ver `Pastas.gs`, no fim);
 - vale a versão mais nova do laudo; a versão substituída vai para a pasta `versoes`;
 - laudo excluído vai para a pasta `lixeira`; passados 180 dias (`DIAS_LIXEIRA`), a limpeza diária o manda para a lixeira do Google, que o guarda por mais 30 dias;
 - catálogo de textos único: só o gestor altera, e cada versão anterior fica guardada;
@@ -226,3 +226,25 @@ Como publicar:
 Publicado em 22/12/2026 (Versão 12 na implantação da MTI; a segunda implantação saiu como Versão 13, com o mesmo código).
 
 Ao mudar o servidor depois, publicar a nova versão **nas duas** implantações. Para desligar tudo de uma vez: arquivar a segunda.
+
+## Cada perito lê as próprias pastas no Drive (`servidor/Pastas.gs`)
+
+Cada perito autorizado abre no Drive funcional, como **Leitor** (pode abrir e baixar, não pode alterar), as pastas dele que já
+existem no Drive `Laudos`: `documentos/<e-mail>` (Word/PDF, só depois de gerado no app) e `fotos/<e-mail>`. Nada é copiado.
+- **Fotos:** o nome passa a ser `<número do laudo> - Foto 01 (lacre).jpg`. O código (hash) que o app usa fica na propriedade
+  `hash` do arquivo, e o servidor procura pelos dois (`acharFotos_`). Não volte o servidor para uma versão anterior a esta: ela
+  procura só pelo nome antigo e não acharia as fotos.
+- **Atualização:** o gatilho `atualizarPastas` roda a cada 10 minutos. Não depende do envio do app e não o atrasa. Erros aparecem na
+  aba `registro`, com a ação `pastas`. **Quem perde o acesso ao app** perde a leitura das pastas em até 10 minutos.
+- **Quem lê:** constante `PASTAS_PARA` no editor: `[]` ninguém, e-mails para teste, `['*']` todos os autorizados.
+  Os e-mails do teste ficam só no editor, porque este repositório é público.
+- **Configurações do Drive `Laudos`** (função `abrirDriveLaudos`): não participantes podem acessar só o que for compartilhado com
+  eles, Leitor pode baixar, e ninguém de fora da organização acessa.
+
+Como instalar (no editor do projeto `Laudos - servidor`):
+1. **Serviços** → **+** → **Drive API** (v3, nome `Drive`) → Adicionar.
+2. Atualize `Código.gs` e crie o arquivo de script `Pastas` com `servidor/Pastas.gs`.
+3. Publique **Nova versão nas duas implantações**. Isso vem antes do passo 5: o servidor antigo não acha foto renomeada.
+4. Execute `abrirDriveLaudos` e confira no registro quem tem acesso a quê.
+5. Preencha `PASTAS_PARA` e execute `atualizarPastas`. Depois `conferirFotos`: deve dizer "faltam 0" para cada perito.
+6. Execute `instalarPastas` para ligar a atualização automática. Para desligar: `desinstalarPastas`.
