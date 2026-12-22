@@ -19,7 +19,7 @@ else {
       .withFailureHandler(function (er) { fonte.postMessage({ tipo: 'resposta', id: d.id, r: { ok: false, erro: String(er && er.message || er) } }, ORIGEM); })
       .api(d.acao, d.dados);
   });
-  app.postMessage({ tipo: 'pronto', modo: MODO, versao: 10 }, ORIGEM);
+  app.postMessage({ tipo: 'pronto', modo: MODO, versao: 12 }, ORIGEM);
   st('Conectado. ' + (MODO === 'janela' ? 'Volte para o app de laudos e deixe esta aba aberta enquanto usa o app: é por ela que os laudos vão para o Drive. Se ela for fechada, o app pede para entrar no Google de novo.' : ''));
 }
 
@@ -77,6 +77,22 @@ function enviarItem(it, aparelho) {
 }
 function enviarLote(l, fonte) {
   if (enviandoLote) return; enviandoLote = true;
+  // Versão 12: registra a chave de envio do aparelho. Com ela o próprio app envia, sem esta janela; se não der, segue o lote.
+  if (l.registrar) {
+    var reg = l.registrar; l.registrar = null;
+    st('Autorizando este aparelho a enviar os laudos…');
+    chamarR('chaveRegistrar', reg).then(function () {
+      enviandoLote = false;
+      try { fonte.postMessage({ tipo: 'chaveOk' }, ORIGEM); } catch (e) {}
+      st('Pronto: este aparelho já envia os laudos sem novo login. ' + (l.fechar ? 'Esta janela vai fechar.' : 'Volte para o app de laudos.'));
+      if (l.fechar) setTimeout(function () { try { window.top.close(); } catch (e) {} }, 2500);
+    }, function (e) {
+      enviandoLote = false;
+      if ((l.itens || []).length) enviarLote(l, fonte);
+      else st('Não foi possível autorizar este aparelho (' + e.message + '). Volte para o app e tente de novo mais tarde.');
+    });
+    return;
+  }
   var itens = l.itens || [], n = itens.length, i = 0, ok = 0, erro = '', seguidas = 0;
   var aviso = ' Não feche esta janela nem toque em voltar.';
   function avisar(m) { try { fonte.postMessage(m, ORIGEM); } catch (e) {} }
