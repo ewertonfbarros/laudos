@@ -18,7 +18,7 @@ const COLS_NOMES = ['dono', 'id', 'marca'];
 /* ================= Rode pelo editor ================= */
 // Uma vez: deixa compartilhar uma pasta com quem não participa do Drive, e o Leitor baixar; ninguém de fora da organização.
 function abrirDriveLaudos() {
-  const d = Drive.Drives.update({ restrictions: { domainUsersOnly: true, driveMembersOnly: false, copyRequiresWriterPermission: false } }, PASTA_RAIZ_ID);
+  const d = Drive.Drives.update({ restrictions: { domainUsersOnly: true, driveMembersOnly: false, copyRequiresWriterPermission: false } }, PASTA_RAIZ_ID, { fields: 'restrictions' });
   Logger.log(JSON.stringify(d.restrictions));
   conferirAcessos();
 }
