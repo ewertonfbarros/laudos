@@ -484,7 +484,7 @@ window.Nuvem = (() => {
     let r; try { r = await chamar('acessosListar'); } catch (e) { return; } // servidor de versão anterior
     const n = (r.lista || []).filter(x => x.situacao === 'pedido').length, antes = est.pedidosAcesso || 0;
     est.pedidosAcesso = n; await salvarEst();
-    if (n > antes) setTimeout(() => setStatus(`${n} pedido(s) de acesso ao app aguardando: Configurações → Conta institucional → Laudos da equipe.`), 2500);
+    if (n > antes) setTimeout(() => setStatus(`${n} pedido(s) de acesso ao app aguardando: Configurações → Conta institucional → Laudos da equipe → Acessos e aparelhos.`), 2500);
     return r;
   }
 
@@ -630,7 +630,6 @@ window.Nuvem = (() => {
     for (const k of Object.keys(eq.itens)) { if (eq.itens[k].excluido) continue; const c = await DB.get('equipe:' + k); if (c) out.push(c); }
     return out;
   }
-  const dataRef = c => (typeof estDataRef === 'function' ? estDataRef(c) : new Date(c.criadoEm || 0).toISOString().slice(0, 10));
   const nomePerito = c => String(c.perito || '').trim() || String(c._dono || '').split('@')[0];
   let dlgEq = null, eqCasos = [], eqAparelhos = null, eqAcessos = null, eqChaves = null;
   // avisos sobre cada aparelho: envios presos, erro no envio, muitos dias sem contato
@@ -642,18 +641,23 @@ window.Nuvem = (() => {
     if (!falta && agora - a.ultimoContato > 7 * 86400000) out.push(`sem contato há ${dias(a.ultimoContato)} dias`);
     return out;
   }
-  function htmlAparelhos(nomes) {
-    if (!eqAparelhos) return '';
+  // aparelhos com os avisos de cada um, os que precisam de atenção primeiro
+  function situacaoAparelhos() {
+    if (!eqAparelhos) return [];
     const agora = eqAparelhos.agora || Date.now(), lista = eqAparelhos.aparelhos || [];
-    if (!lista.length) return '<p class="hint" style="margin:6px 0">Aparelhos: nenhum aparelho informou a situação ainda.</p>';
     // linha antiga do mesmo aparelho: o perito desligou e ligou a conta (antes isso criava um código novo de aparelho) e o
     // aparelho do mesmo tipo já enviou com sucesso depois do último contato da linha antiga; os números dela não valem mais
     const substituido = a => lista.some(b => b !== a && b.conta === a.conta && b.aparelho === a.aparelho && b.ultimoContato > a.ultimoContato && (b.ultimoEnvio || 0) > a.ultimoContato);
-    const linhas = lista.map(a => { const sub = substituido(a); return { a, sub, av: sub ? [] : avisosAparelho(a, agora) }; })
+    return lista.map(a => { const sub = substituido(a); return { a, sub, av: sub ? [] : avisosAparelho(a, agora) }; })
       .sort((x, y) => x.sub - y.sub || y.av.length - x.av.length || y.a.ultimoContato - x.a.ultimoContato);
+  }
+  function htmlAparelhos(nomes) {
+    if (!eqAparelhos) return '';
+    const linhas = situacaoAparelhos();
+    if (!linhas.length) return '<p class="hint" style="margin:6px 0">Aparelhos: nenhum aparelho informou a situação ainda.</p>';
     const nAv = linhas.filter(x => x.av.length).length;
     const quando = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
-    return `<details ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${lista.length} aparelho(s))</summary>
+    return `<details ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${linhas.length} aparelho(s))</summary>
       <div style="overflow:auto"><table class="est-t" style="width:100%;margin-top:6px"><thead><tr><th>Perito</th><th>Aparelho</th><th>Último contato</th><th>Aguardando envio</th><th>Situação</th></tr></thead><tbody>
       ${linhas.map(({ a, av, sub }) => `<tr${sub ? ' style="color:var(--mut)"' : ''}><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${sub ? '–' : a.pendentes + a.docsPendentes}</td><td style="text-align:left;${sub ? '' : av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${sub ? 'conexão antiga: o mesmo tipo de aparelho enviou depois (conta desligada e ligada de novo)' : av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
       </tbody></table></div></details>`;
@@ -686,7 +690,7 @@ window.Nuvem = (() => {
     return `<details ${ped.length ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${ped.length ? 'color:var(--warn)' : ''}">${ped.length ? `⚠ ${ped.length} pedido(s) de acesso ao app` : 'Acesso ao app'} (${aut.length} autorizado(s))</summary>
       <p class="hint" style="margin:6px 0">Só entram no app online as contas desta lista. Quem não está nela vê "Acesso não autorizado" e pode pedir acesso, que aparece aqui.</p>
       ${ped.length ? `<table class="est-t" style="width:100%;margin-bottom:8px"><thead><tr><th>Pedido de</th><th>E-mail</th><th>Quando</th><th></th></tr></thead><tbody>
-        ${ped.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td>${esc(x.email)}</td><td>${data(x.pedidoEm)}</td><td style="white-space:nowrap">${bt('autorizado', x, 'Aprovar', 'pri')} ${bt('recusado', x, 'Recusar', 'danger')}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${ped.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td>${esc(x.email)}</td><td>${data(x.pedidoEm)}</td><td>${bt('autorizado', x, 'Aprovar', 'pri')} ${bt('recusado', x, 'Recusar', 'danger')}</td></tr>`).join('')}</tbody></table>` : ''}
       <div style="overflow:auto"><table class="est-t" style="width:100%"><thead><tr><th>Autorizado</th><th>E-mail</th><th></th></tr></thead><tbody>
         ${aut.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td>${esc(x.email)}</td><td>${x.fixo ? `<span class="hint">${x.fixo === 'gestor' ? 'gestor' : 'fixo'}</span>` : bt('removido', x, 'Remover', 'danger')}</td></tr>`).join('')}
         ${outros.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td style="color:var(--mut)">${esc(x.email)} (${x.situacao})</td><td>${bt('autorizado', x, 'Autorizar')}</td></tr>`).join('')}
@@ -712,17 +716,25 @@ window.Nuvem = (() => {
   }
   function criarDialogo() {
     dlgEq = document.createElement('dialog'); dlgEq.id = 'dlgEquipe';
-    dlgEq.innerHTML = `<div class="dlg-h"><h3>Laudos da equipe (somente leitura)</h3><button class="ghost" data-close>✕</button></div>
+    dlgEq.innerHTML = `<div class="dlg-h"><h3>Laudos da equipe</h3><button class="ghost" data-close>✕</button></div>
       <div class="dlg-b" id="eqBody"></div>
-      <div class="dlg-f"><button id="eqEst" style="margin-right:auto" title="Estatísticas com os laudos de todos os peritos">📊 Estatísticas da equipe</button><button id="eqAtual">Atualizar</button><button data-close>Fechar</button></div>`;
+      <div class="dlg-f"><button id="eqCsv" title="Planilha com uma linha por material, com os filtros escolhidos, sem fotos" style="margin-right:auto" hidden>Exportar planilha (CSV)</button><button id="eqAtual">Atualizar</button><button data-close>Fechar</button></div>`;
     document.body.appendChild(dlgEq);
     dlgEq.querySelector('#eqAtual').onclick = () => abrirEquipe(true);
-    dlgEq.querySelector('#eqEst').onclick = () => { dlgEq.close(); if (typeof abrirEstatisticas === 'function') abrirEstatisticas('equipe'); };
+    dlgEq.querySelector('#eqCsv').onclick = () => { const { L } = eqParaEstat(); estCSV(L, eqFiltro.de, eqFiltro.ate); };
   }
-  let eqFiltro = { perito: '', de: '', ate: '', busca: '' };
-  function renderEquipe(msg) {
-    const box = dlgEq.querySelector('#eqBody');
-    const peritos = [...new Set(eqCasos.map(c => c._dono))].sort();
+  /* Três abas: Laudos, Estatísticas (com os mesmos filtros) e Acessos e aparelhos. Ao mudar um filtro só o resultado é
+     redesenhado, para o campo em uso não perder o foco. */
+  const EQF0 = { perito: '', de: '', ate: '', busca: '', base: 'real', modo: '', res: '', sub: '', mun: '' };
+  const EQ_PAGINA = 100; // laudos mostrados por vez na lista
+  let eqFiltro = Object.assign({}, EQF0), eqAba = 'laudos', eqComp = false, eqLimite = EQ_PAGINA, eqMais = null, eqDados = null;
+  const ehData = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+  // data de cada laudo: realização = encerramento do laudo; recebimento = chegada do material; sem a data, a criação no app
+  function dataEquipe(c, base) {
+    const d = base === 'receb' ? c.recebData : c.encData;
+    return ehData(d) ? { data: d, criacao: false } : { data: estDataRef({ criadoEm: c.criadoEm || c.atualizadoEm }), criacao: true };
+  }
+  function nomesEquipe() {
     // nome de cada perito: o do laudo mais recente que tem nome (laudos antigos podem estar sem nome); sem nenhum, o e-mail
     const nomes = {}, quandoNome = {};
     eqCasos.forEach(c => {
@@ -730,30 +742,178 @@ window.Nuvem = (() => {
       if (n && (!quandoNome[c._dono] || t > quandoNome[c._dono])) { nomes[c._dono] = n; quandoNome[c._dono] = t; }
       else if (!nomes[c._dono]) nomes[c._dono] = nomePerito(c);
     });
-    const termos = eqFiltro.busca.toLowerCase().split(/\s+/).filter(Boolean);
-    const lista = eqCasos.filter(c => (!eqFiltro.perito || c._dono === eqFiltro.perito) && (!eqFiltro.de || dataRef(c) >= eqFiltro.de) && (!eqFiltro.ate || dataRef(c) <= eqFiltro.ate)
-      && termos.every(t => [c.numero, c.protocolo, c.investigados, c.municipio, nomes[c._dono], c._dono].join(' ').toLowerCase().includes(t)))
-      .sort((a, b) => dataRef(b) < dataRef(a) ? -1 : dataRef(b) > dataRef(a) ? 1 : (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
-    const br = d => d ? d.split('-').reverse().join('/') : '';
-    box.innerHTML = `${htmlAcessos(nomes)}${htmlAparelhos(nomes)}${htmlChaves(nomes)}<div class="est-filtro">
-        <div><label>Perito</label><select id="eqPerito"><option value="">Todos (${peritos.length})</option>${peritos.map(p => `<option value="${esc(p)}"${p === eqFiltro.perito ? ' selected' : ''}>${esc(nomes[p])} (${eqCasos.filter(c => c._dono === p).length})</option>`).join('')}</select></div>
-        <div><label>De</label><input type="date" id="eqDe" value="${esc(eqFiltro.de)}"></div>
-        <div><label>Até</label><input type="date" id="eqAte" value="${esc(eqFiltro.ate)}"></div>
-        <div style="flex:1 1 180px"><label>Buscar</label><input id="eqBusca" placeholder="nº, protocolo, nome, município…" value="${esc(eqFiltro.busca)}"></div>
+    return nomes;
+  }
+  // cada laudo com o que os filtros usam (calculado uma vez por atualização)
+  function dadosEquipe(nomes) {
+    if (!eqDados) eqDados = eqCasos.map(c => {
+      const k = c._dono + '|' + c.id, perito = nomes[c._dono];
+      return { c, k, perito, mun: String(c.municipio || '').trim(), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão',
+        real: dataEquipe(c, 'real'), receb: dataEquipe(c, 'receb'), busca: normBusca(textoBusca(c) + ' | ' + [c.municipio, perito, c._dono].join(' | ')),
+        linhas: estLinhasDoCaso(c).map(r => Object.assign(r, { laudoId: k, perito })) };
+    });
+    return eqDados;
+  }
+  // substância e resultado valem por material: as estatísticas contam só os materiais que atendem
+  const RESULTADOS = {
+    pos: ['Com substância controlada', r => r.controladaPos.length > 0],
+    neg: ['Sem substância controlada', r => !r.controladaPos.length && !r.preliminares.length && !r.semExame],
+    pre: ['Com resultado preliminar', r => r.preliminares.length > 0],
+    sem: ['Sem exame no plantão', r => r.semExame],
+  };
+  const materialPassa = r => (!eqFiltro.sub || r.positivos.includes(eqFiltro.sub) || r.preliminares.includes(eqFiltro.sub)) && (!eqFiltro.res || RESULTADOS[eqFiltro.res][1](r));
+  const noPeriodo = d => (!eqFiltro.de || d >= eqFiltro.de) && (!eqFiltro.ate || d <= eqFiltro.ate);
+  function filtrarEquipe(semData) {
+    const f = eqFiltro, q = normBusca(f.busca).trim();
+    return (eqDados || []).filter(x => (!f.perito || x.c._dono === f.perito) && (!f.modo || x.modo === f.modo) && (!f.mun || x.mun === f.mun)
+      && (semData || noPeriodo(x[f.base].data)) && (!(f.sub || f.res) || x.linhas.some(materialPassa)) && (!q || casaBusca({ busca: x.busca }, q)));
+  }
+  // laudos e materiais das estatísticas: complementares só entram se marcados (como nas estatísticas do aparelho) ou se forem o tipo escolhido
+  function eqParaEstat() {
+    const entra = x => eqComp || eqFiltro.modo || x.modo === 'Padrão', base = eqFiltro.base;
+    const linhas = xs => xs.flatMap(x => x.linhas.filter(materialPassa).map(r => Object.assign({}, r, { data: x[base].data })));
+    const todos = filtrarEquipe(), xs = todos.filter(entra);
+    return { L: linhas(xs), todas: linhas(filtrarEquipe(true).filter(entra)), fora: todos.length - xs.length,
+      laudos: xs.map(x => ({ id: x.k, perito: x.perito, data: x[base].data, modo: x.modo, municipio: x.mun })) };
+  }
+  const EQ_PERIODOS = [['tudo', 'Tudo'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['ano', 'Este ano'], ['12m', '12 meses']];
+  function periodoEquipe(p) {
+    if (p !== 'mesant') return estPreset(p);
+    const d = new Date(), ini = new Date(d.getFullYear(), d.getMonth() - 1, 1), fim = new Date(d.getFullYear(), d.getMonth(), 0);
+    return [estDataRef({ criadoEm: ini.getTime() }), estDataRef({ criadoEm: fim.getTime() })];
+  }
+  function htmlFiltros(nomes) {
+    const f = eqFiltro, D = eqDados, op = (v, t, atual) => `<option value="${esc(v)}"${v === atual ? ' selected' : ''}>${esc(t)}</option>`;
+    const contar = fn => { const m = new Map(); D.forEach(x => new Set(fn(x)).forEach(v => { if (v) m.set(v, (m.get(v) || 0) + 1); })); return m; };
+    const lista = (m, atual, rot) => { if (atual && !m.has(atual)) m.set(atual, 0); return [...m.entries()].map(([v, n]) => [v, rot ? rot(v) : v, n]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR')).map(([v, t, n]) => op(v, `${t} (${n})`, atual)).join(''); };
+    const donos = contar(x => [x.c._dono]);
+    if (eqMais === null) eqMais = innerWidth > 860; // no computador há espaço: já aberto
+    return `<div class="eq-filtros">
+      <div class="eq-linha">
+        <div class="eq-c"><label for="eqPerito">Perito</label><select id="eqPerito" data-f="perito">${op('', `Todos (${donos.size})`, f.perito)}${lista(donos, f.perito, v => nomes[v] || v)}</select></div>
+        <div class="eq-d"><label for="eqDe">De</label><input type="date" id="eqDe" data-f="de" value="${esc(f.de)}"></div>
+        <div class="eq-d"><label for="eqAte">Até</label><input type="date" id="eqAte" data-f="ate" value="${esc(f.ate)}"></div>
+        <div class="eq-per">${EQ_PERIODOS.map(([p, t]) => `<button class="sm" data-per="${p}">${t}</button>`).join('')}</div>
       </div>
-      <p class="hint" style="margin:6px 0">${msg ? esc(msg) + ' ' : ''}${lista.length} laudo(s). Data: recebimento do material (ou criação). Os laudos só podem ser alterados pelo perito autor.</p>
-      ${lista.length ? `<div style="overflow:auto"><table class="est-t" style="width:100%"><thead><tr><th>Perito</th><th>Nº do laudo</th><th>Protocolo</th><th>Data</th><th>Município</th><th>Modo</th><th></th></tr></thead><tbody>
-        ${lista.map(c => `<tr><td>${esc(nomes[c._dono])}</td><td>${esc(c.numero || '')}</td><td>${esc(c.protocolo || '')}</td><td>${br(dataRef(c))}</td><td>${esc(c.municipio || '')}</td><td>${c.modo === 'complementar' ? 'Complementar' : 'Padrão'}</td><td><button class="sm" data-eq-ver="${esc(c._dono + '|' + c.id)}">Ver</button></td></tr>`).join('')}
-      </tbody></table></div>` : '<p class="hint">Nenhum laudo encontrado.</p>'}`;
-    const upd = () => { eqFiltro = { perito: box.querySelector('#eqPerito').value, de: box.querySelector('#eqDe').value, ate: box.querySelector('#eqAte').value, busca: box.querySelector('#eqBusca').value }; };
-    box.querySelector('#eqPerito').onchange = box.querySelector('#eqDe').onchange = box.querySelector('#eqAte').onchange = () => { upd(); renderEquipe(); };
-    box.querySelector('#eqBusca').oninput = () => { upd(); clearTimeout(box._t); box._t = setTimeout(() => { renderEquipe(); const b = box.querySelector('#eqBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 300); };
-    box.onclick = e => { const a = e.target.closest('[data-ac]'); if (a) return decidirAcesso(a); const k = e.target.closest('[data-ch]'); if (k) return cancelarChave(k); const b = e.target.closest('[data-eq-ver]'); if (b) verLaudo(b.dataset.eqVer); };
+      <input id="eqBusca" data-f="busca" type="search" aria-label="Buscar" placeholder="Buscar nº do laudo, protocolo, nome, lacre…" value="${esc(f.busca)}">
+      <details id="eqMais" ${eqMais ? 'open' : ''}><summary>Mais filtros<span id="eqMaisN"></span></summary>
+        <div class="eq-linha">
+          <div class="eq-c"><label for="eqBase">Data usada</label><select id="eqBase" data-f="base">${op('real', 'Realização do laudo', f.base)}${op('receb', 'Recebimento do material', f.base)}</select></div>
+          <div class="eq-c"><label for="eqModo">Tipo de laudo</label><select id="eqModo" data-f="modo">${op('', 'Todos', f.modo)}${op('Padrão', 'Padrão', f.modo)}${op('Complementar', 'Complementares', f.modo)}</select></div>
+          <div class="eq-c"><label for="eqSub">Substância</label><select id="eqSub" data-f="sub">${op('', 'Todas', f.sub)}${lista(contar(x => x.linhas.flatMap(r => r.positivos.concat(r.preliminares))), f.sub)}</select></div>
+          <div class="eq-c"><label for="eqResul">Resultado</label><select id="eqResul" data-f="res">${op('', 'Todos', f.res)}${Object.keys(RESULTADOS).map(k => op(k, RESULTADOS[k][0], f.res)).join('')}</select></div>
+          <div class="eq-c"><label for="eqMun">Município</label><select id="eqMun" data-f="mun">${op('', 'Todos', f.mun)}${lista(contar(x => [x.mun]), f.mun)}</select></div>
+        </div>
+      </details>
+    </div>`;
+  }
+  // nº de avisos da aba "Acessos e aparelhos": pedidos de acesso + aparelhos com problema
+  function avisosGestor() {
+    const ped = ((eqAcessos && eqAcessos.lista) || []).filter(x => x.situacao === 'pedido').length;
+    return ped + situacaoAparelhos().filter(x => x.av.length).length;
+  }
+  function renderEquipe(msg) {
+    const box = dlgEq.querySelector('#eqBody'), nomes = nomesEquipe(); dadosEquipe(nomes);
+    const av = avisosGestor(), aba = (id, t) => `<button role="tab" aria-selected="${eqAba === id}" data-aba="${id}">${t}</button>`;
+    box.innerHTML = `<div class="eq-abas" role="tablist">${aba('laudos', 'Laudos')}${aba('estat', 'Estatísticas')}${aba('acessos', `Acessos e aparelhos${av ? ` <b title="${av} aviso(s)">⚠ ${av}</b>` : ''}`)}</div>
+      ${msg ? `<p class="hint" style="margin:0 0 8px">${esc(msg)}</p>` : ''}
+      ${eqAba === 'acessos' ? (htmlAcessos(nomes) + htmlAparelhos(nomes) + htmlChaves(nomes) || '<p class="hint">Sem conexão com o Drive: os acessos e aparelhos aparecem quando houver internet.</p>') : htmlFiltros(nomes) + '<div id="eqRes"></div>'}`;
+    dlgEq.querySelector('#eqCsv').hidden = eqAba !== 'estat';
+    box.onclick = e => {
+      const alvo = s => e.target.closest(s); let b;
+      if ((b = alvo('[data-ac]'))) return decidirAcesso(b);
+      if ((b = alvo('[data-ch]'))) return cancelarChave(b);
+      if ((b = alvo('[data-aba]'))) { eqAba = b.dataset.aba; renderEquipe(); return; }
+      if ((b = alvo('[data-per]'))) { [eqFiltro.de, eqFiltro.ate] = periodoEquipe(b.dataset.per); box.querySelector('#eqDe').value = eqFiltro.de; box.querySelector('#eqAte').value = eqFiltro.ate; return mudouFiltro(); }
+      if (alvo('#eqLimpar')) { eqFiltro = Object.assign({}, EQF0); eqLimite = EQ_PAGINA; renderEquipe(); return; }
+      if (alvo('#eqMaisLaudos')) { eqLimite += EQ_PAGINA; return renderResultado(); }
+      if ((b = alvo('[data-eq-ver]'))) verLaudo(b.dataset.eqVer);
+    };
+    box.onchange = e => {
+      if (e.target.id === 'eqComp') { eqComp = e.target.checked; return renderResultado(); }
+      const f = e.target.dataset.f; if (f && f !== 'busca') { eqFiltro[f] = e.target.value; mudouFiltro(); }
+    };
+    box.oninput = e => { if (e.target.id !== 'eqBusca') return; clearTimeout(box._t); box._t = setTimeout(() => { eqFiltro.busca = e.target.value; if (box.querySelector('#eqRes')) mudouFiltro(); }, 250); };
+    const mais = box.querySelector('#eqMais'); if (mais) mais.ontoggle = () => { eqMais = mais.open; };
     const novo = box.querySelector('#acNovo'); if (novo) novo.onkeydown = e => { if (e.key === 'Enter') box.querySelector('[data-ac="incluir"]').click(); };
+    if (eqAba !== 'acessos') renderResultado();
+  }
+  function mudouFiltro() { eqLimite = EQ_PAGINA; renderResultado(); }
+  function renderResultado() {
+    const box = dlgEq.querySelector('#eqBody'), res = box.querySelector('#eqRes'), f = eqFiltro;
+    box.querySelectorAll('[data-per]').forEach(b => { const [a, c] = periodoEquipe(b.dataset.per); b.classList.toggle('on', a === f.de && c === f.ate); });
+    const n = ['modo', 'sub', 'res', 'mun'].filter(k => f[k]).length + (f.base !== EQF0.base);
+    box.querySelector('#eqMaisN').textContent = n ? ` (${n} em uso)` : '';
+    const xs = filtrarEquipe(), filtrado = Object.keys(EQF0).some(k => f[k] !== EQF0[k]);
+    const topo = `<div class="eq-topo"><span><b>${estN(xs.length)} laudo${xs.length === 1 ? '' : 's'}</b>${filtrado ? ` de ${estN(eqDados.length)}` : ''} · ${estN(new Set(xs.map(x => x.c._dono)).size)} perito(s)</span>${filtrado ? '<button class="sm" id="eqLimpar">Limpar filtros</button>' : ''}</div>`;
+    if (!xs.length) {
+      res.innerHTML = topo + `<p class="hint">${!eqDados.length ? 'Ainda não há laudos da equipe neste aparelho. Toque em Atualizar.' : f.de && f.ate && f.de > f.ate ? 'A data inicial está depois da data final.' : 'Nenhum laudo com esses filtros.'}</p>`; return;
+    }
+    try { res.innerHTML = topo + (eqAba === 'estat' ? htmlEstatEquipe() : htmlListaEquipe(xs)); }
+    catch (e) { res.innerHTML = topo + `<p class="hint">Não foi possível mostrar: ${esc(e.message)}. Feche e abra o app de novo.</p>`; } // app aberto no meio de uma atualização
+  }
+  const dataCurta = d => d.split('-').reverse().join('/');
+  // resultado do laudo em poucas palavras
+  function resultadoCurto(x) {
+    const un = k => [...new Set(x.linhas.flatMap(r => r[k]))], pos = un('positivos'), pre = un('preliminares').filter(s => !pos.includes(s));
+    const t = pos.map(s => `<span class="eq-sub">${esc(s)}</span>`).concat(pre.map(s => `<span class="eq-sub pre">${esc(s)} (preliminar)</span>`));
+    if (t.length) return t.join(' ');
+    if (!x.linhas.length) return '<span class="hint">–</span>';
+    return `<span class="hint">${x.linhas.every(r => r.semExame) ? 'Sem exame no plantão' : x.linhas.some(r => r.negativos.length) ? 'Negativo' : '–'}</span>`;
+  }
+  function htmlListaEquipe(xs) {
+    const base = eqFiltro.base;
+    xs.sort((a, b) => a[base].data < b[base].data ? 1 : a[base].data > b[base].data ? -1 : (b.c.atualizadoEm || 0) - (a.c.atualizadoEm || 0));
+    const mes = x => x[base].data.slice(0, 7), nMes = new Map(); xs.forEach(x => nMes.set(mes(x), (nMes.get(mes(x)) || 0) + 1));
+    let atual = '';
+    const linhas = xs.slice(0, eqLimite).map(x => {
+      const { c } = x, m = mes(x), [ano, nm] = m.split('-');
+      const cab = m !== atual ? `<tr class="eq-mes"><th colspan="6">${esc(MESES[+nm - 1])} de ${ano} <span>${nMes.get(m)} laudo${nMes.get(m) === 1 ? '' : 's'}</span></th></tr>` : ''; atual = m;
+      const num = String(c.numero || '').trim(), prot = String(c.protocolo || '').trim();
+      return `${cab}<tr data-eq-ver="${esc(x.k)}"><td class="eq-data">${dataCurta(x[base].data)}${x[base].criacao ? `<small title="Sem data de ${base === 'real' ? 'encerramento' : 'recebimento'} no laudo: mostra a data de criação">criação</small>` : ''}</td>
+        <td class="eq-num"><b>${num ? 'Laudo ' + esc(num) : '(sem número)'}</b><small>${prot ? 'Protocolo ' + esc(prot) : 'sem protocolo'}${x.modo === 'Complementar' ? ' · Complementar' : ''}</small></td>
+        <td class="eq-quem">${esc(x.perito)}</td><td class="eq-mun">${esc(x.mun)}</td><td class="eq-resul">${resultadoCurto(x)}</td><td class="eq-ver"><button class="sm">Ver</button></td></tr>`;
+    }).join('');
+    return `<table class="eq-lista"><thead><tr><th>${base === 'real' ? 'Realização' : 'Recebimento'}</th><th>Laudo</th><th>Perito</th><th>Município</th><th>Resultado</th><th></th></tr></thead><tbody>${linhas}</tbody></table>
+      ${xs.length > eqLimite ? `<p style="text-align:center"><button id="eqMaisLaudos">Mostrar mais (${estN(xs.length - eqLimite)} restantes)</button></p>` : ''}
+      <p class="hint">Somente leitura: cada laudo só pode ser alterado pelo perito autor.</p>`;
+  }
+  // meses seguidos, com zero nos que não têm laudo
+  function mesesSeguidos(ord) {
+    const m = new Map(ord), out = []; if (!ord.length) return out;
+    let [a, b] = ord[0][0].split('-').map(Number); const fim = ord[ord.length - 1][0];
+    for (let k = ord[0][0]; k <= fim && out.length < 600; b === 12 ? (a++, b = 1) : b++, k = `${a}-${String(b).padStart(2, '0')}`) out.push([k, m.get(k) || { laudos: 0, mat: 0, massa: 0 }]);
+    return out;
+  }
+  function htmlEstatEquipe() {
+    const { L, laudos, todas, fora } = eqParaEstat();
+    const comp = eqFiltro.modo ? '' : `<label class="chk"><input type="checkbox" id="eqComp" ${eqComp ? 'checked' : ''}> Incluir laudos complementares${fora ? ` <span class="hint">(${estN(fora)} fora da conta)</span>` : ''}</label>`;
+    if (!laudos.length) return comp + '<p class="hint">Só há laudos complementares com esses filtros.</p>';
+    const R = estResumo(L, laudos, todas, eqFiltro.de);
+    const kpi = (v, t) => `<div class="est-kpi"><b>${v}</b><span>${t}</span></div>`, det = (v, t) => `<span><b>${v}</b> ${t}</span>`;
+    // barras horizontais: nome, barra e valor na mesma linha
+    const barras = (itens, tit) => { const max = Math.max(1, ...itens.map(i => i[1])); return `<div class="eq-barras">${itens.map(([t, v, extra]) => `<div title="${esc(t)}: ${estN(v)} ${tit}"><span>${esc(t)}</span><i><u style="width:${v ? Math.max(1, 100 * v / max) : 0}%"></u></i><b>${estN(v)}</b>${extra ? `<small>${extra}</small>` : ''}</div>`).join('')}</div>`; };
+    const meses = mesesSeguidos(R.mesesOrd);
+    return `${comp}
+      <div class="est-kpis eq-kpis">${kpi(estN(laudos.length), 'laudos')}${kpi(estN(L.length), 'materiais examinados')}${kpi(estMassa(R.massaControl), 'massa com substância controlada')}${kpi(estPct(R.comControl.length, L.length), 'materiais positivos p/ controlada')}</div>
+      <div class="eq-det">${det(estN(R.exames), 'exames realizados')}${det(estN(R.aliquotas), 'alíquotas retiradas')}${det(estN(R.porcoes), 'porções')}${R.plantas ? det(estN(R.plantas), 'plantas in natura') : ''}${R.volTotal ? det(estN(R.volTotal) + ' mL', 'de líquidos') : ''}</div>
+      <section><h4>Laudos por mês</h4><div class="eq-meses">${meses.map(([k, o]) => `<div title="${estMes(k)}: ${estN(o.laudos)} laudo(s), ${estN(o.mat)} material(is), ${estMassa(o.massa)} controlada"><b>${o.laudos ? estN(o.laudos) : ''}</b><i style="height:${o.laudos ? Math.max(2, Math.round(110 * o.laudos / R.maxMesL)) : 0}px"></i><span>${estMes(k)}</span></div>`).join('')}</div></section>
+      ${R.perOrd.length > 1 ? `<section><h4>Laudos por perito</h4>${barras(R.perOrd.map(([p, o]) => [p, o.laudos, `${estN(o.mat)} materiais · ${estN(o.exames)} exames · ${estMassa(o.massa)} controlada`]), 'laudo(s)')}</section>` : ''}
+      <section><h4>Substâncias identificadas (resultado definitivo)</h4>${R.subsOrd.length ? `<div style="overflow:auto"><table class="est-t eq-subs"><thead><tr><th>Substância</th><th>Laudos</th><th>Materiais</th><th>Porções</th><th>Alíquotas</th><th>Massa</th></tr></thead><tbody>
+        ${R.subsOrd.map(([s, o]) => `<tr><td>${esc(s)}${R.controladas.has(s) ? '' : ' <small class="hint">(não controlada)</small>'}</td><td>${estN(o.laudos.size)}</td><td>${estN(o.mat)}</td><td>${estN(o.porc)}</td><td>${estN(o.aliq)}</td><td>${o.massa ? estMassa(o.massa) : o.vol ? estN(o.vol) + ' mL' : '–'}</td></tr>`).join('')}
+        </tbody></table></div><p class="hint">Um material com mais de uma substância conta em cada uma delas. A massa soma massas brutas e líquidas como foram lançadas.</p>` : '<p class="hint">Nenhum resultado positivo definitivo.</p>'}</section>
+      ${R.novas.length || R.livres.length || R.prelims ? `<section><h4>Atenção</h4><ul class="est-ul">
+        ${R.novas.map(([s, pq, n]) => `<li><b>${esc(s)}</b>: ${esc(pq)} (${n} material(is) no período)</li>`).join('')}
+        ${R.livres.map(t => `<li>Exame em texto livre: <i>${esc(t.length > 120 ? t.slice(0, 120) + '…' : t)}</i></li>`).join('')}
+        ${R.prelims ? `<li>${estN(R.prelims)} material(is) com resultado preliminar, aguardando exame complementar</li>` : ''}</ul></section>` : ''}
+      <div class="est-2"><section><h4>Municípios (10 com mais laudos)</h4>${barras(R.munOrd, 'laudo(s)')}</section>
+      <section><h4>Técnicas (materiais examinados)</h4>${R.tecOrd.length ? barras(R.tecOrd, 'material(is)') : '<p class="hint">Sem dados.</p>'}</section></div>`;
   }
   async function verLaudo(k) {
     const box = dlgEq.querySelector('#eqBody');
     const c0 = await DB.get('equipe:' + k); if (!c0) return;
+    const rolagem = dlgEq.scrollTop; // para voltar ao mesmo ponto da lista
+    dlgEq.querySelector('#eqCsv').hidden = true;
     box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>';
     const c = JSON.parse(JSON.stringify(c0));
     try { await comFotos(c, null, c._dono); } catch (e) {} // sem internet: mostra sem as fotos
@@ -763,22 +923,24 @@ window.Nuvem = (() => {
     try { cfg.perito = c.perito || ''; cfg.matricula = c.matricula || ''; html = montarLaudo(c).blocks.map(b => blockHTML(b)).join(''); }
     catch (e) { html = `<p class="hint">Não foi possível montar o laudo: ${esc(e.message)}</p>`; }
     finally { cfg.perito = guard.perito; cfg.matricula = guard.matricula; }
-    box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="sm" id="eqVoltar">‹ Voltar à lista</button><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></div>
-      <div class="doc" style="--hc:${esc(cfg.cor)};background:#fff;padding:12px 16px;border:1px solid var(--line);border-radius:8px">${html}</div>`;
-    box.querySelector('#eqVoltar').onclick = () => renderEquipe();
+    const ident = [String(c.numero || '').trim() && 'Laudo ' + c.numero, String(c.protocolo || '').trim() && 'Protocolo ' + c.protocolo].filter(Boolean).join(' · ') || '(sem número)';
+    box.innerHTML = `<div class="eq-doc-h"><button id="eqVoltar">‹ Voltar</button><span><b>${esc(ident)}</b><br><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></span></div>
+      <div class="doc eq-doc" style="--hc:${esc(cfg.cor)}">${html}</div>`;
+    dlgEq.scrollTop = 0;
+    box.querySelector('#eqVoltar').onclick = () => { renderEquipe(); dlgEq.scrollTop = rolagem; };
   }
   async function abrirEquipe(atualizar) {
     if (!dlgEq) criarDialogo();
     if (!dlgEq.open) dlgEq.showModal();
     const box = dlgEq.querySelector('#eqBody');
-    eqCasos = await casosEquipe();
+    eqCasos = await casosEquipe(); eqDados = null;
     let msg = '';
     if (atualizar || !eqCasos.length || Date.now() - (eq.vistoEm || 0) > 5 * 60000) {
       box.innerHTML = '<p class="hint">Procurando laudos novos no Drive…</p>';
       try {
         const n = await atualizarEquipe(t => { box.innerHTML = `<p class="hint">${esc(t)}</p>`; });
         eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
-        eqCasos = await casosEquipe(); msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
+        eqCasos = await casosEquipe(); eqDados = null; msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
         try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
       } catch (e) { msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
     }
@@ -1001,5 +1163,5 @@ window.Nuvem = (() => {
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
   setInterval(() => { if (est.ligado && qtdPend() && typeof renderLembreteBackup === 'function') renderLembreteBackup(); }, 5 * 60000); // sem internet também: avisa quando passar de 1 hora
 
-  return { statusLaudo, pendDesde, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, casosEquipe, abrirEquipe, get estado() { return est; }, get lido() { return lido; } };
+  return { statusLaudo, pendDesde, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, abrirEquipe, get estado() { return est; }, get lido() { return lido; } };
 })();

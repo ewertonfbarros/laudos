@@ -5,7 +5,7 @@
    para a exportação, então o CSV fica leve.
    Depende do script principal (index.html): DB, indice, cfg, $, esc, parseNum, SUB_EXAME, textosExames, baixar. */
 
-const EST = { linhas: [], laudos: [], fonte: 'aparelho' }; // fonte 'equipe': laudos de todos os peritos (painel do gestor, nuvem.js)
+const EST = { linhas: [], laudos: [] }; // laudos deste aparelho; os da equipe ficam no painel do gestor (nuvem.js), que usa estLinhasDoCaso, estResumo e estCSV
 
 /* Data de referência do laudo: recebimento do material; sem ela, a data de criação no app. */
 function estDataRef(c) {
@@ -131,9 +131,8 @@ function estLinhasDoCaso(c) {
 
 async function estCarregar() {
   const linhas = [], laudos = [];
-  const casos = EST.fonte === 'equipe' && window.Nuvem && Nuvem.casosEquipe ? await Nuvem.casosEquipe() : null;
-  for (const x of casos || indice) {
-    const c = casos ? x : await DB.get('caso:' + x.id);
+  for (const x of indice) {
+    const c = await DB.get('caso:' + x.id);
     if (!c) continue;
     laudos.push({ id: c.id, perito: estPerito(c), data: estDataRef(c), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão', municipio: c.municipio || '' });
     linhas.push(...estLinhasDoCaso(c));
@@ -158,19 +157,10 @@ function estPreset(p) {
   return ['', ''];
 }
 
-/* ---------- Cálculo e desenho ---------- */
-function estRender() {
-  const de = $('#estDe').value, ate = $('#estAte').value, inclComp = $('#estComp').checked;
-  const noPer = d => (!de || d >= de) && (!ate || d <= ate);
-  const L = EST.linhas.filter(r => noPer(r.data) && (inclComp || r.modo === 'Padrão'));
-  const laudos = EST.laudos.filter(l => noPer(l.data) && (inclComp || l.modo === 'Padrão'));
-  const box = $('#estBody');
-  if (!EST.laudos.length) { box.innerHTML = EST.fonte === 'equipe' ? '<p class="hint">Ainda não há laudos da equipe neste aparelho. Abra “Laudos da equipe” e toque em Atualizar.</p>' : '<p class="hint">Ainda não há laudos salvos neste aparelho.</p>'; return; }
-  if (!laudos.length) {
-    const nComp = inclComp ? 0 : EST.laudos.filter(l => noPer(l.data) && l.modo !== 'Padrão').length;
-    box.innerHTML = `<p class="hint">Nenhum laudo${nComp ? ' padrão' : ''} no período escolhido.${nComp ? ` Há ${estN(nComp)} complementar(es): marque “Incluir laudos complementares”.` : ''}</p>`; return;
-  }
-
+/* ---------- Cálculo (este aparelho e painel da equipe) ----------
+   L: linhas (uma por material) já filtradas; laudos: laudos já filtrados; todas: linhas sem o filtro de data, para
+   reconhecer substâncias novas; de: início do período ('' = sem início). */
+function estResumo(L, laudos, todas, de) {
   const comControl = L.filter(r => r.controladaPos.length);
   const massaControl = comControl.reduce((a, r) => a + (isNaN(r.massaG) ? 0 : r.massaG), 0);
   const porcoes = L.reduce((a, r) => a + r.porcoes, 0);
@@ -211,23 +201,42 @@ function estRender() {
 
   // Peritos (só aparece quando há laudos de mais de um perito neste aparelho)
   const per = new Map();
-  laudos.forEach(l => { const k = l.perito || '(não informado)'; const o = per.get(k) || { laudos: 0, mat: 0, massa: 0 }; o.laudos++; per.set(k, o); });
-  L.forEach(r => { const o = per.get(r.perito || '(não informado)'); if (!o) return; o.mat++; if (r.controladaPos.length && !isNaN(r.massaG)) o.massa += r.massaG; });
+  laudos.forEach(l => { const k = l.perito || '(não informado)'; const o = per.get(k) || { laudos: 0, mat: 0, exames: 0, massa: 0 }; o.laudos++; per.set(k, o); });
+  L.forEach(r => { const o = per.get(r.perito || '(não informado)'); if (!o) return; o.mat++; o.exames += r.exames || 0; if (r.controladaPos.length && !isNaN(r.massaG)) o.massa += r.massaG; });
   const perOrd = [...per.entries()].sort((a, b) => b[1].laudos - a[1].laudos);
 
   // Substâncias novas ou incomuns: primeira ocorrência no período, ou até 2 ocorrências nos 12 meses anteriores
   const ini = de || (L.length ? L.map(r => r.data).sort()[0] : '');
   const d12 = ini ? (() => { const [y, m, d] = ini.split('-'); return `${+y - 1}-${m}-${d}`; })() : '';
   const novas = [];
-  const temBase = !!de && EST.linhas.some(r => r.data < de);
+  const temBase = !!de && todas.some(r => r.data < de);
   if (temBase) porSub.forEach((o, s) => {
-    const antes = EST.linhas.filter(r => r.data < ini && r.positivos.includes(s));
+    const antes = todas.filter(r => r.data < ini && r.positivos.includes(s));
     const antes12 = antes.filter(r => r.data >= d12);
     if (!antes.length) novas.push([s, 'primeira ocorrência registrada', o.mat]);
     else if (antes12.length <= 2) novas.push([s, `${antes12.length} ocorrência(s) nos 12 meses anteriores`, o.mat]);
   });
   const livres = [...new Set(L.filter(r => r.livre).map(r => r.livre))];
   const prelims = L.filter(r => r.preliminares.length).length;
+  return { comControl, massaControl, porcoes, plantas, aliquotas, exames, volTotal, subsOrd, maxMassa, controladas, mesesOrd, maxMesL,
+    tecOrd, munOrd, perOrd, novas, temBase, livres, prelims };
+}
+
+/* ---------- Desenho (este aparelho) ---------- */
+function estRender() {
+  const de = $('#estDe').value, ate = $('#estAte').value, inclComp = $('#estComp').checked;
+  const noPer = d => (!de || d >= de) && (!ate || d <= ate);
+  const L = EST.linhas.filter(r => noPer(r.data) && (inclComp || r.modo === 'Padrão'));
+  const laudos = EST.laudos.filter(l => noPer(l.data) && (inclComp || l.modo === 'Padrão'));
+  const box = $('#estBody');
+  if (!EST.laudos.length) { box.innerHTML = '<p class="hint">Ainda não há laudos salvos neste aparelho.</p>'; return; }
+  if (!laudos.length) {
+    const nComp = inclComp ? 0 : EST.laudos.filter(l => noPer(l.data) && l.modo !== 'Padrão').length;
+    box.innerHTML = `<p class="hint">Nenhum laudo${nComp ? ' padrão' : ''} no período escolhido.${nComp ? ` Há ${estN(nComp)} complementar(es): marque “Incluir laudos complementares”.` : ''}</p>`; return;
+  }
+
+  const { comControl, massaControl, porcoes, plantas, aliquotas, exames, volTotal, subsOrd, maxMassa, controladas, mesesOrd, maxMesL,
+    tecOrd, munOrd, perOrd, novas, temBase, livres, prelims } = estResumo(L, laudos, EST.linhas, de);
 
   const kpi = (v, t) => `<div class="est-kpi"><b>${v}</b><span>${t}</span></div>`;
   // laudos que existem mas ficaram fora da conta (complementares desmarcados ou fora do período): avisa para não parecer que faltam
@@ -236,7 +245,7 @@ function estRender() {
   const fora = [compFora ? `${estN(compFora)} complementar(es) não ${compFora === 1 ? 'entrou' : 'entraram'} (marque “Incluir laudos complementares”)` : '',
     foraPer ? `${estN(foraPer)} fora do período escolhido` : ''].filter(Boolean);
   box.innerHTML = `
-  <p class="hint" style="margin:4px 0 8px">${estN(EST.laudos.length)} laudo(s) ${EST.fonte === 'equipe' ? 'da equipe' : 'neste aparelho'}${fora.length ? `: ${fora.join('; ')}` : ''}.</p>
+  <p class="hint" style="margin:4px 0 8px">${estN(EST.laudos.length)} laudo(s) neste aparelho${fora.length ? `: ${fora.join('; ')}` : ''}.</p>
   <div class="est-kpis">
     ${kpi(estN(laudos.length), 'laudos')}
     ${kpi(estN(L.length), 'materiais examinados')}
@@ -283,9 +292,11 @@ function estRender() {
 }
 
 /* ---------- Exportação (CSV para Excel, sem fotos) ---------- */
-function estCSV() {
+function estCSVAparelho() {
   const de = $('#estDe').value, ate = $('#estAte').value, inclComp = $('#estComp').checked;
-  const L = EST.linhas.filter(r => (!de || r.data >= de) && (!ate || r.data <= ate) && (inclComp || r.modo === 'Padrão'));
+  estCSV(EST.linhas.filter(r => (!de || r.data >= de) && (!ate || r.data <= ate) && (inclComp || r.modo === 'Padrão')), de, ate);
+}
+function estCSV(L, de, ate) {
   const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
@@ -301,13 +312,8 @@ function estCSV() {
 }
 
 /* ---------- Abertura ---------- */
-async function abrirEstatisticas(fonte) {
+async function abrirEstatisticas() {
   const dlg = $('#dlgEst');
-  EST.fonte = fonte === 'equipe' ? 'equipe' : 'aparelho';
-  dlg.querySelector('h3').textContent = EST.fonte === 'equipe' ? 'Estatísticas da equipe' : 'Estatísticas dos laudos';
-  const fh = $('#estFonte'); if (fh) fh.textContent = EST.fonte === 'equipe'
-    ? 'Data de referência: recebimento do material (ou criação do laudo, se não informada). Entram os laudos de todos os peritos guardados no Drive da instituição (última atualização do painel “Laudos da equipe”).'
-    : 'Data de referência: recebimento do material (ou criação do laudo, se não informada). Só entram os laudos salvos neste aparelho.';
   if (!$('#estDe').value && !$('#estAte').value) { const [a, b] = estPreset('ano'); $('#estDe').value = a; $('#estAte').value = b; }
   $('#estBody').innerHTML = '<p class="hint">Calculando…</p>';
   dlg.showModal();
@@ -317,4 +323,4 @@ async function abrirEstatisticas(fonte) {
 $('#bEst').onclick = () => abrirEstatisticas();
 $('#estDe').onchange = $('#estAte').onchange = $('#estComp').onchange = estRender;
 document.querySelectorAll('[data-est-p]').forEach(b => b.onclick = () => { const [a, c] = estPreset(b.dataset.estP); $('#estDe').value = a; $('#estAte').value = c; estRender(); });
-$('#estCsv').onclick = estCSV;
+$('#estCsv').onclick = estCSVAparelho;
