@@ -885,7 +885,7 @@ function textoComplementar(m){
   return `${pad2(n)} (${extenso(n,true)}) ${pl?'alíquotas':'alíquota'} ${cont}, acondicionada${s} ${pl?'individualmente ':''}em tubo${s} plástico${s}, cônico${s}, transparente${s} e tampado${s}, ${ident}.`}
 /* Objetos sem exame: o texto é montado pelos campos (sugestão editável) ou escrito livremente */
 const OBJETOS=[ // [id, singular, plural, feminino]
-  ['balanca','balança de precisão digital','balanças de precisão digitais',true],['deschavador','deschavador','deschavadores',false],['mochila','mochila','mochilas',true],['bolsa','bolsa','bolsas',true],
+  ['balanca','balança de precisão digital','balanças de precisão digitais',true],['deschavador','triturador de tabaco','trituradores de tabaco',false],['mochila','mochila','mochilas',true],['bolsa','bolsa','bolsas',true],
   ['pochete','pochete','pochetes',true],['sacola','sacola','sacolas',true],['carteira','carteira','carteiras',true],['caixa','caixa','caixas',true],
   ['celular','aparelho celular','aparelhos celulares',false],['estojo','estojo','estojos',false],['recipiente','recipiente','recipientes',false],
   ['pote','pote','potes',false],['prato','prato','pratos',false],['colher','colher','colheres',true],['tesoura','tesoura','tesouras',true],
@@ -1910,7 +1910,7 @@ function itemHTML(m,i){
   const podeResq=!comp&&(m.tipo==='solido'||m.tipo==='vegetal'),rq=podeResq&&resquicio(m);
   if(podeResq)desc=`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="resqChk" data-rr ${rq?'checked':''}> <b>Resquício</b> <small>(porção contendo resquício de material; a massa vai para "Resquício")</small></label></div>`+desc;
   const sup=m.resqSup||'emb';
-  let emb=comp||ehObj(m)||ehResqObj(m)?'':(rq?sel('resqSup','Suporte do resquício','c5',[['emb','Embalagem'],['obj','Objeto (balança, deschavador…)'],['livre','Texto livre']]):'')+(rq&&sup!=='emb'?'':sel('emb','Embalagem','c5',EMBS));
+  let emb=comp||ehObj(m)||ehResqObj(m)?'':(rq?sel('resqSup','Suporte do resquício','c5',[['emb','Embalagem'],['obj','Objeto (balança, triturador de tabaco…)'],['livre','Texto livre']]):'')+(rq&&sup!=='emb'?'':sel('emb','Embalagem','c5',EMBS));
   if(rq&&sup==='obj')emb+=`<div class="c12 hint" style="margin-top:4px">Objeto que serve de suporte ao resquício:</div>`+mk('objQtd','Qtd de objetos','c2','type="number" min="1" inputmode="numeric"')+objCamposHTML(m,i);
   if(rq&&sup==='livre')emb+=`<div class="c12"><label>Suporte (texto livre, entra depois da vírgula)</label><input data-mi="${i}" data-mk="resqSupLivre" value="${esc(m.resqSupLivre)}" placeholder="ex.: aderido às paredes internas de 01 (um) recipiente plástico"></div>`;
   if(!comp&&!ehObj(m)&&!ehResqObj(m)&&!(rq&&sup!=='emb')){
