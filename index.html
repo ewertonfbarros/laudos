@@ -988,7 +988,8 @@ function textoExame(m,separados){ // separados: sem juntar os colorimétricos (c
   if(!partes.length)return'[exames]';
   partes.sort((x,y)=>nivelExame(x)-nivelExame(y)); // da técnica menos complexa para a mais complexa (ordem estável no mesmo nível)
   if(!separados)juntarColorimetricos(partes);
-  const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+' e '+partes[partes.length-1];
+  // vírgula antes do "e" final quando a parte anterior já tem "e": "…de Scott modificado e Fast Blue Salt B, e ao exame de…"
+  const txt=partes.length===1?partes[0]:partes.slice(0,-1).join(', ')+(/\se\s/.test(partes[partes.length-2])?', e ':' e ')+partes[partes.length-1];
   return txt.split(ESPEC).join((caso&&caso.espectrometro)||cfg.espectrometro);
 }
 
