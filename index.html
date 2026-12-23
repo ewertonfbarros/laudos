@@ -209,7 +209,6 @@ aside{background:#f8faff}
 .item{box-shadow:0 1px 3px #0b1f6b14}.item-h{background:#f2f5fd}
 #previewWrap{background:#dfe5f3}
 .dlg-h{border-bottom:3px solid var(--ouro)}.dlg-h h3{color:var(--c)}
-#mnav button.on{color:var(--c);border-top-color:var(--ouro)}
 /* ===== Estatísticas ===== */
 .est-filtro{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}.est-filtro input[type=date]{width:auto}
 .est-pre{display:flex;gap:4px;flex-wrap:wrap}
@@ -260,6 +259,30 @@ aside{background:#f8faff}
   .eq-lista tr[data-eq-ver]{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 4px;border-bottom:1px solid var(--line)}.eq-lista td{padding:0;border:0}
   .eq-num{grid-area:1/1}.eq-data{grid-area:1/2;text-align:right}.eq-quem{grid-area:2/1/3/3}.eq-mun{grid-area:3/1/4/3;color:var(--mut)}.eq-resul{grid-area:4/1}.eq-ver{grid-area:4/2;text-align:right}.eq-mun:empty{display:none}
 }
+/* ===== Botões clicáveis: sempre com cor, para se destacarem do fundo branco =====
+   azul claro = clicável · azul cheio = ação principal ou opção escolhida · vermelho claro = excluir/remover.
+   O amarelo fica reservado para campo pendente e resultado preliminar. */
+:root{--bt:color-mix(in srgb,var(--c) 17%,#fff);--bt-h:color-mix(in srgb,var(--c) 28%,#fff);--bt-l:color-mix(in srgb,var(--c) 55%,#fff);--bt-t:color-mix(in srgb,var(--c) 72%,#000);--bt-x:#fde4e4;--bt-xl:#e59a9d}
+button,button.ghost{background:var(--bt);border-color:var(--bt-l);color:var(--bt-t);font-weight:600}
+button:hover{background:var(--bt-h);border-color:var(--c)}
+button.pri,button.on{background:var(--c);border-color:var(--c);color:#fff}
+button.pri:hover,button.on:hover{background:var(--bt-t)}
+button.danger,#selBar .sb-del,button[data-act="delLaudo"]{background:var(--bt-x);border-color:var(--bt-xl);color:#a81d24}
+button.danger:hover,#selBar .sb-del:hover,button[data-act="delLaudo"]:hover{background:#fbcfd0;border-color:#c0262d;color:#a81d24}
+button:disabled{background:#eceef2;border-color:var(--line);color:var(--mut);cursor:default}
+.drop{background:color-mix(in srgb,var(--c) 9%,#fff);border-color:var(--bt-l);color:var(--bt-t);font-weight:600}
+.drop:hover{background:var(--bt)}
+button.chip.P{background:var(--pos);border-color:var(--pos);color:#fff}
+button.chip.N{background:var(--c);border-color:var(--c);color:#fff}
+button.chip.pre{background:#fff7e0}button.chip.P.pre{color:var(--pos)}button.chip.N.pre{color:var(--neg)}
+button.chip-pre{background:#fffaeb;border-color:var(--ouro);color:#7a5a00}button.chip-pre.on{background:#ffe08a}
+.lacre-ja button:not(.on){background:var(--bt);color:var(--bt-t)}
+.topbar button{background:#fff;border-color:#fff;color:var(--bt-t)}.topbar button:hover{background:var(--bt);border-color:#fff}
+.topbar button.pri:hover{background:#e6bb45;border-color:#e6bb45}
+.eq-abas button{background:var(--bt);color:var(--bt-t);border-radius:8px 8px 0 0}
+.eq-abas button[aria-selected=true]{background:var(--c);color:#fff}.eq-abas button[aria-selected=true] b{color:#fff}
+summary{color:var(--bt-t)}
+input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--bt-l);background:var(--bt);color:var(--bt-t);border-radius:6px;padding:4px 10px;margin-right:8px}
 /* ===== Celular / telas estreitas ===== */
 @media (max-width:860px){
   .topbar{height:auto;flex-wrap:wrap;gap:6px;padding:8px}
@@ -286,8 +309,8 @@ aside{background:#f8faff}
   .addbar select{max-width:100%;flex:1 1 100%}
   input,select,textarea{font-size:16px} /* evita zoom automático no Android/iOS */
   #mnav{display:flex;position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid var(--line);z-index:5}
-  #mnav button{flex:1;border:0;border-radius:0;background:#fff;font-size:13px;color:var(--mut)}
-  #mnav button.on{color:var(--c);font-weight:700;border-top:3px solid var(--c)}
+  #mnav button{flex:1;border:0;border-left:1px solid #fff;border-radius:0;font-size:13px}
+  #mnav button.on{color:#fff;font-weight:700;border-top:3px solid var(--ouro)}
   body[data-view="form"] #form{padding-bottom:70px} /* espaço para o botão de pendências não cobrir o último campo */
   body[data-view="form"] #bPend:not([hidden]){display:block;position:fixed;right:12px;bottom:66px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;font-weight:600;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
 }
@@ -2364,7 +2387,7 @@ function girarFoto(i,k){const f=fotoDe(i,k);if(!f)return;const img=new Image();
 function cortarFoto(f,novaFoto){if(!f)return;const ov=document.createElement('div');ov.id='cortOv';
   ov.innerHTML=`<div class="ct">${novaFoto?'Ajuste o enquadramento da foto (ou use a foto inteira)':'Arraste os cantos para enquadrar a foto'}</div>
     <div class="cx"><img alt=""><div class="cm"><div class="cq"></div></div>${['nw','n','ne','e','se','s','sw','w'].map(h=>`<div class="ch" data-h="${h}"></div>`).join('')}</div>
-    <div class="cb"><button type="button" data-o="x" style="background:#eef1f7;color:#333">${novaFoto?'Usar foto inteira':'Cancelar'}</button><button type="button" data-o="r" style="background:#eef1f7;color:#333">Desfazer seleção</button><button type="button" data-o="ok" style="background:var(--c);color:#fff">✂ Cortar</button></div>`;
+    <div class="cb"><button type="button" data-o="x">${novaFoto?'Usar foto inteira':'Cancelar'}</button><button type="button" data-o="r">Desfazer seleção</button><button type="button" data-o="ok" style="background:var(--c);color:#fff">✂ Cortar</button></div>`;
   document.body.appendChild(ov);const cx=ov.querySelector('.cx'),img=cx.querySelector('img'),q=cx.querySelector('.cq'),hs=[...cx.querySelectorAll('.ch')];
   let r={x:0,y:0,w:1,h:1},W=0,H=0;const MIN=0.05;
   const pos=()=>{q.style.cssText=`left:${r.x*W}px;top:${r.y*H}px;width:${r.w*W}px;height:${r.h*H}px`;
@@ -2736,7 +2759,7 @@ function escolherFoto(i){
     <b style="text-align:center;color:var(--c)">${String(i).startsWith('V')?'Verso do envelope do item '+letra(+String(i).slice(1)):String(i).startsWith('L')?'Foto do lacre do item '+letra(+String(i).slice(1)):'Foto do item '+letra(+i)}</b>
     <button type="button" data-o="cam" style="font-size:17px;padding:14px">📷 Tirar foto com a câmera</button>
     <button type="button" data-o="gal" style="font-size:17px;padding:14px">🖼️ Escolher da galeria</button>
-    <button type="button" data-o="x" class="sec2" style="font-size:16px;padding:12px;background:#eef1f7;color:#333">Cancelar</button></div>`;
+    <button type="button" data-o="x" class="sec2" style="font-size:16px;padding:12px">Cancelar</button></div>`;
   ov.addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b&&e.target!==ov)return;ov.remove();
     if(b&&b.dataset.o==='cam')$(`[data-cam="${i}"]`).click();else if(b&&b.dataset.o==='gal')$(`[data-file="${i}"]`).click()});
   document.body.appendChild(ov)}
