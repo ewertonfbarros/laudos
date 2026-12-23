@@ -923,8 +923,9 @@ window.Nuvem = (() => {
     try { cfg.perito = c.perito || ''; cfg.matricula = c.matricula || ''; html = montarLaudo(c).blocks.map(b => blockHTML(b)).join(''); }
     catch (e) { html = `<p class="hint">Não foi possível montar o laudo: ${esc(e.message)}</p>`; }
     finally { cfg.perito = guard.perito; cfg.matricula = guard.matricula; }
-    box.innerHTML = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="sm" id="eqVoltar">‹ Voltar à lista</button><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></div>
-      <div class="doc" style="--hc:${esc(cfg.cor)};background:#fff;padding:12px 16px;border:1px solid var(--line);border-radius:8px">${html}</div>`;
+    const ident = [String(c.numero || '').trim() && 'Laudo ' + c.numero, String(c.protocolo || '').trim() && 'Protocolo ' + c.protocolo].filter(Boolean).join(' · ') || '(sem número)';
+    box.innerHTML = `<div class="eq-doc-h"><button id="eqVoltar">‹ Voltar</button><span><b>${esc(ident)}</b><br><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></span></div>
+      <div class="doc eq-doc" style="--hc:${esc(cfg.cor)}">${html}</div>`;
     dlgEq.scrollTop = 0;
     box.querySelector('#eqVoltar').onclick = () => { renderEquipe(); dlgEq.scrollTop = rolagem; };
   }
