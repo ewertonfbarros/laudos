@@ -649,11 +649,8 @@ const SUB_EXAME={mda:'mdma',bic:'coc'};
 function textosExames(m,comp){
   const marc=cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
   const exSolv=s=>s.solvente&&!(cfg.exames.some(e=>e.id===s.id)&&!comp&&!!(m.prelim&&m.prelim[s.id]));
-  const idEx=s=>SUB_EXAME[s.id]||(exSolv(s)?'solv':s.id),pre=s=>!comp&&podePrelim(s)&&!!(m.prelim&&m.prelim[s.id]);
-  const ids=[...new Set(marc.map(idEx))];
-  // resultado só preliminar: foi feito apenas o exame de triagem (Categoria C); o infravermelho não entra
-  const semFTIR=t=>String(t).split(/\s+e\s+(?=aos?\s)/).filter(p=>!/infravermelho|ftir/i.test(p)).join(' e ')||t;
-  const tx=ids.map(id=>{const t=(cfg.exames.find(x=>x.id===id)||{}).texto;return t&&marc.filter(s=>idEx(s)===id).every(pre)?semFTIR(t):t}).filter(Boolean);
+  const ids=[...new Set(marc.map(s=>SUB_EXAME[s.id]||(exSolv(s)?'solv':s.id)))];
+  const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
   return tx;
 }
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
@@ -1436,8 +1433,7 @@ function montarLaudo0(c){
    // requisito do SWGDRUG: em cada material, uma técnica de Categoria "A" e ao menos mais uma técnica (GC-MS e LC-MS/MS já contam como duas)
    const ok=T2.length>0&&T2.every(x=>(x.ftir||x.gcms||x.lcms)&&(+x.cor+x.ccd+x.ftir+2*x.gcms+2*x.lcms)>=2);
    if(usa('ftir')||usa('gcms')||usa('lcms')){const lista=it.length>1?it.slice(0,-1).join(', ')+', e '+it[it.length-1]:it[0];
-     const pl=defs.length>1,cita=mats.some(temPrelim); // com material só preliminar no laudo, cita quais tiveram exame definitivo
-     P([T('No presente caso, '+(pl?'os ':'o ')+(cita?(pl?'Materiais ':'Material '):(pl?'materiais':'material'))),...(cita?listaRuns(defs.map(i=>L[i])):[]),T((pl?' foram submetidos ':' foi submetido ')+lista+(ok?', atendendo aos requisitos mínimos de identificação recomendados pelo SWGDRUG.':'.'))],{ind:'first'})}}
+     P('No presente caso, '+(defs.length>1?'os materiais foram submetidos ':'o material foi submetido ')+lista+(ok?', atendendo aos requisitos mínimos de identificação recomendados pelo SWGDRUG.':'.'),{ind:'first'})}}
   P('Nos termos do artigo 1º, parágrafo único, da Lei nº 11.343/2006, consideram-se como drogas as substâncias ou os produtos capazes de causar dependência, assim especificados em lei ou relacionados em listas atualizadas periodicamente pelo Poder Executivo da União. Conforme o artigo 66 da mesma lei, até que seja atualizada a terminologia da lista mencionada, denominam-se drogas as substâncias entorpecentes, psicotrópicas, precursoras e outras sob controle especial da Portaria SVS/MS nº 344, de 12 de maio de 1998.',{ind:'first'});
   {const pre=mats.map((m,i)=>temPrelim(m)?L[i]:'').filter(Boolean);
    if(pre.length){const pl=pre.length>1,plS=pl||cfg.subs.filter(s=>ehPrelim(mats[L.indexOf(pre[0])],s)).length>1; // 2+ substâncias preliminares: plural
