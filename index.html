@@ -649,8 +649,11 @@ const SUB_EXAME={mda:'mdma',bic:'coc'};
 function textosExames(m,comp){
   const marc=cfg.subs.filter(s=>m.res&&(m.res[s.id]==='P'||m.res[s.id]==='N'));
   const exSolv=s=>s.solvente&&!(cfg.exames.some(e=>e.id===s.id)&&!comp&&!!(m.prelim&&m.prelim[s.id]));
-  const ids=[...new Set(marc.map(s=>SUB_EXAME[s.id]||(exSolv(s)?'solv':s.id)))];
-  const tx=ids.map(id=>(cfg.exames.find(x=>x.id===id)||{}).texto).filter(Boolean);
+  const idEx=s=>SUB_EXAME[s.id]||(exSolv(s)?'solv':s.id),pre=s=>!comp&&podePrelim(s)&&!!(m.prelim&&m.prelim[s.id]);
+  const ids=[...new Set(marc.map(idEx))];
+  // resultado só preliminar: foi feito apenas o exame de triagem (Categoria C); o infravermelho não entra
+  const semFTIR=t=>String(t).split(/\s+e\s+(?=aos?\s)/).filter(p=>!/infravermelho|ftir/i.test(p)).join(' e ')||t;
+  const tx=ids.map(id=>{const t=(cfg.exames.find(x=>x.id===id)||{}).texto;return t&&marc.filter(s=>idEx(s)===id).every(pre)?semFTIR(t):t}).filter(Boolean);
   return tx;
 }
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
@@ -1315,37 +1318,37 @@ function montarLaudo0(c){
   H(4,'EXAMES REALIZADOS');
   // complementar: material só com exames adicionais (ex.: NBOMe só por GC-MS) não tem frase própria; o GC-MS sai sem "ainda"
   const soAdic=new Set(comp?mats.map((m,i)=>!ehObj(m)&&textoExame(m)==='[exames]'&&aliqsDe(m).some((_,k)=>exAliq(m,k,c).length)?i:-1).filter(i=>i>=0):[]);
-  const gE=[];mats.forEach((m,i)=>{if(ehObj(m)||semEx(m)||soAdic.has(i))return;const t=textoExame(m),ro=ehResqObj(m),ra=ro&&nAliqDe(m)>1,pt=ehPlanta(m);let g=gE.find(x=>x.t===t&&!!x.ro===ro&&!!x.ra===ra&&!!x.pt===pt);if(!g)gE.push(g={t,l:[],ro,ra,pt});g.l.push(L[i])});
-  // resquício em objeto: "Os resquícios do Material “A” foram submetidos…" / "…apresentaram resultado…"
-  const sujResq=l=>({pa:true,ro:true,runs:[T(l.length>1?'Os resquícios dos Materiais ':'Os resquícios do Material '),...listaRuns(l)]});
-  // resquício em objeto com 2+ alíquotas: "As 02 (duas) alíquotas de resquícios do Material “A” foram submetidas…"
-  const sujResqAl=l=>{const r=[];l.forEach((x,k)=>{const n=nAliqDe(mats[L.indexOf(x)]);if(k)r.push(T(k===l.length-1?' e ':', '));
-      const t=`as ${pad2(n)} (${extenso(n,true)}) alíquotas de resquícios do Material `;r.push(T(k?t:t.charAt(0).toUpperCase()+t.slice(1)),...listaRuns([x]))});
-    return{pa:true,runs:r}};
+  const gE=[];mats.forEach((m,i)=>{if(ehObj(m)||semEx(m)||soAdic.has(i))return;const t=textoExame(m);let g=gE.find(x=>x.t===t);if(!g)gE.push(g={t,l:[]});g.l.push(L[i])});
   const nAl=l=>l.reduce((a,x)=>{const m=mats[L.indexOf(x)];return a+(comp?aliqsDe(m).length:nAliqDe(m))},0);
   const sujeito=l=>{const pa=nAl(l)>1,pm=l.length>1;return{pa,runs:[T((pa?'As alíquotas ':'A alíquota ')+(pm?'dos Materiais ':'do Material ')),...listaRuns(l)]}};
-  // modo padrão: informa o nº de alíquotas de cada material (amostragem hipergeométrica)
-  const sujeitoNum=l=>{const r=[];l.forEach((x,k)=>{const n=nAliqDe(mats[L.indexOf(x)]);
-      if(k)r.push(T(k===l.length-1?' e ':', '));
-      const t=n>1?`as ${pad2(n)} (${extenso(n,true)}) alíquotas do Material `:'a alíquota do Material ';
-      r.push(T(k?t:t.charAt(0).toUpperCase()+t.slice(1)),...listaRuns([x]))});
-    return{pa:nAl(l)>1,runs:r}};
+  // partes do sujeito (listas de runs) em enumeração: "x, y e z", com inicial maiúscula na primeira
+  const enumRuns=ps=>ps.flatMap((p,k)=>[...(k?[T(k===ps.length-1?' e ':', ')]:[]),...p]);
+  const maiusc=rs=>[{...rs[0],text:rs[0].text.charAt(0).toUpperCase()+rs[0].text.slice(1)},...rs.slice(1)];
+  // modo padrão: informa o nº de alíquotas de cada material (amostragem hipergeométrica); resquício em objeto com 2+: "alíquotas de resquícios"
+  const parteNum=x=>{const m=mats[L.indexOf(x)],n=nAliqDe(m);
+    return[T(n>1?`as ${pad2(n)} (${extenso(n,true)}) alíquotas ${ehResqObj(m)?'de resquícios ':''}do Material `:'a alíquota do Material '),...listaRuns([x])]};
   // planta in natura: ", constituídas por fragmentos de folhas e inflorescências coletados dos espécimes vegetais e previamente secas em estufa,"
   const apPlanta=(l,pa)=>{const ms=l.map(x=>mats[L.indexOf(x)]),nE=ms.reduce((a,m)=>a+Math.max(1,parseInt(m.qtd)||1),0),fa=pa?'as':'a';
     return[T(`, constituíd${fa} por fragmentos de folhas${ms.every(plInflor)?' e inflorescências':''} coletados ${nE>1?'dos espécimes vegetais':'do espécime vegetal'} e previamente sec${fa} em estufa,`)]};
-  gE.forEach(g=>{const sj=g.ra?sujResqAl(g.l):g.ro?sujResq(g.l):comp?sujeito(g.l):sujeitoNum(g.l);P([...sj.runs,...(g.pt?apPlanta(g.l,sj.pa):[]),T(sj.ro?' foram submetidos ':sj.pa?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
+  // materiais com os mesmos exames saem num só parágrafo: alíquotas, depois resquícios em objeto ("os resquícios dos Materiais…") e, por último, plantas
+  gE.forEach(g=>{const mt=x=>mats[L.indexOf(x)],pl=g.l.filter(x=>ehPlanta(mt(x))),re=g.l.filter(x=>ehResqObj(mt(x))&&nAliqDe(mt(x))<=1),al=g.l.filter(x=>!pl.includes(x)&&!re.includes(x));
+    const partes=l=>!l.length?[]:comp?[sujeito(l).runs]:l.map(parteNum);
+    const ps=partes(al);if(re.length)ps.push([T(re.length>1?'os resquícios dos Materiais ':'os resquícios do Material '),...listaRuns(re)]);
+    const runs=enumRuns(ps);
+    if(pl.length)runs.push(...(ps.length?[T(', bem como ')]:[]),...enumRuns(pl.map(parteNum)),...apPlanta(pl,nAl(pl)>1));
+    P([...maiusc(runs),T(re.length?' foram submetidos ':nAl(g.l)>1?' foram submetidas ':' foi submetida '),T(g.t+'.')],{ind:'first'})});
   if(comp){ // exames adicionais (CCD, GC-MS, LC-MS/MS) marcados por alíquota
-    const inteiros=[],parciais=[]; // material com todas as alíquotas iguais entra junto com outros materiais; senão, alíquotas listadas
-    mats.forEach((m,i)=>{if(ehObj(m))return;const A=aliqsDe(m),gs=[];
+    const gA=[]; // mesmos exames adicionais = um só parágrafo; material com todas as alíquotas iguais entra inteiro, senão as alíquotas são listadas
+    mats.forEach((m,i)=>{if(ehObj(m))return;const A=aliqsDe(m),gs=[],sb=soAdic.has(i);
       A.forEach((_,k)=>{const ex=exAliq(m,k,c);if(!ex.length)return;const key=ex.join('+');let g=gs.find(x=>x.key===key);if(!g)gs.push(g={key,al:[]});g.al.push(k)});
-      const sb=soAdic.has(i);
-      if(gs.length===1&&gs[0].al.length===A.length){let g=inteiros.find(x=>x.key===gs[0].key&&x.sb===sb);if(!g)inteiros.push(g={key:gs[0].key,l:[],i,sb});g.l.push(L[i])}
-      else gs.forEach(g=>parciais.push({key:g.key,i,sb,al:g.al.map(k=>rotAliq(L[i],k,A.length))}))});
+      gs.forEach(x=>{let g=gA.find(y=>y.key===x.key&&y.sb===sb);if(!g)gA.push(g={key:x.key,sb,l:[],pc:[]});
+        if(x.al.length===A.length)g.l.push(L[i]);else g.pc.push({x:L[i],al:x.al.map(k=>rotAliq(L[i],k,A.length))})})});
     const txEx=key=>{const t=key.split('+').map(id=>EX_ADIC.find(x=>x.id===id).texto);return t.length>1?t.slice(0,-1).join(', ')+' e '+t[t.length-1]:t[0]};
-    [...inteiros,...parciais].sort((x,y)=>x.i-y.i).forEach(g=>{ // na ordem dos materiais
-      const ai=g.sb?' ':', ainda, ';
-      if(g.l){const sj=sujeito(g.l);P([...sj.runs,T((sj.pa?' foram submetidas':' foi submetida')+ai),T(txEx(g.key)+'.')],{ind:'first'});return}
-      const pa=g.al.length>1;P([T((pa?'As alíquotas ':'A alíquota ')+juntar(g.al)+' do Material '),...listaRuns([L[g.i]]),T((pa?' foram submetidas':' foi submetida')+ai),T(txEx(g.key)+'.')],{ind:'first'})})}
+    gA.forEach(g=>{ // na ordem dos materiais
+      const ps=g.pc.map(p=>[T((p.al.length>1?'as alíquotas ':'a alíquota ')+juntar(p.al)+' do Material '),...listaRuns([p.x])]);
+      if(g.l.length){const r=sujeito(g.l).runs;ps.unshift([{...r[0],text:r[0].text.charAt(0).toLowerCase()+r[0].text.slice(1)},...r.slice(1)])}
+      const pa=ps.length>1||(g.l.length?nAl(g.l):g.pc[0].al.length)>1;
+      P([...maiusc(enumRuns(ps)),T((pa?' foram submetidas':' foi submetida')+(g.sb?' ':', ainda, ')),T(txEx(g.key)+'.')],{ind:'first'})})}
   mats.forEach((m,i)=>{if(!semEx(m))return;const n=nAliqDe(m);
     P([T('O Material '),...listaRuns([L[i]]),T(' não foi submetido a exames preliminares, uma vez que não há técnica de triagem aplicável ao tipo de material questionado, '+(m.encTodo?'tendo sido integralmente encaminhado para exame complementar.':n>1?`tendo sido separadas ${pad2(n)} (${extenso(n,true)}) alíquotas para exame complementar.`:'tendo sido separada uma alíquota para exame complementar.'))],{ind:'first'})});
   {const oj=mats.map((m,i)=>ehObj(m)&&m.objJust!==false?L[i]:'').filter(Boolean);
@@ -1433,7 +1436,8 @@ function montarLaudo0(c){
    // requisito do SWGDRUG: em cada material, uma técnica de Categoria "A" e ao menos mais uma técnica (GC-MS e LC-MS/MS já contam como duas)
    const ok=T2.length>0&&T2.every(x=>(x.ftir||x.gcms||x.lcms)&&(+x.cor+x.ccd+x.ftir+2*x.gcms+2*x.lcms)>=2);
    if(usa('ftir')||usa('gcms')||usa('lcms')){const lista=it.length>1?it.slice(0,-1).join(', ')+', e '+it[it.length-1]:it[0];
-     P('No presente caso, '+(defs.length>1?'os materiais foram submetidos ':'o material foi submetido ')+lista+(ok?', atendendo aos requisitos mínimos de identificação recomendados pelo SWGDRUG.':'.'),{ind:'first'})}}
+     const pl=defs.length>1,cita=mats.some(temPrelim); // com material só preliminar no laudo, cita quais tiveram exame definitivo
+     P([T('No presente caso, '+(pl?'os ':'o ')+(cita?(pl?'Materiais ':'Material '):(pl?'materiais':'material'))),...(cita?listaRuns(defs.map(i=>L[i])):[]),T((pl?' foram submetidos ':' foi submetido ')+lista+(ok?', atendendo aos requisitos mínimos de identificação recomendados pelo SWGDRUG.':'.'))],{ind:'first'})}}
   P('Nos termos do artigo 1º, parágrafo único, da Lei nº 11.343/2006, consideram-se como drogas as substâncias ou os produtos capazes de causar dependência, assim especificados em lei ou relacionados em listas atualizadas periodicamente pelo Poder Executivo da União. Conforme o artigo 66 da mesma lei, até que seja atualizada a terminologia da lista mencionada, denominam-se drogas as substâncias entorpecentes, psicotrópicas, precursoras e outras sob controle especial da Portaria SVS/MS nº 344, de 12 de maio de 1998.',{ind:'first'});
   {const pre=mats.map((m,i)=>temPrelim(m)?L[i]:'').filter(Boolean);
    if(pre.length){const pl=pre.length>1,plS=pl||cfg.subs.filter(s=>ehPrelim(mats[L.indexOf(pre[0])],s)).length>1; // 2+ substâncias preliminares: plural
