@@ -62,11 +62,11 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .item-h .sp{flex:1}
 /* material visível fixo no topo da edição (aparece quando o cabeçalho do material sai da tela) */
 #matFixo{position:sticky;top:-14px;height:0;z-index:4} /* -padding do #form: a faixa encosta no topo da área de edição */
-#matFixo .mf{position:absolute;left:0;right:0;top:0;display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:1px 8px;padding:6px 10px;background:#fff;border:1px solid var(--c);border-radius:0 0 10px 10px;box-shadow:0 2px 8px #0b1f6b2e;font-size:13px;white-space:nowrap;overflow:hidden}
+#matFixo .mf{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:6px 10px;background:#fff;border:1px solid var(--c);border-radius:0 0 10px 10px;box-shadow:0 2px 8px #0b1f6b2e;font-size:13px;white-space:nowrap;overflow:hidden}
 #matFixo .mf[hidden]{display:none}
-#matFixo .letra{grid-row:1/3;font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
-#matFixo .mf span{overflow:hidden;text-overflow:ellipsis}
-#matFixo .mf .prot{grid-column:2/4} /* protocolo na segunda linha, para não cortar a massa */
+#matFixo .letra{flex:none;font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
+#matFixo .inf{flex:1;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:1px 16px} /* massa e protocolo na mesma linha; se não couber, o protocolo desce */
+#matFixo .inf span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .item-b{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:10px}
 .fotos{display:flex;flex-direction:column;gap:6px}
 .drop{border:2px dashed var(--line);border-radius:8px;min-height:110px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;color:var(--mut);cursor:pointer;padding:6px}
@@ -2184,16 +2184,15 @@ function aoMudarVegTipo(m){const t=vegTipo(m);delete m.tonalidadees;m.tonalidade
   if(t==='mescl'){m.semExame=false;m.exame='mac';m.res={mac:'P',coc:'P'};m.prelim={};if(!coresDe(m,'mesTon').length)m.mesTon='esbranquiçada';if(!m.forma)m.forma='pó'} // mesclado: maconha + cocaína
   else if(t===''||t==='hax'){m.semExame=false;m.exame='mac';m.res={mac:'P'};m.prelim={}} // haxixe: mesmos exames e resultado da maconha
   else{m.exame='';m.res={};m.prelim={};m.subIdent='';m.exPad={};m.encComp=false;m.semExame=t==='cog'}} // cogumelo: sem exame no plantão (vai ao complementar)
-const TIPO_CURTO={mescl:'Mesclado',hax:'Haxixe',cog:'Cogumelo',outra:'Outra erva',planta:'Planta in natura',resqobj:'Resquício em objeto',solido:'Sólido',vegetal:'Vegetal',comprimido:'Comprimido',microselo:'Microselo',liquido:'Líquido',objeto:'Objeto',livre:'Descrição livre'};
 function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);return 'Objeto'+(objModo(m)!=='livre'&&o?': '+o[1]:'')}
-  const p=[TIPO_CURTO[vegTipo(m)||m.tipo]||''];
+  const p=[];
   if(ehComp()){const A=aliqsDe(m),v=A.map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));p.push(A.length+' alíquota(s)');if(v.length)p.push('massa '+fmtMassa(v.reduce((a,b)=>a+b,0),'g'))}
   else if(ehSelo(m)){const k=contaSelo(m);p.push(k.n+(k.n>1?' unidades':' unidade'));p.push('devolvidas '+Math.max(0,k.dev))}
   else if(ehPlanta(m)){const n=Math.max(1,parseInt(m.qtd)||1);p.push(n+(n>1?' espécimes':' espécime'))}
   else if(!resquicio(m)){const a=parseNum(m.massa),b=parseNum(m.massaDev),vol=liqVol(m),u=vol?uVol(m):(m.unid==='kg'?'kg':'g'),f=x=>vol?fmtVol(x,u):fmtMassa(x,u);
     p.push(isNaN(a)?(vol?'volume não informado':'massa não informada'):(vol?'volume ':'massa ')+f(a));if(!semDev(m)&&!isNaN(b))p.push('devolução '+f(b))}
   else p.push('resquício');
-  return p.filter(Boolean).join(' · ')}
+  const t=p.join(' · ');return t.charAt(0).toUpperCase()+t.slice(1)}
 let _mfRaf=0;
 function atualizarMatFixo(){_mfRaf=0;const bar=F.querySelector('#matFixo .mf');if(!bar||!caso)return;
   const topo=F.getBoundingClientRect().top;let achado=null;
@@ -2202,7 +2201,7 @@ function atualizarMatFixo(){_mfRaf=0;const bar=F.querySelector('#matFixo .mf');i
   if(!achado){bar.hidden=true;return}
   const i=+achado.dataset.item,m=caso.materiais[i];if(!m){bar.hidden=true;return}
   const prot=String(caso.protocolo||'').trim();
-  const h=`<b class="letra">${letra(i)}</b><b>Material “${letra(i)}”</b><span>${esc(matFixoTxt(m))}</span><span class="prot">${prot?`Protocolo <b>${esc(prot)}</b>`:'Protocolo não informado'}</span>`;
+  const h=`<b class="letra">${letra(i)}</b><div class="inf"><span>${esc(matFixoTxt(m))}</span><span class="prot">${prot?`Protocolo <b>${esc(prot)}</b>`:'Protocolo não informado'}</span></div>`;
   if(bar.innerHTML!==h)bar.innerHTML=h;bar.hidden=false}
 const agendarMatFixo=()=>{if(!_mfRaf)_mfRaf=requestAnimationFrame(atualizarMatFixo)};
 F.addEventListener('scroll',agendarMatFixo,{passive:true});
