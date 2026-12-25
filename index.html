@@ -47,7 +47,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .bal-auto{padding:7px 9px;border:1px dashed var(--line);border-radius:6px;font-size:13px;background:#f8faff}.bal-auto small{color:var(--mut)}
 #selBar .sb-top{display:flex;align-items:center;gap:6px}#selBar .sb-top b{flex:1;font-size:13px;white-space:nowrap}
 #selBar .sb-bts{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px 6px;align-items:center}#selBar .sb-bts span{font-size:12px;color:var(--mut)}#selBar .sb-bts button{white-space:nowrap}#selBar .sb-del{grid-column:span 2}#selBar .sb-del,[data-act="delLaudo"]{color:#c0262d}
-#form{overflow:auto;padding:14px;min-height:0}
+#form{overflow:auto;padding:14px;min-height:0;scroll-padding-top:56px} /* scroll-padding: o campo focado não fica atrás da faixa do topo */
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .card>h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .card>h2 .sp{flex:1}
@@ -60,7 +60,7 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .item-h .letra{font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
 .item-h select{width:auto;max-width:330px}
 .item-h .sp{flex:1}
-/* material visível fixo no topo da edição (aparece quando o cabeçalho do material sai da tela) */
+/* faixa fixa no topo da edição: protocolo do laudo (quando o campo sai da tela) e, nos materiais, a letra e a massa do que está na tela */
 #matFixo{position:sticky;top:-14px;height:0;z-index:4} /* -padding do #form: a faixa encosta no topo da área de edição */
 #matFixo .mf{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:6px 10px;background:#fff;border:1px solid var(--c);border-radius:0 0 10px 10px;box-shadow:0 2px 8px #0b1f6b2e;font-size:13px;white-space:nowrap;overflow:hidden}
 #matFixo .mf[hidden]{display:none}
@@ -2176,7 +2176,7 @@ function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não pa
     m.exame='';m.res={}; /* nenhum resultado pré-marcado: o perito seleciona */if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
 
 const F=$('#form');
-// Material visível fixo no topo: ao rolar, mostra a letra e a massa do material que está na tela e o protocolo do laudo (o cabeçalho do item some ao rolar)
+// Faixa fixa no topo: o protocolo aparece quando o campo dele sai da tela; nos materiais, junto com a letra e a massa do material que está na tela
 // Tipo do material vegetal: tonalidade, "constituído por", estado e resultados padrão de cada um
 function aoMudarVegTipo(m){const t=vegTipo(m);delete m.tonalidadees;m.tonalidade=VEG_TON[t];
   if(Object.values(VEG_CONSTIT).includes(String(m.constituicao||'').trim()))m.constituicao=t?'':CONSTIT; // texto padrão de outro tipo: troca
@@ -2195,13 +2195,13 @@ function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);re
   const t=p.join(' · ');return t.charAt(0).toUpperCase()+t.slice(1)}
 let _mfRaf=0;
 function atualizarMatFixo(){_mfRaf=0;const bar=F.querySelector('#matFixo .mf');if(!bar||!caso)return;
-  const topo=F.getBoundingClientRect().top;let achado=null;
-  for(const el of F.querySelectorAll('#itens>.item')){const r=el.getBoundingClientRect();if(r.top>=topo)break; // cabeçalho ainda visível: não precisa da faixa
-    if(r.bottom>topo+40){achado=el;break}}
-  if(!achado){bar.hidden=true;return}
-  const i=+achado.dataset.item,m=caso.materiais[i];if(!m){bar.hidden=true;return}
-  const prot=String(caso.protocolo||'').trim();
-  const h=`<b class="letra">${letra(i)}</b><div class="inf"><span>${esc(matFixoTxt(m))}</span><span class="prot">${prot?`Protocolo <b>${esc(prot)}</b>`:'Protocolo não informado'}</span></div>`;
+  const topo=F.getBoundingClientRect().top,lim=topo+20;let achado=null;
+  const campo=F.querySelector('[data-prot="num"]');
+  if(campo&&campo.getBoundingClientRect().bottom>topo){bar.hidden=true;return} // campo do protocolo ainda na tela: não precisa da faixa
+  for(const el of F.querySelectorAll('#itens>.item')){if(el.getBoundingClientRect().top>=lim)break;achado=el} // último material que já chegou à faixa
+  if(achado&&achado.nextElementSibling===null&&achado.getBoundingClientRect().bottom<=lim)achado=null; // já passou do último material
+  const i=achado?+achado.dataset.item:-1,m=caso.materiais[i],prot=String(caso.protocolo||'').trim();
+  const h=`${m?`<b class="letra">${letra(i)}</b>`:''}<div class="inf">${m?`<span>${esc(matFixoTxt(m))}</span>`:''}<span class="prot">${prot?`Protocolo <b>${esc(prot)}</b>`:'Protocolo não informado'}</span></div>`;
   if(bar.innerHTML!==h)bar.innerHTML=h;bar.hidden=false}
 const agendarMatFixo=()=>{if(!_mfRaf)_mfRaf=requestAnimationFrame(atualizarMatFixo)};
 F.addEventListener('scroll',agendarMatFixo,{passive:true});
