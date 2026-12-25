@@ -2492,7 +2492,8 @@ $('#lista').addEventListener('contextmenu',e=>{const it=e.target.closest('[data-
 $('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-id]');if(!it)return;
   if(toqueLongo&&toqueLongo.feito){toqueLongo=null;return} // fim do toque longo: não abre nem desmarca
   if(selecao){alternarSelecao(it.dataset.id);return}
-  if(it.dataset.id!==caso.id)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form')});
+  const outro=it.dataset.id!==caso.id;if(outro)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form');
+  if(outro){$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}}); // outro laudo abre no topo da aba Editar
 $('#selBar').addEventListener('click',e=>{const b=e.target.closest('[data-sel]');if(!b||!selecao)return;const a=b.dataset.sel;
   if(a==='sair')return sairSelecao();
   if(a==='excluir'){const ids=ordemLaudos().filter(x=>selecao.has(x.id));if(!ids.length)return;
