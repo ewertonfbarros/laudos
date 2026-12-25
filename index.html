@@ -1516,7 +1516,7 @@ function montarLaudo0(c){
     const b=rqo.length?[T((pq?'os objetos ':'o objeto ')+(rqo.length>1?'dos Materiais ':'do Material ')),...listaRuns(rqo),T(pq?', dos quais foram coletados os resquícios':', do qual foram coletados os resquícios')]:[];
     return a.length&&b.length?[...a,T(' e '),...b]:[...a,...b]};
   // embalagens secundárias (mochila, bolsa…): objetos, sempre devolvidos — "a mochila de cor preta, na qual se encontravam os Materiais “A” e “B”"
-  const gDev=gruposE.filter(g=>g.e.dev); // embalagem marcada "não devolvida": vai para a frase de descarte, mais abaixo
+  const gDev=gruposE.filter(g=>g.e.dev); // embalagem marcada "não devolvida": não é citada no item 8
   const embD=gDev.map(g=>[T(g.e.def+', '+g.e.naQual+(g.ids.length>1?' se encontravam os Materiais ':' se encontrava o Material ')),...listaRuns(g.ids.map(j=>L[j]))]);
   const embRuns=embD.flatMap((r,k)=>k?[T(k===embD.length-1?', e ':', '),...r]:r);
   if(dev.length||objs.length||rso.length||seloD.length||embD.length){
@@ -1555,8 +1555,6 @@ function montarLaudo0(c){
   // planta in natura: o recipiente (vaso…) é descartado — "Os vasos do Material “A”, nos quais se encontravam os espécimes vegetais, foram descartados."
   mats.forEach((m,i)=>{if(!ehPlanta(m)||!plRecipDe(m))return;const n=Math.max(1,parseInt(m.qtd)||1),v=plIndiv(m),[sg,pv,fem]=plRecipNome(m),nome=(rec=>rec==='garrafa'?(v?'garrafas':'garrafa'):rec==='copo'?(v?'copos':'copo'):rec==='saco'?(v?'sacos':'saco'):v?pv:sg)(plRecipDe(m)),o=fem?'a':'o';
     P([T(`${v?(fem?'As ':'Os '):(fem?'A ':'O ')}${nome} do Material `),...listaRuns([L[i]]),T(`, n${o}${v?'s':''} qua${v?'is':'l'} se ${n>1?'encontravam os espécimes vegetais':'encontrava o espécime vegetal'}, ${v?'foram descartad'+o+'s':'foi descartad'+o}.`)],{ind:'first'})});
-  // embalagem secundária não devolvida: "O saco plástico de cor preta, no qual se encontravam os Materiais “A” e “B”, foi descartado."
-  gruposE.filter(g=>!g.e.dev).forEach(g=>P([T(cap1(g.e.def)+', '+g.e.naQual+(g.ids.length>1?' se encontravam os Materiais ':' se encontrava o Material ')),...listaRuns(g.ids.map(j=>L[j])),T(`, foi descartad${g.e.g==='m'?'o':'a'}.`)],{ind:'first'}));
   const encL=[];mats.forEach((m,i)=>{if(encComp(m))encL.push(L[i])});
   if(encL.length){
     const pl=encL.length>1,lac=String(c.lacreEncComp||'').trim(),prot=String(c.protComp||'').trim();
@@ -2119,7 +2117,7 @@ function emb2FechHTML(m,i){const sel=(k,lab,cls,arr)=>`<div class="${cls}"><labe
   if(f==='livre')h+=`<div class="c12"><label>Fechamento (texto livre, entra depois de "fechado(a) por")</label><input data-mi="${i}" data-mk="emb2FechLivre" value="${esc(m.emb2FechLivre||'')}" placeholder="ex.: elástico de borracha de cor amarela" autocomplete="off"></div>`;
   return h}
 // devolução: último campo da embalagem secundária (pedido do Ewerton)
-const emb2DevHTML=(m,i)=>`<div class="c6"><label>Ao final, a embalagem secundária é</label><select data-mi="${i}" data-mk="emb2Dev" data-rr>${opt([['sim','devolvida com o laudo'],['nao','não devolvida (descartada)']],m.emb2Dev||'')}</select></div>`;
+const emb2DevHTML=(m,i)=>`<div class="c6"><label>Ao final, a embalagem secundária é</label><select data-mi="${i}" data-mk="emb2Dev" data-rr>${opt([['sim','devolvida com o laudo'],['nao','não devolvida (não citada no item 8)']],m.emb2Dev||'')}</select></div>`;
 function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const chk=i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="emb2Igual" data-rr ${igual?'checked':''}> mesma embalagem secundária do item anterior</label>`:'';
   if(igual)return`<div class="c12"><label>Embalagem secundária <small style="font-weight:400">(opcional)</small></label>${chk}<div class="hint">Dados e foto da embalagem: ficam no primeiro item dela.</div></div>`;
