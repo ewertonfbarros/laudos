@@ -958,8 +958,7 @@ function descConteudo(m){
   if(m.tipo==='planta')return 'material vegetal in natura';
   if(ehSelo(m)){const c=corSelo(m);return `microselo de papel do tipo mata-borrão${c?', '+c:''}`}
   return `material ${tonTxt(m)}, na forma de ${m.forma||'___'}`}
-function textoComplementar(m){
-  const i=Math.max(0,caso.materiais.indexOf(m)),L=letra(i);
+function textoComplementar(m,L=letra(Math.max(0,caso.materiais.indexOf(m)))){
   const A=aliqsDe(m),n=A.length,pl=n>1,s=pl?'s':'';
   const rots=A.map((_,k)=>rotAliq(L,k,n)),ids=A.map(a=>(a.id||'').trim()),com=ids.filter(Boolean).length;
   let ident;
@@ -999,7 +998,8 @@ function textoObjetoCampos(m,n){const o=OBJETOS.find(x=>x[0]===m.objNome);
   if(m.objNome==='balanca'&&m.objOper)p.push(`${m.objOper==='nao'?'não ':''}${n>1?'operantes':'operante'} no momento dos exames`); // só balança; sem informar = texto de antes
   if(comp)p.push(comp);
   return p.join(', ')+'.'}
-const textoMaterial=m=>{if(m.override&&m.textoManual.trim())return m.textoManual.trim();const t=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
+const textoMaterial=(m,L)=>{ // L = letra do material; sem ela, procura no laudo aberto
+  if(m.override&&m.textoManual.trim())return m.textoManual.trim();const t=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m,L):textoGerado(m);
   const ind=semEx(m)?String(m.indicacao||'').trim().replace(/[."“”]+$/,'').replace(/^["“]/,''):'';return ind?t.replace(/\.?$/,`. Consta na embalagem a inscrição “${ind}”.`):t};
 // Material sem resultado positivo: pode ter a substância informada à mão e ser encaminhado a exame complementar
 // Resquício: sem massa inicial e sem devolução; a contraprova fica armazenada (como os itens sem devolução)
@@ -1244,7 +1244,7 @@ function montarLaudo0(c){
   // conjunto de itens cuja Obs. sai junta: mesmo lacre; sem lacre, mesma embalagem secundária
   const unidade=i=>{if(lacres[i])return grupoL(i);const g=grpE(i);return g?g.ids.filter(j=>!lacres[j]):[i]};
   mats.forEach((m,i)=>{
-    const runs=[Bd(`Material “${L[i]}”.`),...String('  '+textoMaterial(m)).split(/(in natura)/).filter(Boolean).map(x=>x==='in natura'?It(x):T(x))]; // in natura em itálico
+    const runs=[Bd(`Material “${L[i]}”.`),...String('  '+textoMaterial(m,L[i])).split(/(in natura)/).filter(Boolean).map(x=>x==='in natura'?It(x):T(x))]; // in natura em itálico
     // referência às figuras do material no fim do parágrafo: "… (Figura 1)." / "(Figuras 2 e 3)." / "(Figuras 4 a 6)."
     // cada foto é uma figura (número próprio), mas as fotos do material saem lado a lado com uma legenda só
     const nf=cfg.incluirFotos?(m.fotos||[]).length:0;
