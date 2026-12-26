@@ -128,7 +128,7 @@ function acessoDe_(email) {
 function gravarAcesso_(email, campos) {
   const a = abaAutorizados_(), l = linhasAutorizados_().filter(function (x) { return x.email === email; })[0];
   const o = Object.assign({ email: email, nome: '', situacao: '', pedidoEm: 0, decididoEm: 0, decididoPor: '' }, l || {}, campos);
-  const vals = [o.email, o.nome, o.situacao, o.pedidoEm, o.decididoEm, o.decididoPor];
+  const vals = [o.email, o.nome, o.situacao, o.pedidoEm, o.decididoEm, o.decididoPor].map(celula_);
   if (l) a.getRange(l.linha, 1, 1, vals.length).setValues([vals]); else a.appendRow(vals);
   CacheService.getScriptCache().remove('acesso:' + email);
   return o;
@@ -185,10 +185,22 @@ function ler_(u, d) {
   return { existe: true, excluido: false, atualizadoEm: l.atualizadoEm, caso: caso };
 }
 
+// No laudo, cada imagem é a referência "@foto:<hash>" ou a própria imagem em base64; qualquer outra coisa é recusada.
+function conferirImagens_(o, nivel) {
+  if (!o || typeof o !== 'object') return;
+  if (nivel > 20) throw new Error('laudo inválido');
+  Object.keys(o).forEach(function (k) {
+    const v = o[k];
+    if (k === 'src' && v && !(typeof v === 'string' && (/^@foto:[0-9a-f]{40}$/.test(v) || (/^data:image\/[a-z0-9.+-]+;base64,/i.test(v) && !/[^A-Za-z0-9+\/=]/.test(v.slice(v.indexOf(',') + 1)))))) throw new Error('laudo inválido: imagem não reconhecida');
+    if (v && typeof v === 'object') conferirImagens_(v, nivel + 1);
+  });
+}
+
 /* Grava o laudo do próprio perito. Vale o mais novo (atualizadoEm); a versão que perde fica em "versoes". */
 function salvar_(u, d) {
   const id = idValido_(d.id), caso = d.caso;
   if (!caso || typeof caso !== 'object' || caso.id !== id) throw new Error('laudo inválido');
+  conferirImagens_(caso, 0);
   const atualizadoEm = Number(d.atualizadoEm || caso.atualizadoEm) || 0;
   const json = JSON.stringify(caso);
   if (json.length > LIMITE_LAUDO) throw new Error('Laudo grande demais para enviar (' + Math.round(json.length / 1048576) + ' MB). Reduza as fotos.');
@@ -405,7 +417,7 @@ function pulso_(u, d) {
   return comTrava_(function () {
     const a = abaAparelhos_(), v = a.getDataRange().getValues();
     const vals = [u.email, id, String(d.aparelho || '').slice(0, 80), Date.now(), Number(d.pendentes) || 0, Number(d.docsPendentes) || 0,
-      Number(d.ultimoEnvio) || 0, String(d.erro || '').slice(0, 300)];
+      Number(d.ultimoEnvio) || 0, String(d.erro || '').slice(0, 300)].map(celula_);
     for (let i = 1; i < v.length; i++) if (String(v[i][0]) === u.email && String(v[i][1]) === id) { a.getRange(i + 1, 1, 1, vals.length).setValues([vals]); return {}; }
     a.appendRow(vals); return {};
   });
@@ -503,7 +515,7 @@ function chaveRegistrar_(u, d) {
   return comTrava_(function () {
     const ls = linhasChaves_(), l = ls.filter(function (x) { return x.conta === u.email && x.aparelhoId === id; })[0];
     if (ls.some(function (x) { return x.hash === h && x !== l; })) throw new Error('chave inválida');
-    const vals = [u.email, id, String(d.aparelho || '').slice(0, 80), h, 'ativa', Date.now(), '', ''], a = abaChaves_();
+    const vals = [u.email, id, String(d.aparelho || '').slice(0, 80), h, 'ativa', Date.now(), '', ''].map(celula_), a = abaChaves_();
     if (l) a.getRange(l.linha, 1, 1, vals.length).setValues([vals]); else a.appendRow(vals);
     CacheService.getScriptCache().remove('chaves');
     registrar_(u.email, 'chaveRegistrar', '', u.email, 'aparelho autorizado a enviar', d.aparelho);
@@ -604,8 +616,10 @@ function linhasIndice_() {
 function acharLinha_(dono, id) {
   return linhasIndice_().filter(function (l) { return l.dono === dono && l.id === id; })[0] || null;
 }
+// Texto vindo do app vai para a planilha sempre como texto (o apóstrofo inicial não aparece na célula).
+function celula_(v) { return typeof v === 'string' && /^[=+\-@\t\r\n']/.test(v) ? "'" + v : v; }
 function gravarLinha_(l, o) {
-  const vals = [o.dono, o.id, o.arquivoId, o.atualizadoEm, o.excluido, o.gravadoEm, o.aparelho, textoResumo_(o.resumo)];
+  const vals = [o.dono, o.id, o.arquivoId, o.atualizadoEm, o.excluido, o.gravadoEm, o.aparelho, textoResumo_(o.resumo)].map(celula_);
   const aba = abaIndice_();
   if (l) aba.getRange(l.linha, 1, 1, vals.length).setValues([vals]); else aba.appendRow(vals);
 }
@@ -617,5 +631,5 @@ function textoResumo_(r) {
   return t.length > 45000 ? '' : t;
 }
 function registrar_(email, acao, id, dono, resultado, aparelho) {
-  planilha_().getSheetByName('registro').appendRow([new Date(), email || '', acao || '', id || '', dono || '', resultado || '', String(aparelho || '').slice(0, 80)]);
+  planilha_().getSheetByName('registro').appendRow([new Date(), email || '', String(acao || '').slice(0, 40), id || '', dono || '', resultado || '', String(aparelho || '').slice(0, 80)].map(celula_));
 }
