@@ -77,6 +77,8 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .drop.over{border-color:var(--c);background:color-mix(in srgb,var(--c) 8%,#fff)}
 .thumb{position:relative}
 .thumb img{width:100%;border-radius:6px;display:block;border:1px solid var(--line)}
+.thumb .sem-foto{min-height:90px;display:flex;align-items:center;justify-content:center;text-align:center;padding:26px 6px 8px;border:1px dashed var(--bad,#b00020);border-radius:6px;color:var(--bad,#b00020);font-size:12px;font-weight:600}
+.thumb .sem-foto~.girar,.thumb .sem-foto~.cortar{display:none}
 .thumb button{position:absolute;top:3px;right:3px;padding:0 6px;background:#fffd}
 .thumb .tag{position:absolute;left:3px;top:3px;background:#fffd;border-radius:4px;padding:0 5px;font-size:11px;font-weight:600}
 .thumb button.girar{right:auto;left:3px;top:auto;bottom:3px;font-size:15px;padding:2px 8px}
@@ -419,6 +421,8 @@ const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // endereço de imagem para a tela: só imagem guardada no próprio laudo ou arquivo do app
 const imgSrc=s=>/^(?:data:image\/[a-z0-9.+-]+;base64,|modelo\/)/i.test(String(s??''))?esc(s):'';
+// miniatura da foto; se o Drive não achou a imagem, fica o aviso no lugar (nuvem.js busca de novo nas próximas sincronizações)
+const fotoMini=f=>imgSrc(f.src)?`<img src="${imgSrc(f.src)}" alt="">`:'<div class="sem-foto">Foto não encontrada no Drive</div>';
 const xe=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -1138,7 +1142,17 @@ const COLORIM=[
   {re:/Simon/i,runs:[Bd('REAGENTE DE SIMON:'),T(' Composto por duas soluções: nitroprussiato de sódio e acetaldeído em água, e carbonato de sódio a 2%. Reage com aminas secundárias, como o MDMA, produzindo coloração azul-escura; aminas primárias, como o MDA, não produzem essa coloração, o que permite diferenciá-las (NIJ, 2000).')]},
   {re:/Ehrlich/i,runs:[Bd('REAGENTE DE EHRLICH:'),T(' Solução de p-dimetilaminobenzaldeído (p-DMAB) em etanol e ácido clorídrico concentrado. Em presença de LSD e de outros derivados indólicos, desenvolve coloração púrpura/violeta (NIJ, 2000).')]},
   {re:/Lugol/i,runs:[Bd('REAGENTE DE LUGOL:'),T(' Solução de iodo e iodeto de potássio em água. Em presença de amido, forma-se coloração azul-escura a preta, resultante do complexo formado entre o iodo/iodeto e o amido (PESEK; SILAGHI-DUMITRESCU, 2024).')]}];
+/* Fotos que o Drive não encontrou: não saem no laudo (nem contam como figura) e viram pendência. */
+function semFotosAusentes(c){
+  const M=c.materiais||[],falta={},ok=f=>!!imgSrc(f.src);
+  const tirar=(fs,mat)=>{const bons=(fs||[]).filter(ok);(fs||[]).filter(f=>!ok(f)).forEach(f=>{const i=mat??M.findIndex(m=>m.id===f.mat);falta[i]=(falta[i]||0)+1});return bons.length===(fs||[]).length?fs:bons};
+  const lac=tirar(c.fotosLacre),emb=tirar(c.fotosEmb2),mats=M.map((m,i)=>{const fs=tirar(m.fotos,i);return fs===m.fotos?m:{...m,fotos:fs}});
+  const avisos=Object.keys(falta).map(i=>`${+i>=0?`Material ${letra(+i)}: `:''}${falta[i]===1?'1 foto não encontrada no Drive; ela não sairá':falta[i]+' fotos não encontradas no Drive; elas não sairão'} no laudo. Abra o app no aparelho em que a foto foi tirada ou anexe a foto de novo.`);
+  return{c:avisos.length?{...c,fotosLacre:lac,fotosEmb2:emb,materiais:mats}:c,avisos}}
 function montarLaudo(c){
+  if(!cfg.incluirFotos)return montarLaudoSint(c);
+  const s=semFotosAusentes(c),d=montarLaudoSint(s.c);if(s.avisos.length)d.warnings.push(...s.avisos);return d}
+function montarLaudoSint(c){
   const x=expandirSint(c);if(!x)return montarLaudo0(c);
   const sv=cfg.subs;cfg.subs=x.subs;Object.assign(LISTAS_344,x.L344);
   try{const r=montarLaudo0(x.c);const W=r&&(r.W||r.avisos||r.warnings);
@@ -2068,7 +2082,7 @@ function itemHTML(m,i){
     const b=`<button class="chip ${esc(v)}${pre?' pre':''}" data-chip="${esc(s.id)}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
     return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${esc(s.id)}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
-  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${imgSrc(f.src)}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button><button class="sm cortar" data-act="cortarfoto" data-mi="${i}" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('');
+  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb">${fotoMini(f)}<button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button><button class="sm cortar" data-act="cortarfoto" data-mi="${i}" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['mesclado','Mesclado (maconha + cocaína)'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto (descrição genérica)'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],ehMescl(m)?'mesclado':m.tipo)}</select>
@@ -2161,7 +2175,7 @@ function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
   return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
     ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
-    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${imgSrc(f.src)}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
+    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb">${fotoMini(f)}<button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`+emb2DevHTML(m,i):''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
@@ -2171,7 +2185,7 @@ function fotosLacreHTML(m,i){migrarFotosLacre(caso); // vale para todos os tipos
     if(j>=0)return`<div class="hint">Foto do lacre: já está no Material ${letra(j)} (mesmo envelope).</div>`}
   const temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
   // frente e verso saem no laudo lado a lado, com uma legenda só e um nº de figura para cada foto
-  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${imgSrc(f.src)}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortarlac" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
+  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb">${fotoMini(f)}${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortarlac" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${temF?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}">
     ${temF&&!temV?`<div class="drop" data-drop="V${i}" style="min-height:0;padding:8px" title="Sai no laudo ao lado da foto da frente, com a mesma legenda">🔄 Foto do verso do envelope</div><input type="file" accept="image/*" hidden data-file="V${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="V${i}">`:''}</div>`}
 
@@ -2422,7 +2436,7 @@ function girarFoto(i,k){const f=fotoDe(i,k);if(!f)return;const img=new Image();
   img.src=f.src}
 /* Corte da foto: retângulo reto (cantos de 90°), proporção livre. Feito no próprio navegador (canvas), sem biblioteca.
    Arrastar os cantos/lados ajusta; arrastar o meio move o quadro. A foto cortada substitui a original. */
-function cortarFoto(f,novaFoto){if(!f)return;const ov=document.createElement('div');ov.id='cortOv';
+function cortarFoto(f,novaFoto){if(!f||!imgSrc(f.src))return;const ov=document.createElement('div');ov.id='cortOv';
   ov.innerHTML=`<div class="ct">${novaFoto?'Ajuste o enquadramento da foto (ou use a foto inteira)':'Arraste os cantos para enquadrar a foto'}</div>
     <div class="cx"><img alt=""><div class="cm"><div class="cq"></div></div>${['nw','n','ne','e','se','s','sw','w'].map(h=>`<div class="ch" data-h="${h}"></div>`).join('')}</div>
     <div class="cb"><button type="button" data-o="x">${novaFoto?'Usar foto inteira':'Cancelar'}</button><button type="button" data-o="r">Desfazer seleção</button><button type="button" data-o="ok" style="background:var(--c);color:#fff">✂ Cortar</button></div>`;
