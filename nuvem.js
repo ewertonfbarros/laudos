@@ -491,6 +491,7 @@ window.Nuvem = (() => {
         if (!soEnvio) await receberPessoais();
         if (!soEnvio) await receberCatalogo();
         if (!soEnvio) { recebidos = await receber(); await buscarFotosFaltando(); }
+        if (!soEnvio) await conferirGestor().catch(() => {}); // não deu: pergunta de novo no próximo envio
         if (!soEnvio && est.gestor) await contarPedidos();
         est.precisaLogin = false;
       }
@@ -504,7 +505,7 @@ window.Nuvem = (() => {
     } catch (e) {
       ultimoErro = e.message;
       if (n) est.ultimoEnvio = Date.now(); // parte foi enviada antes do erro
-      if (/Acesso não autorizado/.test(e.message)) est.semAcesso = true; // o gestor ainda não liberou (ou retirou) o acesso desta conta
+      if (/Acesso não autorizado/.test(e.message)) { est.semAcesso = true; await deixarDeSerGestor(); } // o gestor ainda não liberou (ou retirou) o acesso desta conta
       else if (e.message === JANELA_FECHADA || /não deixou conectar|bloqueou|login|conta|Entre com/.test(e.message)) est.precisaLogin = true; // o botão do topo volta na hora
       await salvarEst();
       if (typeof renderLista === 'function') renderLista();
@@ -753,7 +754,7 @@ window.Nuvem = (() => {
   async function desligar() {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
     clearTimeout(timer); await encerrarChave(); fechar();
-    if (eq || await DB.get('equipeIdx').catch(() => null)) { await eqCarregar(); for (const k of Object.keys(eq.itens)) await DB.del('equipe:' + k).catch(() => {}); await DB.del('equipeIdx').catch(() => {}); eq = null; } // cópias da equipe saem do aparelho
+    await apagarEquipe().catch(() => {}); // cópias da equipe saem do aparelho
     est = Object.assign(JSON.parse(JSON.stringify(EST0)), { aparelhoId: est.aparelhoId, rest: restEst() }); atualizarBotao(); // mesmo aparelho continua com o mesmo código no painel
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
     return true;
@@ -764,8 +765,33 @@ window.Nuvem = (() => {
   const EQ0 = { cursor: 0, itens: {} }; // itens['dono|id'] = {dono, id, atualizadoEm, excluido}
   let eq = null;
   async function eqCarregar() { if (!eq) eq = Object.assign(JSON.parse(JSON.stringify(EQ0)), (await DB.get('equipeIdx').catch(() => null)) || {}); return eq; }
+  async function apagarEquipe() { // cópias dos laudos dos outros peritos guardadas para o painel; os laudos deste aparelho não mudam
+    if (!eq && !(await DB.get('equipeIdx').catch(() => null))) return;
+    await eqCarregar(); const itens = Object.keys(eq.itens); eq = null; eqCasos = [];
+    for (const k of itens) await DB.del('equipe:' + k); // se falhar no meio, o índice fica e a limpeza é refeita na próxima vez
+    await DB.del('equipeIdx');
+  }
+  /* A conta continua sendo de gestor? Pergunta ao servidor na primeira conexão e depois a cada 30 min. */
+  let gestorVistoEm = 0;
+  async function conferirGestor(forcar) {
+    if (!forcar && Date.now() - gestorVistoEm < 30 * 60000) return;
+    const q = await chamar('quem');
+    if (!q || typeof q.gestor !== 'boolean' || String(q.email || '').toLowerCase() !== est.email.toLowerCase()) return; // sem resposta clara, nada muda
+    gestorVistoEm = Date.now();
+    if (!q.gestor) return deixarDeSerGestor();
+    if (!est.gestor) { est.gestor = true; await salvarEst(); atualizarCfg(); }
+  }
+  async function deixarDeSerGestor() {
+    const era = est.gestor;
+    if (era) { est.gestor = false; est.pedidosAcesso = 0; await salvarEst(); }
+    if (dlgEq) { if (dlgEq.open) dlgEq.close(); dlgEq.querySelector('#eqBody').innerHTML = ''; }
+    eqAparelhos = eqAcessos = eqChaves = null;
+    await apagarEquipe().catch(() => {});
+    if (era) { atualizarCfg(); setTimeout(() => setStatus('Esta conta não é mais de gestor: as cópias dos laudos da equipe foram apagadas deste aparelho. Os seus laudos continuam aqui.'), 2500); }
+  }
   // traz do Drive o que mudou desde a última vez (laudos sem as fotos)
   async function atualizarEquipe(progresso) {
+    if (est.ligado && est.gestor) await conferirGestor(true);
     if (!est.ligado || !est.gestor) throw new Error('só o gestor vê os laudos da equipe');
     await eqCarregar();
     if (eq.v !== 2) { eq.cursor = 0; eq.v = 2; } // uma vez: lista tudo de novo para trazer laudos que a listagem por partes deixou passar
@@ -777,6 +803,7 @@ window.Nuvem = (() => {
       if (progresso) progresso(`Baixando laudos da equipe: ${++n} de ${mudou.length}…`);
       if (it.excluido) { await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; continue; }
       const l = await chamar('ler', { id: it.id, dono: it.dono });
+      if (!est.gestor || !eq) throw new Error('só o gestor vê os laudos da equipe'); // deixou de ser gestor durante a busca
       if (!l || !l.existe || l.excluido || !l.caso) continue;
       l.caso._dono = it.dono;
       await DB.set('equipe:' + k, l.caso);
@@ -1104,7 +1131,7 @@ window.Nuvem = (() => {
         eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
         eqCasos = await casosEquipe(); eqDados = null; msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
         try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
-      } catch (e) { msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
+      } catch (e) { if (!est.gestor) return; msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
     }
     if (navigator.onLine) { try { eqChaves = await chamar('chavesListar'); } catch (e) { eqChaves = null; } } // servidor anterior: sem a seção
     if (navigator.onLine) eqAcessos = await contarPedidos(true) || null; // pedidos e lista de acesso: sempre atualizados ao abrir
