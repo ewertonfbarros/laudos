@@ -415,7 +415,7 @@ window.Nuvem = (() => {
     for (const it of (await chamar('listar', { desde: 0 })).itens || []) noDrive[it.id] = it;
     let n = 0;
     for (const x of indice) {
-      if (x.id in est.pend || x.id in est.exc) continue;
+      if (x.id in est.pend || x.id in est.exc || deOutro(x)) continue;
       const s = noDrive[x.id];
       if (s && (s.excluido || (x.atualizadoEm || 0) <= (s.atualizadoEm || 0))) continue;
       est.pend[x.id] = Date.now(); n++;
@@ -438,6 +438,7 @@ window.Nuvem = (() => {
         if (restEst()[id] === 2 && semLogin()) continue; // restaurado e excluído no Drive: espera o login
         try {
           let c = await DB.get('caso:' + id);
+          if (deOutro(c)) { delete est.pend[id]; delete restEst()[id]; await salvarEst(); continue; }
           if (c) {
             const { copia, fotos, faltam } = await semFotos(c);
             if (faltam) faltaEst()[id] = 1;
@@ -598,7 +599,8 @@ window.Nuvem = (() => {
 
   /* ---------- ganchos chamados pelo app ---------- */
   // situação do laudo na lista: '' (conta desligada), 'pend' (aguardando envio) ou 'ok' (já no Drive)
-  function statusLaudo(id) { if (!est.ligado) return ''; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
+  function statusLaudo(id) { if (!est.ligado || (est.pend[id] === undefined && deOutro(indice.find(x => x.id === id)))) return ''; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
+  const deOutro = x => !!x && typeof deOutroPerito === 'function' && deOutroPerito(x); // laudo de outro perito (backup): não vai para a pasta deste
   const pendDesde = id => est.pend[id] || 0; // quando o laudo passou a aguardar envio
   /* Laudo restaurado de um backup. Se ele tinha sido excluído, a exclusão no Drive é mais nova que o laudo do backup e
      venceria: ao enviar (ou receber), o app confere e, se for esse o caso, regrava o laudo com a data de agora, para ele
@@ -606,7 +608,7 @@ window.Nuvem = (() => {
      est.rest: 1 = conferir; 2 = excluído no Drive, esperando o login (a chave do iPhone só envia). */
   const restEst = () => est.rest || (est.rest = {});
   function restaurado(c) {
-    if (!c || !c.id) return;
+    if (!c || !c.id || deOutro(c)) return;
     restEst()[c.id] = 1; salvarEst(); salvo(c); // guardado também com a conta desligada: vale quando ela for ligada
   }
   async function renovarRestaurado(id, excluidoEm) {
@@ -619,7 +621,7 @@ window.Nuvem = (() => {
     return c;
   }
   function salvo(c) { // laudo gravado neste aparelho
-    if (!est.ligado || !c || !c.id) return;
+    if (!est.ligado || !c || !c.id || deOutro(c)) return;
     est.pend[c.id] = Date.now(); delete est.exc[c.id]; // desde quando aguarda envio (lembrete de backup)
     salvarEst(); agendar(5000);
   }
@@ -639,7 +641,7 @@ window.Nuvem = (() => {
     // só fica "aguardando envio" o que falta no Drive ou foi alterado aqui depois do último envio.
     const noDrive = {};
     for (const it of (await chamar('listar', { desde: 0 })).itens || []) noDrive[it.id] = it;
-    const faltam = indice.filter(x => { const s = noDrive[x.id]; return !s || s.excluido || (x.atualizadoEm || 0) > (s.atualizadoEm || 0); });
+    const faltam = indice.filter(x => { if (deOutro(x)) return false; const s = noDrive[x.id]; return !s || s.excluido || (x.atualizadoEm || 0) > (s.atualizadoEm || 0); });
     const n = faltam.length, ja = indice.length - n;
     // sem perguntar (pedido do Ewerton, 19/12): o que falta no Drive é enviado automaticamente
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
@@ -1065,7 +1067,7 @@ window.Nuvem = (() => {
     preparando = (async () => {
       const itens = [];
       for (const id of Object.keys(est.pend)) {
-        const c = await DB.get('caso:' + id).catch(() => null); if (!c) continue;
+        const c = await DB.get('caso:' + id).catch(() => null); if (!c || deOutro(c)) continue;
         const { copia, fotos } = await semFotos(c), arqs = {};
         for (const h of Object.keys(fotos)) arqs[h] = await paraBlob(fotos[h]);
         itens.push({ tipo: 'laudo', id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), fotos: arqs, rotulo: typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id) });
