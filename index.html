@@ -629,7 +629,8 @@ function expandirSint(c){
       const t=String(m.nbomeOutro||'').trim()||'NBOMe';return add('nbome:'+t.toLowerCase(),{...gN,id:'nbome:'+t.toLowerCase(),rotulo:t,pos:t,neg:t,disc:''})} // fora da lista nominal: sem citar lista
     if(gid==='sint'&&gS){const t=String(m.sintNome||'').trim()||'[nome da droga sintética]',l=m.sintLista||'',a=m.sintArt==='a'?'a':'o',id='sint:'+t.toLowerCase()+'|'+l+'|'+a;
       return add(id,{...gS,id,rotulo:t,pos:t,neg:t,controlada:!!l,
-        disc:l?'':`${a==='a'?'A':'O'} ${t} não se encontra relacionad${a} nas listas da Portaria SVS/MS nº 344/1998.`},l?[{a,n:t,l}]:null)}
+        disc:''}, // fora das listas: parágrafo próprio no item 6 (ver sintFora)
+        l?[{a,n:t,l}]:null)}
     return gid};
   const troca=(r,m)=>{if(!r)return r;const o={};Object.keys(r).forEach(k=>{o[(k==='nbome'||k==='sint')?idDe(m,k):k]=r[k]});return o};
   const mats=(c.materiais||[]).map(m=>{if(!m.res||!(m.res.nbome||m.res.sint))return m;
@@ -1463,15 +1464,19 @@ function montarLaudo0(c){
     // dependência (2º quesito): só quando todas as substâncias estão em listas A, B, C ou F (entorpecentes/psicotrópicos), nunca só em D (precursores) ou sem lista
     const sDep=ctrl.filter(s=>(LISTAS_344[s.id]||[]).some(x=>/^[ABCF]/.test(x.l))),dep=sDep.length&&sDep.length===ctrl.length,pD=sDep.reduce((a,s)=>a+LISTAS_344[s.id].filter(x=>/^[ABCF]/.test(x.l)).length,0)>1; // plural conta as substâncias citadas (ex.: psilocina e psilocibina), não as plantas da Lista E
     P(italCient('Conforme a Portaria SVS/MS nº 344/1998 e as suas atualizações posteriores, '+txt.trim()+'.'+(dep?(pD?' Tratando-se de substâncias relacionadas nas listas da referida Portaria, são, nos termos da lei, consideradas drogas, isto é, substâncias capazes de causar dependência.':' Tratando-se de substância relacionada nas listas da referida Portaria, é, nos termos da lei, considerada droga, isto é, substância capaz de causar dependência.'):'')),{ind:'first'})}
+  // droga sintética positiva e fora das listas: parágrafo próprio, com a ressalva sobre dependência (redação aprovada pelo perito em 26/12/2026)
+  const sintFora=subsPos.filter(s=>s.sintetica&&!s.controlada);
+  sintFora.forEach(s=>{const mt=mats.map((m,i)=>algumP(m,s.id,c)?L[i]:'').filter(Boolean);
+    P([T(mt.length>1?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(mt),T(`, foi identificada a presença de ${nomeRes(s.pos)}, substância que não se encontra relacionada nas listas da Portaria SVS/MS nº 344/1998 e das suas atualizações posteriores. A ausência nessas listas não permite, por si só, afastar efeito psicoativo ou capacidade de causar dependência física ou psíquica.`)],{ind:'first'})});
   // material sem substância controlada detectada (2º quesito): "Em relação ao Material “A”, com as técnicas empregadas, não foi detectada…"
-  {const ng=exm.filter(i=>{const m=mats[i];return !semEx(m)&&!temPrelim(m)&&Object.values(m.res||{}).some(Boolean)&&!cfg.subs.some(s=>s.controlada&&algumP(m,s.id,c))}).map(i=>L[i]);
+  {const ng=exm.filter(i=>{const m=mats[i];return !semEx(m)&&!sintFora.some(s=>algumP(m,s.id,c))&&!temPrelim(m)&&Object.values(m.res||{}).some(Boolean)&&!cfg.subs.some(s=>s.controlada&&algumP(m,s.id,c))}).map(i=>L[i]);
    if(ng.length){const pl=ng.length>1;
     P([T(pl?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(ng),T(', com as técnicas empregadas, não foi detectada a presença de substâncias relacionadas nas listas da Portaria SVS/MS nº 344/1998, dentro dos limites de detecção dos métodos utilizados, não tendo sido '+(pl?'identificadas, portanto, nesses materiais,':'identificadas, portanto, nesse material,')+' substâncias capazes de causar dependência física ou psíquica.')],{ind:'first'})}}
   {const pm=mats.map((m,i)=>ehPlanta(m)&&algumP(m,'mac',c)?L[i]:'').filter(Boolean); // planta in natura positiva para maconha: morfologia compatível
    if(pm.length)P([T(pm.length>1?'Em relação aos Materiais ':'Em relação ao Material '),...listaRuns(pm),T(', as características morfológicas observadas, notadamente as folhas compostas palmadas com folíolos lanceolados de margens serrilhadas, são compatíveis com as descritas para a espécie '),It('Cannabis sativa'),T(' L. (UNODC, 2022).')],{ind:'first'})}
   if(subsPos.some(s=>s.id==='psilo')) // psilocina: relação com a psilocibina e com a análise por GC-MS
     P([T('A psilocina e a psilocibina são os principais alcaloides psicoativos dos cogumelos do gênero '),It('Psilocybe'),T('. A psilocibina converte-se em psilocina no organismo e também por aquecimento, razão pela qual é detectada como psilocina na análise por cromatografia gasosa acoplada à espectrometria de massas (GC-MS).')],{ind:'first'});
-  const naoCtrlT=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica),naoCtrl=naoCtrlT.filter(s=>!discCompleto(s)); // droga sintética fora das listas: só a frase própria (disc); ácido bórico com o texto padrão: só o parágrafo próprio
+  const naoCtrlT=subsPos.filter(s=>!s.controlada&&!s.solvente&&!s.sintetica),naoCtrl=naoCtrlT.filter(s=>!discCompleto(s)); // droga sintética fora das listas: só o parágrafo próprio (sintFora); ácido bórico com o texto padrão: só o parágrafo próprio
   if(naoCtrl.length){const pl=naoCtrl.length>1,nomes=juntar(naoCtrl.map(s=>nomeRes(s.rotulo))); // minúsculas no meio da frase (mantém siglas)
     P(pl?`As substâncias ${nomes} não se encontram relacionadas nas listas da Portaria SVS/MS nº 344/1998, não sendo, portanto, consideradas substâncias entorpecentes ou psicotrópicas. Tais substâncias são comumente adicionadas às drogas de abuso como adulterantes ou diluentes, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`
       :`A substância ${nomes} não se encontra relacionada nas listas da Portaria SVS/MS nº 344/1998, não sendo, portanto, considerada substância entorpecente ou psicotrópica. Tal substância é comumente adicionada às drogas de abuso como adulterante ou diluente, com a finalidade de aumentar o seu volume e a sua massa e, consequentemente, o lucro em sua comercialização ilícita, não possuindo efeito psicoativo nem capacidade de causar dependência física ou psíquica.`,{ind:'first'})}
