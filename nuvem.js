@@ -28,7 +28,7 @@ window.Nuvem = (() => {
   const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
   const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
-  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0, faltaReceber: 0, chave: '', chaveOk: false };
+  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, rest: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0, faltaReceber: 0, chave: '', chaveOk: false };
   let est = JSON.parse(JSON.stringify(EST0));
   let lido = false; // estado do aparelho já lido: até lá o lembrete de backup não aparece (evitava piscar ao abrir o app)
   const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
@@ -401,12 +401,21 @@ window.Nuvem = (() => {
       // Um laudo que falha (ex.: conexão caiu no envio das fotos) não segura os outros: segue e tenta de novo depois.
       for (const id of Object.keys(est.pend)) {
         const quando = est.pend[id];
+        if (restEst()[id] === 2 && semLogin()) continue; // restaurado e excluído no Drive: espera o login
         try {
-          const c = await DB.get('caso:' + id);
+          let c = await DB.get('caso:' + id);
           if (c) {
             const { copia, fotos } = await semFotos(c);
             await enviarFotos(fotos);
-            const rs = await chamarR('salvar', { id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+            const mandar = () => chamarR('salvar', { id, caso: Object.assign(copia, { atualizadoEm: c.atualizadoEm }), atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+            let rs = await mandar();
+            if (rs && rs.vencedor === 'servidor' && restEst()[id]) {
+              if (semLogin()) { est.rest[id] = 2; await salvarEst(); continue; }
+              const s = await chamarR('ler', { id });
+              if (s && s.excluido) { const n2 = await renovarRestaurado(id, s.atualizadoEm); if (n2) { c = n2; rs = await mandar(); } }
+              else est.cursor = 0; // há versão mais nova no Drive: recebe já nesta rodada, mesmo que seja antiga
+            }
+            delete restEst()[id];
             if (rs && rs.vencedor === 'servidor') conflitos.push(typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id)); // outro aparelho gravou uma versão mais nova
           }
         } catch (e) {
@@ -510,6 +519,7 @@ window.Nuvem = (() => {
         if (aberto && (caso.atualizadoEm || 0) > it.atualizadoEm) continue;
         if (it.excluido) {
           if (!local || tLocal > it.atualizadoEm) continue;
+          if (restEst()[it.id]) { est.pend[it.id] = Date.now(); adiar = true; continue; } // restaurado de backup: volta ao Drive no próximo envio
           await DB.del('caso:' + it.id);
           indice = indice.filter(x => x.id !== it.id); await DB.set('indice', indice); mudouLista = true; n++;
           if (aberto) mudouAberto = 'excluido';
@@ -550,13 +560,32 @@ window.Nuvem = (() => {
   // situação do laudo na lista: '' (conta desligada), 'pend' (aguardando envio) ou 'ok' (já no Drive)
   function statusLaudo(id) { if (!est.ligado) return ''; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
   const pendDesde = id => est.pend[id] || 0; // quando o laudo passou a aguardar envio
+  /* Laudo restaurado de um backup. Se ele tinha sido excluído, a exclusão no Drive é mais nova que o laudo do backup e
+     venceria: ao enviar (ou receber), o app confere e, se for esse o caso, regrava o laudo com a data de agora, para ele
+     voltar ao Drive e aos outros aparelhos. Se no Drive houver uma versão mais nova, não excluída, ela continua valendo.
+     est.rest: 1 = conferir; 2 = excluído no Drive, esperando o login (a chave do iPhone só envia). */
+  const restEst = () => est.rest || (est.rest = {});
+  function restaurado(c) {
+    if (!c || !c.id) return;
+    restEst()[c.id] = 1; salvarEst(); salvo(c); // guardado também com a conta desligada: vale quando ela for ligada
+  }
+  async function renovarRestaurado(id, excluidoEm) {
+    const c = await DB.get('caso:' + id); if (!c) return null;
+    c.atualizadoEm = Math.max(Date.now(), (excluidoEm || 0) + 1);
+    await DB.set('caso:' + id, c);
+    if (typeof caso === 'object' && caso && caso.id === id) caso.atualizadoEm = c.atualizadoEm;
+    const i = indice.findIndex(x => x.id === id), e = entradaIndice(c); if (i >= 0) indice[i] = e; else indice.unshift(e);
+    await DB.set('indice', indice);
+    return c;
+  }
   function salvo(c) { // laudo gravado neste aparelho
     if (!est.ligado || !c || !c.id) return;
     est.pend[c.id] = Date.now(); delete est.exc[c.id]; // desde quando aguarda envio (lembrete de backup)
     salvarEst(); agendar(5000);
   }
   function excluidos(ids) {
-    if (!est.ligado) return;
+    ids.forEach(id => { delete restEst()[id]; });
+    if (!est.ligado) { salvarEst(); return; }
     const agora = Date.now();
     ids.forEach(id => { delete est.pend[id]; est.exc[id] = agora; });
     salvarEst(); agendar(3000);
@@ -592,7 +621,7 @@ window.Nuvem = (() => {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
     clearTimeout(timer); await encerrarChave(); fechar();
     if (eq || await DB.get('equipeIdx').catch(() => null)) { await eqCarregar(); for (const k of Object.keys(eq.itens)) await DB.del('equipe:' + k).catch(() => {}); await DB.del('equipeIdx').catch(() => {}); eq = null; } // cópias da equipe saem do aparelho
-    est = Object.assign(JSON.parse(JSON.stringify(EST0)), { aparelhoId: est.aparelhoId }); atualizarBotao(); // mesmo aparelho continua com o mesmo código no painel
+    est = Object.assign(JSON.parse(JSON.stringify(EST0)), { aparelhoId: est.aparelhoId, rest: restEst() }); atualizarBotao(); // mesmo aparelho continua com o mesmo código no painel
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
     return true;
   }
@@ -1037,8 +1066,10 @@ window.Nuvem = (() => {
       if (!d.ok) return;
       if (d.item === 'laudo') {
         const c = await DB.get('caso:' + d.id).catch(() => null);
-        if (est.pend[d.id] !== undefined && (!c || (c.atualizadoEm || 0) === d.atualizadoEm)) delete est.pend[d.id]; // alterado de novo depois: fica na fila
-        if (d.vencedor === 'servidor') avisarConflito([d.rotulo || d.id]);
+        const rest = d.vencedor === 'servidor' && restEst()[d.id]; // restaurado de backup: o app confere quando tiver o login
+        if (rest) est.rest[d.id] = 2; else delete restEst()[d.id];
+        if (!rest && est.pend[d.id] !== undefined && (!c || (c.atualizadoEm || 0) === d.atualizadoEm)) delete est.pend[d.id]; // alterado de novo depois: fica na fila
+        if (d.vencedor === 'servidor' && !rest) avisarConflito([d.rotulo || d.id]);
       } else if (d.item === 'excluir') delete est.exc[d.id];
       else if (d.item === 'doc') { const f = ((await DB.get('nuvemDocs').catch(() => null)) || []).filter(x => x.id !== d.idDoc); await DB.set('nuvemDocs', f).catch(() => {}); docsNaFila = f.length; }
       est.ultimoEnvio = Date.now(); await salvarEst();
@@ -1163,5 +1194,5 @@ window.Nuvem = (() => {
   setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
   setInterval(() => { if (est.ligado && qtdPend() && typeof renderLembreteBackup === 'function') renderLembreteBackup(); }, 5 * 60000); // sem internet também: avisa quando passar de 1 hora
 
-  return { statusLaudo, pendDesde, salvo, excluidos, documento, configSalva, renderCfg, enviar, situacao, abrirEquipe, get estado() { return est; }, get lido() { return lido; } };
+  return { statusLaudo, pendDesde, salvo, restaurado, excluidos, documento, configSalva, renderCfg, enviar, situacao, abrirEquipe, get estado() { return est; }, get lido() { return lido; } };
 })();
