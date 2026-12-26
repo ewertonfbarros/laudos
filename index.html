@@ -440,24 +440,27 @@ function extenso(n,f=false){n=Math.floor(n);if(n===0)return'zero';const mi=Math.
   if(mil)p.push(mil===1?'mil':ate999(mil,f)+' mil');
   if(r)p.push((p.length&&(r<100||r%100===0)?'e ':'')+ate999(r,f));
   return p.join(' ')}
-function massaExtenso(v){const t=Math.round(v*100),g=Math.floor(t/100),cg=t%100;
+// Valor em centésimos/milésimos inteiros, arredondado como o número escrito no laudo. O computador guarda 1,005 como 1,00499…:
+// sem esta correção o algarismo saía "1,01" e o extenso "um grama".
+const emPartes=(v,k)=>Math.round(Number((v*k).toPrecision(12)));
+function massaExtenso(v){const t=emPartes(v,100),g=Math.floor(t/100),cg=t%100;
   const gs=g?extenso(g)+(g===1?' grama':' gramas'):'',cs=cg?extenso(cg)+(cg===1?' centigrama':' centigramas'):'';
   return g&&cg?gs+' e '+cs:(gs||cs||'zero grama')}
 // Massa em quilogramas (grandes apreensões): 3 casas decimais, a parte decimal são os gramas.
-function massaExtensoKg(v){const t=Math.round(v*1000),kg=Math.floor(t/1000),g=t%1000;
+function massaExtensoKg(v){const t=emPartes(v,1000),kg=Math.floor(t/1000),g=t%1000;
   const ks=kg?extenso(kg)+(kg===1?' quilograma':' quilogramas'):'',gs=g?extenso(g)+(g===1?' grama':' gramas'):'';
   return kg&&g?ks+' e '+gs:(ks||gs||'zero quilograma')}
-const fmtMassa=(v,u)=>u==='kg'?v.toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' kg':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' g';
+const fmtMassa=(v,u)=>u==='kg'?(emPartes(v,1000)/1000).toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' kg':(emPartes(v,100)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' g';
 const massaCompleta=(v,u)=>`${fmtMassa(v,u)} (${u==='kg'?massaExtensoKg(v):massaExtenso(v)})`;
 // Volume (itens líquidos, medido em proveta): mL com até 1 casa decimal; L com 3 casas (a parte decimal são os mililitros)
-function volExtensoML(v){const t=Math.round(v*10),ml=Math.floor(t/10),d=t%10;
+function volExtensoML(v){const t=emPartes(v,10),ml=Math.floor(t/10),d=t%10;
   const ms=ml?extenso(ml)+(ml===1?' mililitro':' mililitros'):'',ds=d?extenso(d)+(d===1?' décimo de mililitro':' décimos de mililitro'):'';
   return ml&&d?ms+' e '+ds:(ms||ds||'zero mililitro')}
-function volExtensoL(v){const t=Math.round(v*1000),l=Math.floor(t/1000),ml=t%1000;
+function volExtensoL(v){const t=emPartes(v,1000),l=Math.floor(t/1000),ml=t%1000;
   const ls=l?extenso(l)+(l===1?' litro':' litros'):'',ms=ml?extenso(ml)+(ml===1?' mililitro':' mililitros'):'';
   return l&&ml?ls+' e '+ms:(ls||ms||'zero litro')}
 const uVol=m=>m.unid==='L'?'L':'mL';
-const fmtVol=(v,u)=>u==='L'?v.toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' L':v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:1})+' mL';
+const fmtVol=(v,u)=>u==='L'?(emPartes(v,1000)/1000).toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3})+' L':(emPartes(v,10)/10).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:1})+' mL';
 const volumeCompleta=(v,u)=>`${fmtVol(v,u)} (${u==='L'?volExtensoL(v):volExtensoML(v)})`;
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const fmtData=d=>{if(!d)return'';const[y,m,dd]=d.split('-');return`${dd}/${m}/${y}`};
