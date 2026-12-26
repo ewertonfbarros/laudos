@@ -792,7 +792,7 @@ function descCompr(m,n){const {nome}=nomeCompr(m,n),cap=m.compApres==='capsula';
   if(!cap&&m.compFormato)p.push(`formato ${m.compFormato}`);
   const mc=String(m.compMarca||'').trim().replace(/\.$/,''),sul=!cap&&!!m.compSulco;
   if(mc&&sul)p.push(`com ${mc} e sulco`);else if(mc)p.push(`com ${mc}`);else if(sul)p.push('com sulco');
-  if(cap&&m.compConteudo)p.push(`contendo material ${tonTxt(m)} na forma de ${m.forma||'___'}`);
+  if(cap&&m.compConteudo)p.push(`contendo material ${tonTxt(m)}, na forma de ${m.forma||'___'}`);
   return p.join(', ')}
 function textoCompr(m){const n=Math.max(1,parseInt(m.qtd)||1),{fem}=nomeCompr(m,n),pl=n>1;
   const e=embUnidades(m,n,fem);
@@ -900,7 +900,7 @@ function textoGerado(m){
   else if(m.tipo==='vegetal')desc=descVegetal(m);
   else if(ehLiq(m))desc=descLiquido(m);
   else if(m.tipo==='livre')desc=(m.descLivre||'').trim()||'[descrição do material]';
-  else desc=`material ${tonTxt(m)} na forma de ${m.forma||'___'}`;
+  else desc=`material ${tonTxt(m)}, na forma de ${m.forma||'___'}`;
   if(resqDesc(m)){ // resquício: "01 (uma) porção contendo resquício de material ..., [suporte]."
     const sup=m.resqSup||'emb';let e;
     if(sup==='obj')e='tendo como suporte '+textoObjetoCampos(m,Math.max(1,parseInt(m.objQtd)||1)).replace(/\.$/,'');
@@ -930,7 +930,7 @@ function descConteudo(m){
   if(m.tipo==='resqobj')return 'resquícios de material';
   if(m.tipo==='planta')return 'material vegetal in natura';
   if(ehSelo(m)){const c=corSelo(m);return `microselo de papel do tipo mata-borrão${c?', '+c:''}`}
-  return `material ${tonTxt(m)} na forma de ${m.forma||'___'}`}
+  return `material ${tonTxt(m)}, na forma de ${m.forma||'___'}`}
 function textoComplementar(m){
   const i=Math.max(0,caso.materiais.indexOf(m)),L=letra(i);
   const A=aliqsDe(m),n=A.length,pl=n>1,s=pl?'s':'';
