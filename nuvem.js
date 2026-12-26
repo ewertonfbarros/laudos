@@ -42,9 +42,11 @@ window.Nuvem = (() => {
   const pronto = () => typeof DB !== 'undefined' && DB.db;
   const salvarEst = () => DB.set('nuvem', est).catch(() => {});
   const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const qtdPend = () => Object.keys(est.pend).length + Object.keys(est.exc).length;
+  // laudo com duas versões à espera da escolha do perito não conta: não há o que enviar até ele escolher
+  const idsPend = () => Object.keys(est.pend).filter(id => !confEst()[id] || confEst()[id].escolha);
+  const qtdPend = () => idsPend().length + Object.keys(est.exc).length;
   // o que dá para enviar agora: só com a chave do aparelho, as exclusões esperam o login
-  const qtdEnviar = () => Object.keys(est.pend).length + (semLogin() ? 0 : Object.keys(est.exc).length) + docsNaFila;
+  const qtdEnviar = () => idsPend().filter(id => !semLogin() || (confEst()[id] || {}).escolha !== 'outra').length + (semLogin() ? 0 : Object.keys(est.exc).length) + docsNaFila;
   function aparelho() {
     const u = navigator.userAgent;
     const so = /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'outro';
@@ -418,6 +420,7 @@ window.Nuvem = (() => {
       if (x.id in est.pend || x.id in est.exc || deOutro(x)) continue;
       const s = noDrive[x.id];
       if (s && (s.excluido || (x.atualizadoEm || 0) <= (s.atualizadoEm || 0))) continue;
+      delete baseEst()[x.id]; // não se sabe qual versão do Drive este aparelho conhecia
       est.pend[x.id] = Date.now(); n++;
     }
     if (n) { await salvarEst(); setStatus(`Drive da instituição: ${n} laudo(s) deste aparelho ainda não estavam no Drive. Enviando…`); if (typeof renderLista === 'function') renderLista(); }
@@ -428,30 +431,39 @@ window.Nuvem = (() => {
     if (loteAtivo && Date.now() - loteAtivo < 30 * 60000 && janelaAberta()) return; // a janela do Google está enviando o lote
     if (soEnvio && !qtdEnviar() && !est.pessoalPend) return;
     if (!navigator.onLine) { if (qtdEnviar()) setStatus(situacao()); return; }
-    enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0; const conflitos = [];
+    enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0, duasVersoes = false; const conflitos = [];
     try {
       if (!soEnvio) await carimbarAntigos();
       if (!soEnvio && !conferido && !semLogin()) { await conferirDrive(); conferido = true; }
       // Um laudo que falha (ex.: conexão caiu no envio das fotos) não segura os outros: segue e tenta de novo depois.
-      for (const id of Object.keys(est.pend)) {
+      for (const id of idsPend()) {
         const quando = est.pend[id];
         if (restEst()[id] === 2 && semLogin()) continue; // restaurado e excluído no Drive: espera o login
         try {
           let c = await DB.get('caso:' + id);
           if (deOutro(c)) { delete est.pend[id]; delete restEst()[id]; await salvarEst(); continue; }
+          const cf = confEst()[id];
+          if (c && cf && cf.escolha === 'outra') {
+            if (semLogin()) continue; // receber pede o login
+            if (await usarOutra(c, cf)) { n++; recebidos++; await salvarEst(); continue; }
+          }
+          if (c && cf && cf.escolha === 'esta') c = await regravar(id, cf.atualizadoEm) || c;
           if (c) {
             const { copia, fotos, faltam } = await semFotos(c);
             if (faltam) faltaEst()[id] = 1;
             await enviarFotos(fotos);
-            const mandar = () => chamarR('salvar', { id, caso: Object.assign(copia, { atualizadoEm: c.atualizadoEm }), atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
+            const mandar = () => chamarR('salvar', { id, caso: Object.assign(copia, { atualizadoEm: c.atualizadoEm }), atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), bases: basesDe(id), aparelho: aparelho() });
+            tentativa(id, c.atualizadoEm); await salvarEst();
             let rs = await mandar();
+            if (rs && rs.vencedor === 'conflito') { confEst()[id] = { atualizadoEm: rs.atualizadoEm, aparelho: rs.aparelho, meu: c.atualizadoEm }; duasVersoes = true; await salvarEst(); continue; }
             if (rs && rs.vencedor === 'servidor' && restEst()[id]) {
               if (semLogin()) { est.rest[id] = 2; await salvarEst(); continue; }
               const s = await chamarR('ler', { id });
-              if (s && s.excluido) { const n2 = await renovarRestaurado(id, s.atualizadoEm); if (n2) { c = n2; rs = await mandar(); } }
+              if (s && s.excluido) { const n2 = await regravar(id, s.atualizadoEm); if (n2) { c = n2; rs = await mandar(); } }
               else est.cursor = 0; // há versão mais nova no Drive: recebe já nesta rodada, mesmo que seja antiga
             }
             delete restEst()[id];
+            if (rs && rs.vencedor !== 'servidor') sincronizado(id, c.atualizadoEm);
             if (rs && rs.vencedor === 'servidor') conflitos.push(typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id)); // outro aparelho gravou uma versão mais nova
           }
         } catch (e) {
@@ -469,7 +481,7 @@ window.Nuvem = (() => {
         delete est.exc[id]; n++; await salvarEst();
       }
       try { n += await enviarDocumentos(); } catch (e) { if (ehErroLogin(e)) throw e; n += e.enviados || 0; falhou = falhou || e; }
-      if (falhou) throw falhou;
+      if (falhou) { perguntarVersoes(); throw falhou; }
       if (semLogin()) est.precisaLogin = true; // enviado com a chave; receber só com o login (botão "Receber do Drive")
       else {
         if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
@@ -483,6 +495,8 @@ window.Nuvem = (() => {
       if (n || recebidos) { est.ultimoEnvio = Date.now(); await salvarEst(); }
       if (n && !recebidos && typeof renderLista === 'function') renderLista(); // atualiza "☁ Na nuvem" na lista
       if (conflitos.length) avisarConflito(conflitos);
+      if (duasVersoes && typeof renderLista === 'function') renderLista(); // selo "Duas versões" na lista
+      perguntarVersoes();
       if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
       ultimoErro = e.message;
@@ -507,6 +521,76 @@ window.Nuvem = (() => {
   function avisarConflito(lista) {
     setTimeout(() => alert(`Atenção: ${lista.length === 1 ? 'este laudo foi alterado' : 'estes laudos foram alterados'} em outro aparelho depois da alteração feita aqui:\n\n• ${lista.join('\n• ')}\n\nFicou valendo a versão mais nova (a do outro aparelho), que já está neste aparelho. A versão que estava aqui não se perdeu: foi guardada no Drive da instituição (Laudos › versoes › seu e-mail). Confira o laudo.`), 300);
   }
+
+  /* ---------- mesmo laudo alterado em dois aparelhos: o perito escolhe qual versão vale ----------
+     est.base: última versão de cada laudo que este aparelho enviou ao Drive ou recebeu dele; est.tent: versões que ele tentou
+     enviar (a resposta pode ter se perdido). Vão junto com o laudo (bases): se a versão do Drive não for nenhuma delas, outro
+     aparelho a gravou, e o servidor responde "conflito" sem trocar nada.
+     est.conf[id] = {atualizadoEm, aparelho: da versão do Drive; meu: data da versão enviada; escolha: 'esta' | 'outra'}.
+     A versão não escolhida fica guardada no Drive (versoes). */
+  const confEst = () => est.conf || (est.conf = {});
+  const baseEst = () => est.base || (est.base = {});
+  const tentEst = () => est.tent || (est.tent = {});
+  function basesDe(id) {
+    const cf = confEst()[id];
+    if (cf && cf.escolha === 'esta') return [cf.atualizadoEm, ...(tentEst()[id] || [])];
+    if (restEst()[id] || !baseEst()[id]) return undefined; // restaurado de backup, ou versão conhecida ignorada: vale a data
+    return [baseEst()[id], ...(tentEst()[id] || [])];
+  }
+  function tentativa(id, t) { const l = tentEst()[id] || (tentEst()[id] = []); if (!l.includes(t)) l.push(t); if (l.length > 10) l.shift(); }
+  function sincronizado(id, t) { baseEst()[id] = t; delete tentEst()[id]; delete confEst()[id]; }
+  function esquecer(id) { delete baseEst()[id]; delete tentEst()[id]; delete confEst()[id]; }
+  // troca o laudo deste aparelho pelo do Drive; false: o do Drive não existe mais (segue o envio normal do daqui)
+  async function usarOutra(c, cf) {
+    const id = c.id;
+    if (c.atualizadoEm !== cf.meu) { // alterado depois do aviso: guarda também esta versão no Drive antes de trocar
+      const { copia, fotos } = await semFotos(c); await enviarFotos(fotos);
+      const rs = await chamarR('salvar', { id, caso: Object.assign(copia, { atualizadoEm: c.atualizadoEm }), atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), bases: basesDe(id), aparelho: aparelho() });
+      if (!rs || rs.vencedor !== 'conflito') { if (rs && rs.vencedor === 'servidor') throw new Error('não foi possível guardar a versão deste aparelho'); return false; }
+      cf.meu = c.atualizadoEm; await salvarEst();
+    }
+    const l = await chamar('ler', { id });
+    if (!l || !l.existe || l.excluido || !l.caso) { esquecer(id); return false; }
+    const f = await comFotos(l.caso, c);
+    await DB.set('caso:' + id, l.caso);
+    if (f.faltam.length) faltaEst()[id] = 1;
+    const i = indice.findIndex(x => x.id === id), e = entradaIndice(l.caso); if (i >= 0) indice[i] = e; else indice.unshift(e);
+    await DB.set('indice', indice);
+    sincronizado(id, l.caso.atualizadoEm); delete est.pend[id];
+    if (typeof caso === 'object' && caso && caso.id === id) { caso = l.caso; renderForm(); atualizarPreviewAgora(); }
+    if (typeof renderLista === 'function') renderLista();
+    return true;
+  }
+  const perguntados = new Set(); // a pergunta aparece sozinha uma vez por laudo a cada abertura do app; depois, pelo aviso na lista
+  function perguntarVersoes() {
+    if (document.querySelector('dialog[open]')) return;
+    const id = Object.keys(confEst()).find(k => !confEst()[k].escolha && est.pend[k] !== undefined && !perguntados.has(k + confEst()[k].atualizadoEm));
+    if (id) perguntarVersao(id);
+  }
+  function perguntarVersao(id) {
+    const cf = confEst()[id], x = indice.find(y => y.id === id); if (!cf || !x) return;
+    perguntados.add(id + cf.atualizadoEm);
+    const quando = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ');
+    let d = document.getElementById('dlgVersoes');
+    if (!d) { d = document.createElement('dialog'); d.id = 'dlgVersoes'; document.body.appendChild(d); }
+    const outro = cf.aparelho ? esc(cf.aparelho.replace(/ \(chave\)$/, '')) : 'outro aparelho';
+    d.innerHTML = `<div class="dlg-h"><h3>Laudo alterado em dois aparelhos</h3></div>
+      <div class="dlg-b"><p style="margin:0 0 10px"><b>${esc(rotuloLaudo(x))}</b></p>
+      <p style="margin:0 0 6px">Neste aparelho: ${quando(x.atualizadoEm)}</p><p style="margin:0 0 10px">No outro (${outro}): ${quando(cf.atualizadoEm)}</p>
+      <p style="margin:0 0 12px">Qual versão deve valer? A outra não se perde: fica guardada no Drive da instituição.</p>
+      <div style="display:grid;gap:8px"><button class="pri" data-v="esta">Usar a deste aparelho</button><button data-v="outra">Usar a do outro aparelho</button><button class="ghost" data-v="">Decidir depois</button></div></div>`;
+    d.onclick = async e => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      d.close(); if (!b.dataset.v || !confEst()[id]) { setTimeout(perguntarVersoes, 300); return; }
+      const login = b.dataset.v === 'outra' && semLogin();
+      if (typeof caso === 'object' && caso && caso.id === id && typeof gravarPendente === 'function') gravarPendente();
+      confEst()[id].escolha = b.dataset.v; est.pend[id] = est.pend[id] || Date.now(); const s = salvarEst();
+      if (login) { entrarPelaJanela(); return; } // iPhone: receber pede o login (a janela precisa abrir direto do toque)
+      await s; renderLista(); agendar(300); setTimeout(perguntarVersoes, 400);
+    };
+    d.showModal();
+  }
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-versoes]'); if (a) { e.stopPropagation(); e.preventDefault(); perguntarVersao(a.dataset.versoes); } }, true);
 
   /* Situação deste aparelho para o painel do gestor: a cada 30 min, ou logo que mudar o que aguarda envio ou o erro */
   let ultimoPulso = { t: 0, chave: '' };
@@ -556,11 +640,12 @@ window.Nuvem = (() => {
         if (it.excluido) {
           if (!local || tLocal > it.atualizadoEm) continue;
           if (restEst()[it.id]) { est.pend[it.id] = Date.now(); adiar = true; continue; } // restaurado de backup: volta ao Drive no próximo envio
-          await DB.del('caso:' + it.id);
+          await DB.del('caso:' + it.id); esquecer(it.id);
           indice = indice.filter(x => x.id !== it.id); await DB.set('indice', indice); mudouLista = true; n++;
           if (aberto) mudouAberto = 'excluido';
           continue;
         }
+        if (tLocal === it.atualizadoEm) sincronizado(it.id, tLocal);
         if (tLocal >= it.atualizadoEm) { if (!indice.some(x => x.id === it.id)) { await naLista(local); n++; } continue; } // já está no aparelho, mas tinha ficado fora da lista
         baixar.push(it);
       }
@@ -579,7 +664,7 @@ window.Nuvem = (() => {
             const pedir = f.faltam.length && pedEst()[it.id] !== f.faltam.join();
             if (f.faltam.length) faltaEst()[it.id] = 1;
             if (pedir) { pedEst()[it.id] = f.faltam.join(); l.caso.atualizadoEm = it.atualizadoEm + 1; }
-            await DB.set('caso:' + it.id, l.caso); await naLista(l.caso); n++;
+            await DB.set('caso:' + it.id, l.caso); await naLista(l.caso); n++; sincronizado(it.id, it.atualizadoEm);
             if (pedir) est.pend[it.id] = Date.now();
             if (aberto) mudouAberto = l.caso;
             renderLista();
@@ -598,8 +683,8 @@ window.Nuvem = (() => {
   }
 
   /* ---------- ganchos chamados pelo app ---------- */
-  // situação do laudo na lista: '' (conta desligada), 'pend' (aguardando envio) ou 'ok' (já no Drive)
-  function statusLaudo(id) { if (!est.ligado || (est.pend[id] === undefined && deOutro(indice.find(x => x.id === id)))) return ''; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
+  // situação do laudo na lista: '' (conta desligada), 'pend' (aguardando envio), 'versoes' (falta escolher a versão) ou 'ok' (já no Drive)
+  function statusLaudo(id) { if (!est.ligado || (est.pend[id] === undefined && deOutro(indice.find(x => x.id === id)))) return ''; const cf = confEst()[id]; if (cf && est.pend[id] !== undefined && (!cf.escolha || (cf.escolha === 'outra' && semLogin()))) return 'versoes'; return est.pend[id] !== undefined ? 'pend' : 'ok'; }
   const deOutro = x => !!x && typeof deOutroPerito === 'function' && deOutroPerito(x); // laudo de outro perito (backup): não vai para a pasta deste
   const pendDesde = id => est.pend[id] || 0; // quando o laudo passou a aguardar envio
   /* Laudo restaurado de um backup. Se ele tinha sido excluído, a exclusão no Drive é mais nova que o laudo do backup e
@@ -611,9 +696,10 @@ window.Nuvem = (() => {
     if (!c || !c.id || deOutro(c)) return;
     restEst()[c.id] = 1; salvarEst(); salvo(c); // guardado também com a conta desligada: vale quando ela for ligada
   }
-  async function renovarRestaurado(id, excluidoEm) {
+  // regrava o laudo com a data de agora, para a versão deste aparelho valer no Drive
+  async function regravar(id, noDriveEm) {
     const c = await DB.get('caso:' + id); if (!c) return null;
-    c.atualizadoEm = Math.max(Date.now(), (excluidoEm || 0) + 1);
+    c.atualizadoEm = Math.max(Date.now(), (noDriveEm || 0) + 1);
     await DB.set('caso:' + id, c);
     if (typeof caso === 'object' && caso && caso.id === id) caso.atualizadoEm = c.atualizadoEm;
     const i = indice.findIndex(x => x.id === id), e = entradaIndice(c); if (i >= 0) indice[i] = e; else indice.unshift(e);
@@ -629,7 +715,7 @@ window.Nuvem = (() => {
     ids.forEach(id => { delete restEst()[id]; });
     if (!est.ligado) { salvarEst(); return; }
     const agora = Date.now();
-    ids.forEach(id => { delete est.pend[id]; est.exc[id] = agora; });
+    ids.forEach(id => { delete est.pend[id]; esquecer(id); est.exc[id] = agora; });
     salvarEst(); agendar(3000);
   }
 
@@ -645,6 +731,8 @@ window.Nuvem = (() => {
     const n = faltam.length, ja = indice.length - n;
     // sem perguntar (pedido do Ewerton, 19/12): o que falta no Drive é enviado automaticamente
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
+    est.base = {}; est.tent = {}; est.conf = {};
+    indice.forEach(x => { const s = noDrive[x.id]; if (s && !s.excluido && s.atualizadoEm === x.atualizadoEm) baseEst()[x.id] = x.atualizadoEm; });
     semAcessoInfo = null;
     if (modo === 'janela' && con) { // iPhone: já deixa o aparelho autorizado a enviar sem novo login
       const reg = await dadosRegistro(con.versao);
@@ -1066,11 +1154,13 @@ window.Nuvem = (() => {
     if (preparando) return preparando;
     preparando = (async () => {
       const itens = [];
-      for (const id of Object.keys(est.pend)) {
+      for (const id of idsPend()) {
+        if (confEst()[id]) continue; // a escolha entre duas versões é resolvida pelo app
         const c = await DB.get('caso:' + id).catch(() => null); if (!c || deOutro(c)) continue;
         const { copia, fotos } = await semFotos(c), arqs = {};
         for (const h of Object.keys(fotos)) arqs[h] = await paraBlob(fotos[h]);
-        itens.push({ tipo: 'laudo', id, caso: copia, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), fotos: arqs, rotulo: typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id) });
+        const bases = basesDe(id); tentativa(id, c.atualizadoEm); await salvarEst();
+        itens.push({ tipo: 'laudo', id, caso: copia, bases, atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), fotos: arqs, rotulo: typeof rotuloLaudo === 'function' ? rotuloLaudo(c) : (c.protocolo || c.numero || id) });
       }
       for (const id of Object.keys(est.exc)) itens.push({ tipo: 'excluir', id, atualizadoEm: est.exc[id] });
       const fila = (await DB.get('nuvemDocs').catch(() => null)) || [];
@@ -1083,7 +1173,7 @@ window.Nuvem = (() => {
   function lotePrecisa() { return est.ligado && est.precisaLogin && !comChave() && usarLote() && (qtdPend() || docsNaFila); }
   function prepararSePreciso() {
     if (!lotePrecisa() || preparando) return;
-    if (lote && lote.itens.length === qtdPend() + docsNaFila) return; // já pronto com o que está na fila
+    if (lote && lote.itens.length === qtdPend() + docsNaFila - Object.keys(confEst()).filter(id => idsPend().includes(id)).length) return; // já pronto com o que está na fila
     prepararLote().catch(() => { lote = null; });
   }
   async function entregarAJanela(c) {
@@ -1108,6 +1198,8 @@ window.Nuvem = (() => {
       if (!d.ok) return;
       if (d.item === 'laudo') {
         const c = await DB.get('caso:' + d.id).catch(() => null);
+        if (d.vencedor === 'conflito' && d.outro) { confEst()[d.id] = { atualizadoEm: d.outro.atualizadoEm, aparelho: d.outro.aparelho, meu: d.atualizadoEm }; await salvarEst(); renderLista(); perguntarVersoes(); return; }
+        if (d.vencedor !== 'servidor') sincronizado(d.id, d.atualizadoEm);
         const rest = d.vencedor === 'servidor' && restEst()[d.id]; // restaurado de backup: o app confere quando tiver o login
         if (rest) est.rest[d.id] = 2; else delete restEst()[d.id];
         if (!rest && est.pend[d.id] !== undefined && (!c || (c.atualizadoEm || 0) === d.atualizadoEm)) delete est.pend[d.id]; // alterado de novo depois: fica na fila
@@ -1131,7 +1223,7 @@ window.Nuvem = (() => {
     if (!confirm('Sair e apagar deste aparelho?\n\nO app envia antes ao Drive da instituição o que ainda falta e depois apaga DESTE APARELHO todos os laudos, fotos, configurações e cópias da equipe.\n\nOs laudos continuam no Drive e aparecem de novo ao ligar a conta institucional em outro aparelho.')) return;
     st('Enviando o que falta…');
     try { if (enviando) await new Promise(r => setTimeout(r, 3000)); await enviar(); } catch (e) {}
-    const faltam = qtdPend() + ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
+    const faltam = Object.keys(est.pend).length + Object.keys(est.exc).length + ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
     if (faltam && !confirm(`ATENÇÃO: ${faltam} item(ns) ainda NÃO foram enviados ao Drive (sem internet ou sem login).\n\nSe apagar agora, essas alterações serão PERDIDAS. É melhor cancelar, conectar à internet e tentar de novo.\n\nApagar mesmo assim?`)) { st('Cancelado. Nada foi apagado.'); return; }
     if (!confirm('Última confirmação: apagar agora todos os dados do app deste aparelho? Esta ação não pode ser desfeita no aparelho.')) { st('Cancelado. Nada foi apagado.'); return; }
     clearTimeout(timer); await encerrarChave(); fechar();
@@ -1226,6 +1318,7 @@ window.Nuvem = (() => {
     if (s) est = Object.assign(est, s);
     lido = true;
     if (!est.ligado) { if (typeof renderLista === 'function') renderLista(); return; } // sem conta: mostra o lembrete de backup, se houver
+    if (!est.base) indice.forEach(x => { if (est.pend[x.id] === undefined) baseEst()[x.id] = x.atualizadoEm || 0; }); // versão anterior do app: o que não aguarda envio é o que está no Drive
     if (est.listV !== 2) { est.cursor = 0; est.listV = 2; await salvarEst(); } // uma vez: confere de novo todos os laudos do Drive
     await contarDocs();
     if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"

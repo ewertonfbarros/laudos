@@ -73,7 +73,7 @@ function enviarItem(it, aparelho) {
     function prox() { if (j >= falt.length) return; var h = falt[j++]; return comoTexto(it.fotos[h]).then(function (t) { return enviarGrande('fotoSalvar', { hash: h }, 'dados', t, h); }).then(prox); }
     return prox();
   }) : Promise.resolve();
-  return fotos.then(function () { return chamarR('salvar', { id: it.id, caso: it.caso, atualizadoEm: it.atualizadoEm, resumo: it.resumo, aparelho: aparelho }); });
+  return fotos.then(function () { return chamarR('salvar', { id: it.id, caso: it.caso, atualizadoEm: it.atualizadoEm, resumo: it.resumo, bases: it.bases, aparelho: aparelho }); });
 }
 function enviarLote(l, fonte) {
   if (enviandoLote) return; enviandoLote = true;
@@ -102,7 +102,7 @@ function enviarLote(l, fonte) {
     st((it.tipo === 'doc' ? 'Enviando arquivo Word/PDF ' : it.tipo === 'excluir' ? 'Registrando exclusão ' : 'Enviando laudo ') + i + ' de ' + n + '…' + aviso);
     return enviarItem(it, l.aparelho).then(function (r) {
       ok++; seguidas = 0;
-      avisar({ tipo: 'loteItem', ok: true, item: it.tipo, id: it.id, idDoc: it.idDoc, atualizadoEm: it.atualizadoEm, vencedor: r && r.vencedor, rotulo: it.rotulo });
+      avisar({ tipo: 'loteItem', ok: true, item: it.tipo, id: it.id, idDoc: it.idDoc, atualizadoEm: it.atualizadoEm, vencedor: r && r.vencedor, outro: r && r.vencedor === 'conflito' ? { atualizadoEm: r.atualizadoEm, aparelho: r.aparelho } : null, rotulo: it.rotulo });
     }, function (e) {
       erro = e.message; seguidas++;
       avisar({ tipo: 'loteItem', ok: false, item: it.tipo, id: it.id, idDoc: it.idDoc, erro: erro });

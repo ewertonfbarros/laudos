@@ -2530,6 +2530,7 @@ function renderLista(){
 }
 // conta institucional ligada: mostra se o laudo já está no Drive da instituição ou ainda aguarda envio
 function seloNuvem(id){const s=window.Nuvem?.statusLaudo?.(id);if(!s)return'';
+  if(s==='versoes')return` · <em class="nuvem pend" data-versoes="${esc(id)}" title="Alterado neste aparelho e em outro">⚠ Duas versões: toque para escolher</em>`;
   return s==='pend'?' · <em class="nuvem pend" title="Ainda não enviado ao Drive da instituição (vai assim que houver conexão)">☁ Aguardando envio</em>'
     :' · <em class="nuvem" title="Este laudo está salvo no Drive da instituição">☁ Na nuvem</em>'}
 function renderSelBar(){const b=$('#selBar');if(!selecao){b.hidden=true;b.innerHTML='';return}
