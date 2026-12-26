@@ -297,7 +297,8 @@ function estCSVAparelho() {
   estCSV(EST.linhas.filter(r => (!de || r.data >= de) && (!ate || r.data <= ate) && (inclComp || r.modo === 'Padrão')), de, ate);
 }
 function estCSV(L, de, ate) {
-  const q = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const q = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^-?[\d.,]+$/.test(s)) s = "'" + s; // texto que o Excel leria como fórmula
+    return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
   const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Plantas (espécimes)', 'Alíquotas', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Resultados por alíquota', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
