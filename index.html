@@ -2424,7 +2424,7 @@ F.addEventListener('click',async e=>{
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
     case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
     case 'req':abrirReq();return;
-    case 'dupLaudo':duplicarLaudo();return;
+    case 'dupLaudo':perguntarDuplicar();return;
     case 'delLaudo':excluirLaudoAberto();return;
     case 'docSalvar':gerarDocx('salvar').catch(er=>alert('Erro ao gerar o Word: '+er.message));return;
     case 'docComp':gerarDocx('compartilhar').catch(er=>alert('Erro ao gerar o Word: '+er.message));return;
@@ -2637,7 +2637,26 @@ function escolhaIOS(files){
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){await gravarPendente();const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{gravarPendente();limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
-function duplicarLaudo(){gravarPendente();const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;n.fotosLacre=[];n.fotosEmb2=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+/* A cópia do laudo serve de modelo: fica com os materiais (tipo, descrição, exames e resultados), a autoridade e a delegacia.
+   Fotos, lacres, massas, identificação dos tubos e texto editado à mão saem sempre; investigados, vítimas, documento, BO,
+   recebimento e protocolos do preliminar e do complementar só ficam se for a mesma requisição (o app pergunta). */
+function limparDadosDoCaso(n,mesmaReq){
+  const v=novoCaso(),limpar=ks=>ks.forEach(k=>{if(k in v)n[k]=v[k];else delete n[k]});
+  limpar(['lacreDevolucao','lacreEncComp','numAno','protAno','subsInfo']);
+  if(!mesmaReq)limpar(['docNumero','docData','docSemNum','recebData','recebHora','bo','procTipo','procNumero','infoLivre','infos','investigados','vitimas','protPreliminar','protComp','ppAno','pcAno']);
+  n.fotosLacre=[];n.fotosEmb2=[];
+  (n.materiais||[]).forEach(m=>{m.fotos=[];m.lacre='';delete m.fitaLacre;delete m.lacreIgual;m.tuboId='';m.massa='';m.massaDev='';if(!m.encTodo)m.semDevolucao=false;
+    m.override=false;m.textoManual='';if(Array.isArray(m.aliq))m.aliq=m.aliq.map(a=>({...a,id:'',massa:''}))});
+}
+function perguntarDuplicar(){
+  let d=$('#dlgDup');if(!d){d=document.createElement('dialog');d.id='dlgDup';document.body.appendChild(d)}
+  d.innerHTML=`<div class="dlg-h"><h3>Duplicar laudo</h3><button class="ghost" data-close>✕</button></div><div class="dlg-b"><p style="margin:0 0 10px"><b>O novo laudo é da mesma requisição?</b></p>
+    <p style="margin:0 0 10px">Se for, a cópia mantém investigados, vítimas, documento, BO, recebimento e protocolos do preliminar e do complementar.</p>
+    <p style="margin:0 0 12px">Fotos, lacres e massas não são copiados.</p>
+    <div style="display:grid;gap:8px"><button class="pri" data-dup="sim">Sim, mesma requisição</button><button class="pri" data-dup="">Não, é outro caso</button></div></div>`;
+  d.querySelectorAll('[data-dup]').forEach(b=>b.onclick=()=>{d.close();duplicarLaudo(!!b.dataset.dup)});
+  d.showModal()}
+function duplicarLaudo(mesmaReq){gravarPendente();const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;limparDadosDoCaso(n,mesmaReq);n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus(`Cópia criada: preencha ${mesmaReq?'número':'número, documento, investigados'}, lacres, massas e fotos.`)}
 async function excluirLaudoAberto(){
   if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;salvarCaso.cancelar();caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
