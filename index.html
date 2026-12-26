@@ -1525,7 +1525,11 @@ function montarLaudo0(c){
     const txt=cl.length>1?cl.slice(0,-1).join('; ')+'; e '+cl[cl.length-1]:cl[0];
     // dependência (2º quesito): só quando todas as substâncias estão em listas A, B, C ou F (entorpecentes/psicotrópicos), nunca só em D (precursores) ou sem lista
     const sDep=ctrl.filter(s=>(LISTAS_344[s.id]||[]).some(x=>/^[ABCF]/.test(x.l))),dep=sDep.length&&sDep.length===ctrl.length,pD=sDep.reduce((a,s)=>a+LISTAS_344[s.id].filter(x=>/^[ABCF]/.test(x.l)).length,0)>1; // plural conta as substâncias citadas (ex.: psilocina e psilocibina), não as plantas da Lista E
-    P(italCient('Conforme a Portaria SVS/MS nº 344/1998 e as suas atualizações posteriores, '+txt.trim()+'.'+(dep?(pD?' Tratando-se de substâncias relacionadas nas listas da referida Portaria, são, nos termos da lei, consideradas drogas, isto é, substâncias capazes de causar dependência.':' Tratando-se de substância relacionada nas listas da referida Portaria, é, nos termos da lei, considerada droga, isto é, substância capaz de causar dependência.'):'')),{ind:'first'})}
+    const fDep=pD?', isto é, substâncias capazes de causar dependência':', isto é, substância capaz de causar dependência';
+    // Lista F3 (precursoras): é droga nos termos da lei, mas o laudo não afirma dependência (redação aprovada pelo perito em 26/12/2026)
+    const itDep=sDep.flatMap(s=>LISTAS_344[s.id].filter(x=>/^[ABCF]/.test(x.l))),temF3=itDep.some(x=>x.l==='F3'),semF3=itDep.filter(x=>x.l!=='F3');
+    const soDep=semF3.length?' '+juntar(semF3.map(x=>x.a+' '+x.n)).replace(/^./,x=>x.toUpperCase())+(semF3.length>1?' são substâncias capazes de causar dependência.':' é substância capaz de causar dependência.'):'';
+    P(italCient('Conforme a Portaria SVS/MS nº 344/1998 e as suas atualizações posteriores, '+txt.trim()+'.'+(dep?(pD?' Tratando-se de substâncias relacionadas nas listas da referida Portaria, são, nos termos da lei, consideradas drogas':' Tratando-se de substância relacionada nas listas da referida Portaria, é, nos termos da lei, considerada droga')+(temF3?'.'+soDep:fDep+'.'):'')),{ind:'first'})}
   // droga sintética positiva e fora das listas: parágrafo próprio, com a ressalva sobre dependência (redação aprovada pelo perito em 26/12/2026)
   const sintFora=subsPos.filter(s=>s.sintetica&&!s.controlada);
   sintFora.forEach(s=>{const mt=mats.map((m,i)=>algumP(m,s.id,c)?L[i]:'').filter(Boolean);
