@@ -428,6 +428,16 @@ function canonico(v,lista){const k=semAcento(v);if(!k)return String(v||'').trim(
 const GENEROS_CIENT=['Cannabis','Erythroxylum','Papaver','Psilocybe','Banisteriopsis','Catha','Datura','Mimosa','Lophophora']; // mantêm a inicial maiúscula no item 5
 function juntar(arr){if(arr.length<=1)return arr.join('');return arr.slice(0,-1).join(', ')+' e '+arr[arr.length-1]}
 function parseNum(v){if(v===null||v===undefined)return NaN;let s=String(v).trim().replace(/\s|k?g$/gi,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return parseFloat(s)}
+// Massa ou volume digitado de forma errada ou duvidosa: devolve o aviso ('' = está certo ou vazio). lido = como o app entendeu o valor
+function avisoNumero(v,oque,lido){const s=String(v??'').trim().replace(/\s|(?:k?g|m?l)$/gi,'');if(!s)return'';const t=String(v).trim();
+  if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$|^\d*[.,]\d+$/.test(s))return`${oque} "${t}" não é um número válido. Digite só o número, com vírgula para os decimais`;
+  if(/^\d{1,3}\.\d{3}$/.test(s))return`${oque} "${t}" foi entendida como ${lido(parseNum(v))}. Se for milhar, digite ${s.replace('.','')}; se for decimal, use vírgula: ${s.replace('.',',')}`;
+  return''}
+// avisos da massa (ou do volume) inicial e de devolução de um material
+function avisosMassa(m){const vol=liqVol(m),f=x=>vol?volumeCompleta(x,uVol(m)):massaCompleta(x,m.unid==='kg'?'kg':'g'),n=vol?'volume':'massa',out=[];
+  const a=avisoNumero(m.massa,`${n} inicial`,f);if(a)out.push(a);else if(parseNum(m.massa)===0)out.push(`${n} inicial está zerad${vol?'o':'a'}`);
+  if(!semDev(m)){const b=avisoNumero(m.massaDev,`${n} de devolução`,f);if(b)out.push(b)}
+  return out.map(x=>vol?x.replace('foi entendida como','foi entendido como'):x)}
 
 /* ---- Números por extenso ---- */
 const UN=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
@@ -1266,7 +1276,7 @@ function montarLaudo0(c){
       if(!isNaN(q)&&q!==n)W.push(`Material ${L[i]}: a descrição foi editada manualmente e pode não corresponder ${n>1?`às ${pad2(n)} alíquotas informadas`:'à 01 alíquota informada'}.`)});
     mats.forEach((m,i)=>{if(unAliqIncompleto(m))W.push(`Material ${L[i]}: informe as unidades (Unid.) de todas as alíquotas ou deixe todas vazias.`)});
     mats.forEach((m,i)=>!ehObj(m)&&!ehSelo(m)&&aliqsDe(m).forEach((a,k,A)=>{
-      const v=parseNum(a.massa),r=rotAliq(L[i],k,A.length);
+      const v=parseNum(a.massa),r=rotAliq(L[i],k,A.length),av=m.tipoMassa==='Resquício'?'':avisoNumero(a.massa,'massa recebida',x=>massaCompleta(x))||(v===0?'massa recebida está zerada':'');if(av)W.push(`Alíquota ${r}: ${av}.`);
       if(isNaN(v)&&m.tipoMassa!=='Resquício')W.push(`Alíquota ${r}: massa recebida não informada.`);
       rows.push([[Bd(k===0?L[i]:'')],[Bd(A.length>1?r:'')],[T(isNaN(v)?'—':massaCompleta(v))],[T(m.tipoMassa)]])})); // alíquota única: célula vazia
     // nenhum material com mais de uma alíquota: a coluna "Alíquota" sai da tabela
@@ -1279,7 +1289,8 @@ function montarLaudo0(c){
     const mi=parseNum(m.massa),md=parseNum(m.massaDev);
     const u=m.unid==='kg'?'kg':'g';
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
-    if(isNaN(mi))W.push(`Material ${L[i]}: massa inicial não informada.`);
+    avisosMassa(m).forEach(x=>W.push(`Material ${L[i]}: ${x}.`));
+    if(isNaN(mi)&&!String(m.massa??'').trim())W.push(`Material ${L[i]}: massa inicial não informada.`);
     if(!semDev(m)&&isNaN(md))W.push(`Material ${L[i]}: informe a massa de devolução ou marque "sem devolução".`);
     if(devInvalida(m))W.push(`Material ${L[i]}: massa de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
     return[[Bd(L[i])],[T(isNaN(mi)?'—':massaCompleta(mi,u))],[T(m.tipoMassa)],[T(semDev(m)?'Sem devolução':isNaN(md)?'—':massaCompleta(md,u))]];
@@ -1287,7 +1298,8 @@ function montarLaudo0(c){
   if(rows.length)B.push({t:'table',cols:[1300,3500,1300,3500],header:['Material','Massa inicial','Tipo de massa','Massa de devolução'],rows});
   if(temLiq){ // itens líquidos: volume medido em proveta
     const vr=mats.map((m,i)=>{if(!liqVol(m))return null;const vi=parseNum(m.massa),vd=parseNum(m.massaDev),u=uVol(m);
-      if(isNaN(vi))W.push(`Material ${L[i]}: volume inicial não informado.`);
+      avisosMassa(m).forEach(x=>W.push(`Material ${L[i]}: ${x}.`));
+      if(isNaN(vi)&&!String(m.massa??'').trim())W.push(`Material ${L[i]}: volume inicial não informado.`);
       if(!semDev(m)&&isNaN(vd))W.push(`Material ${L[i]}: informe o volume de devolução ou marque "sem devolução".`);
       if(devInvalida(m))W.push(`Material ${L[i]}: volume de devolução ${msgDev(m)} (corrija: o laudo não será gerado assim).`);
       return[[Bd(L[i])],[T(isNaN(vi)?'—':volumeCompleta(vi,u))],[T(semDev(m)?'Sem devolução':isNaN(vd)?'—':volumeCompleta(vd,u))]]}).filter(Boolean);
@@ -2108,8 +2120,10 @@ function tabelaDiv(m,i){const L=letra(i),A=aliqsDe(m),subs=cfg.subs.filter(s=>m.
 function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
     return k.dev<0?`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A contagem não fecha: utilizadas + encaminhadas + contraprova = ${k.uso+k.enc+k.cp}, mas foram recebidas ${k.n}.</span>`
       :esc(`Recebidas ${k.n}${k.se?'':' · utilizadas '+k.uso} · encaminhadas ${k.enc} · contraprova ${k.cp} · devolvidas ${k.dev} (calculado)`)}
-  if(ehComp()){const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
+  if(ehComp()){const av=resquicio(m)?'':aliqsDe(m).map(a=>avisoNumero(a.massa,'massa recebida',x=>massaCompleta(x))).find(Boolean);if(av)return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ ${esc(av.charAt(0).toUpperCase()+av.slice(1))}.</span>`;
+    const v=aliqsDe(m).map(a=>parseNum(a.massa)).filter(x=>!isNaN(x));return v.length>1?esc('Total recebido: '+massaCompleta(v.reduce((a,b)=>a+b,0))):''}
   if(resquicio(m))return'';
+  if(!devInvalida(m)){const av=avisosMassa(m);if(av.length)return av.map(x=>`<span style="color:var(--err,#c0262d);font-weight:600">⚠ ${esc(x.charAt(0).toUpperCase()+x.slice(1))}.</span>`).join('<br>')}
   if(liqVol(m)){if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ O volume de devolução não pode ser ${msgDev(m)}.</span>`;
     const u=uVol(m),a=parseNum(m.massa),b=parseNum(m.massaDev),p=[];if(!isNaN(a))p.push('Inicial: '+volumeCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+volumeCompleta(b,u));return esc(p.join(' · '))}
   if(devInvalida(m))return`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A massa de devolução não pode ser ${msgDev(m)}.</span>`;
