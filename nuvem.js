@@ -208,8 +208,9 @@ window.Nuvem = (() => {
   }
   async function semFotos(c) { // cópia do laudo para o Drive + fotos a enviar
     const copia = JSON.parse(JSON.stringify(c)), fotos = {};
-    await trocarSrc(copia, async v => { if (!v.startsWith('data:image/')) return; const h = await hash(v); fotos[h] = v; return REF + h; });
-    return { copia, fotos };
+    let faltam = 0; // fotos que este aparelho não tem: seguem como referência, para não se perderem
+    await trocarSrc(copia, async v => { if (v.startsWith(REF)) faltam++; if (!v.startsWith('data:image/')) return; const h = await hash(v); fotos[h] = v; return REF + h; });
+    return { copia, fotos, faltam };
   }
   async function enviarFotos(fotos) {
     const hs = Object.keys(fotos); if (!hs.length) return;
@@ -217,16 +218,43 @@ window.Nuvem = (() => {
     for (const h of r.faltando || []) await enviarGrande('fotoSalvar', { hash: h }, 'dados', fotos[h], h);
   }
   async function comFotos(c, local, dono) { // laudo recebido: põe as fotos de volta (reaproveita as que já estão no aparelho)
-    const daqui = {};
+    const daqui = {}, usadas = {}, faltam = new Set(); // usadas: vieram deste aparelho; faltam: o Drive não achou (a referência continua no laudo)
     if (local) await trocarSrc(JSON.parse(JSON.stringify(local)), async v => { if (v.startsWith('data:image/')) daqui[await hash(v)] = v; });
     await trocarSrc(c, async v => {
       if (!v.startsWith(REF)) return;
       const h = v.slice(REF.length);
-      if (daqui[h]) return daqui[h];
+      if (daqui[h]) return (usadas[h] = daqui[h]);
+      if (faltam.has(h)) return;
       const r = await chamar('fotoLer', { hash: h, dono });
-      return r && r.dados ? (daqui[h] = r.dados) : '';
+      if (!r || !r.dados) { faltam.add(h); return; }
+      return (daqui[h] = r.dados);
     });
-    return c;
+    return { usadas, faltam: [...faltam].sort() };
+  }
+  /* Foto que o Drive não achou (est.fotosFalta: laudos com foto faltando).
+     - este aparelho busca de novo nas sincronizações seguintes;
+     - uma vez por laudo, regrava o laudo no Drive (1 ms mais novo) para os outros aparelhos o receberem de novo:
+       o que ainda tiver a foto a envia outra vez (ver receber). est.fotosPed guarda o que já foi pedido. */
+  const faltaEst = () => est.fotosFalta || (est.fotosFalta = {});
+  const pedEst = () => est.fotosPed || (est.fotosPed = {});
+  let fotosVisto = 0;
+  async function buscarFotosFaltando() {
+    if (Date.now() - fotosVisto < 10 * 60000) return;
+    fotosVisto = Date.now();
+    for (const id of Object.keys(faltaEst())) {
+      const c = await DB.get('caso:' + id), refs = new Set(), achadas = {};
+      if (c) await trocarSrc(c, async v => { if (v.startsWith(REF)) refs.add(v.slice(REF.length)); });
+      for (const h of refs) { const r = await chamar('fotoLer', { hash: h }); if (r && r.dados) achadas[h] = r.dados; }
+      if (Object.keys(achadas).length) {
+        const aberto = typeof caso !== 'undefined' && caso && caso.id === id;
+        if (aberto && Date.now() - ultimaDigitacao < 15000) { fotosVisto = 0; continue; } // perito digitando: na próxima
+        const atual = aberto ? caso : await DB.get('caso:' + id); if (!atual) continue;
+        await trocarSrc(atual, async v => v.startsWith(REF) ? achadas[v.slice(REF.length)] : undefined);
+        await DB.set('caso:' + id, atual); // mesma data: o laudo não mudou, só a foto chegou
+        if (aberto) { renderForm(); atualizarPreviewAgora(); }
+      }
+      if (Object.keys(achadas).length === refs.size) { delete faltaEst()[id]; delete pedEst()[id]; await salvarEst(); }
+    }
   }
 
   /* ---------- Word/PDF gerado (etapa 5): cópia em documentos/<perito>; sem internet, espera na fila do aparelho ---------- */
@@ -411,7 +439,8 @@ window.Nuvem = (() => {
         try {
           let c = await DB.get('caso:' + id);
           if (c) {
-            const { copia, fotos } = await semFotos(c);
+            const { copia, fotos, faltam } = await semFotos(c);
+            if (faltam) faltaEst()[id] = 1;
             await enviarFotos(fotos);
             const mandar = () => chamarR('salvar', { id, caso: Object.assign(copia, { atualizadoEm: c.atualizadoEm }), atualizadoEm: c.atualizadoEm || 0, resumo: entradaIndice(c), aparelho: aparelho() });
             let rs = await mandar();
@@ -445,7 +474,7 @@ window.Nuvem = (() => {
         if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
         if (!soEnvio) await receberPessoais();
         if (!soEnvio) await receberCatalogo();
-        if (!soEnvio) recebidos = await receber();
+        if (!soEnvio) { recebidos = await receber(); await buscarFotosFaltando(); }
         if (!soEnvio && est.gestor) await contarPedidos();
         est.precisaLogin = false;
       }
@@ -541,11 +570,16 @@ window.Nuvem = (() => {
         const l = await chamar('ler', { id: it.id });
         if (l && l.existe && !l.excluido && l.caso) {
           const local = await DB.get('caso:' + it.id);
-          await comFotos(l.caso, local);
+          const f = await comFotos(l.caso, local);
+          await enviarFotos(f.usadas); // o Drive pode ter perdido uma foto que este aparelho ainda tem
           const aberto = typeof caso !== 'undefined' && caso && caso.id === it.id;
           if (est.pend[it.id] || est.exc[it.id] || (aberto && Date.now() - ultimaDigitacao < 15000)) adiar = true; // mexeram neste laudo enquanto ele baixava
           else {
+            const pedir = f.faltam.length && pedEst()[it.id] !== f.faltam.join();
+            if (f.faltam.length) faltaEst()[it.id] = 1;
+            if (pedir) { pedEst()[it.id] = f.faltam.join(); l.caso.atualizadoEm = it.atualizadoEm + 1; }
             await DB.set('caso:' + it.id, l.caso); await naLista(l.caso); n++;
+            if (pedir) est.pend[it.id] = Date.now();
             if (aberto) mudouAberto = l.caso;
             renderLista();
           }
