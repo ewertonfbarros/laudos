@@ -56,10 +56,13 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 .hint{font-size:12px;color:var(--mut)}
 .item{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;background:#fff;overflow:hidden}
 .item.active{border-color:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 20%,transparent)}
-.item-h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f7f9fd;border-bottom:1px solid var(--line)}
+.item-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:#f7f9fd;border-bottom:1px solid var(--line)}
 .item-h .letra{font-weight:700;font-size:15px;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
-.item-h select{width:auto;max-width:330px}
-.item-h .sp{flex:1}
+.item-h select{width:auto;min-width:0;max-width:330px}
+/* computador: se não couber tudo numa linha, os botões descem juntos para a segunda, em vez de sumirem na borda */
+.item-h select[data-mk="tipo"]{flex:1 1 180px}.item-h select[data-modelo]{flex:1 1 150px}
+.item-h .bts{display:flex;gap:6px;margin-left:auto}
+@media (min-width:1600px){.item-h select[data-mk="tipo"]{flex-basis:312px}} /* nome do tipo por inteiro */
 /* faixa fixa no topo da edição: protocolo do laudo (quando o campo sai da tela) e, nos materiais, a letra e a massa do que está na tela */
 #matFixo{position:sticky;top:-14px;height:0;z-index:4} /* -padding do #form: a faixa encosta no topo da área de edição */
 #matFixo .mf{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:6px 10px;background:#fff;border:1px solid var(--c);border-radius:0 0 10px 10px;box-shadow:0 2px 8px #0b1f6b2e;font-size:13px;white-space:nowrap;overflow:hidden}
@@ -302,7 +305,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
   .card{padding:10px}
   .grid>*{grid-column:span 12!important}
   .grid>.c2,.grid>.c3{grid-column:span 6!important}
-  .item-h{flex-wrap:wrap}
+  .item-h select[data-mk="tipo"]{flex:0 1 auto}.item-h .bts{display:contents}.item-h .bts::before{content:'';flex:1}
   .item-h select[data-modelo]{max-width:none;flex:1 1 100%;order:9}
   .item-b{grid-template-columns:1fr}
   .drop{min-height:70px;font-size:14px}
@@ -2046,11 +2049,10 @@ function itemHTML(m,i){
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['mesclado','Mesclado (maconha + cocaína)'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto (descrição genérica)'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],ehMescl(m)?'mesclado':m.tipo)}</select>
      ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">${ehResqObj(m)?'Objetos':'Qtd'}</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">${ehObj(m)?'':ehResqObj(m)?`<label style="margin:0" title="Alíquotas de resquícios retiradas. Vazio = 01.">Alíq.</label><input data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="1" title="Alíquotas de resquícios retiradas. Vazio = 01." style="width:56px">`:`<label style="margin:0" title="Alíquotas retiradas (amostragem hipergeométrica, k = 0,5). Vazio = automático pela tabela.">Alíq.</label><input id="nal${i}" data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="${nAliqAuto(m)}" title="Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)" style="width:56px">`}`}
      <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${modelosDoTipo(m).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
-     <span class="sp"></span>
-     <button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
+     <span class="bts"><button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
      <button class="sm" data-act="salvarModelo" data-mi="${i}" title="Salvar este item como modelo rápido">★ Modelo</button>
      <button class="sm" data-act="dupitem" data-mi="${i}">Duplicar</button>
-     <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></div>
+     <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></span></div>
    <div class="item-b">
      <div class="grid" style="grid-column:1/-1;margin-bottom:4px"><div class="sec">Lacre de entrada <span style="font-weight:400;text-transform:none">· antes de abrir: nº e foto do envelope</span></div>
        <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${senasp()?'':'inputmode="decimal"'} autocomplete="off"><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
