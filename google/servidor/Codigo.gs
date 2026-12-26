@@ -69,6 +69,7 @@ const ACOES_ = {
   acessoDecidir: acessoDecidir_,
   listar: listar_,
   ler: ler_,
+  leituras: leituras_,
   salvar: salvar_,
   excluir: excluir_,
   catalogoLer: catalogoLer_,
@@ -182,7 +183,21 @@ function ler_(u, d) {
   if (!l) return { existe: false };
   if (l.excluido) return { existe: true, excluido: true, atualizadoEm: l.atualizadoEm };
   const caso = JSON.parse(DriveApp.getFileById(l.arquivoId).getBlob().getDataAsString());
+  if (dono !== u.email) registrar_(u.email, 'ler', id, dono, 'cópia baixada para o painel', d.aparelho);
   return { existe: true, excluido: false, atualizadoEm: l.atualizadoEm, caso: caso };
+}
+
+/* Laudos de outros peritos abertos no painel da equipe. O app guarda a hora de cada abertura e avisa logo ou quando a
+   conexão voltar; a coluna "quando" é a hora em que o aviso chegou, e a da abertura vai no resultado. */
+function leituras_(u, d) {
+  const itens = (Array.isArray(d.itens) ? d.itens : []).slice(0, 50), donos = {};
+  linhasIndice_().forEach(function (l) { donos[l.dono + '|' + l.id] = true; });
+  itens.forEach(function (x) {
+    const id = String(x && x.id || ''), dono = minusc_(x && x.dono), em = Number(x && x.em);
+    if (dono === u.email || !donos[dono + '|' + id] || !(em > 0 && em < 8e15)) return;
+    registrar_(u.email, 'abrir', id, dono, 'aberto no painel em ' + Utilities.formatDate(new Date(em), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm'), d.aparelho);
+  });
+  return { recebidas: itens.length };
 }
 
 // No laudo, cada imagem é a referência "@foto:<hash>" ou a própria imagem em base64; qualquer outra coisa é recusada.

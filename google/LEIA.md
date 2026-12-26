@@ -59,6 +59,7 @@ Regras do servidor:
 - catálogo de textos único: só o gestor altera, e cada versão anterior fica guardada;
 - dados pessoais de cada perito (nome, cargo, matrícula, órgão) num arquivo por perito;
 - planilha "Laudos - índice e registro": aba `indice` (uma linha por laudo) e aba `registro` (quem fez o quê e quando).
+  Também anota quando um gestor baixa (`ler`) ou abre no painel (`abrir`) o laudo de outro perito.
 
 Como instalar (o Claude pode fazer no navegador do PC; só a tela de permissão do Google precisa de você):
 1. Drive compartilhado novo `Laudos` (separado do de teste). Deixe como participantes só você
