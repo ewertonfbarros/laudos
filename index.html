@@ -750,7 +750,8 @@ async function marcarGerado(ids){const agora=Date.now();
     const c=await DB.get('caso:'+id);if(!c)continue;c.geradoEm=agora;c.alteradoAposGerar=false;await DB.set('caso:'+id,c); // não muda a data de alteração
     const i=indice.findIndex(x=>x.id===id);if(i>=0)indice[i]=entradaIndice(c)}
   await DB.set('indice',indice).catch(()=>{});renderLista()}
-function alterado(){if(caso)delete caso._vazio;if(caso&&caso.geradoEm&&!caso.alteradoAposGerar){caso.alteradoAposGerar=true;renderAvisoGerado()}setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
+function alterado(){if(!DB.db)return; // aba parada (ver assumirAba): já gravou tudo
+  if(caso)delete caso._vazio;if(caso&&caso.geradoEm&&!caso.alteradoAposGerar){caso.alteradoAposGerar=true;renderAvisoGerado()}setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
 
 /* ================= Geração dos textos ================= */
 // Cores da embalagem/fechamento: a primeira fica em m.embCor (ou m.fechCor) e as adicionais em m.embCores (m.fechCores)
