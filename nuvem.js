@@ -53,10 +53,16 @@ window.Nuvem = (() => {
   }
 
   /* ---------- conexão com a ponte ---------- */
+  // A página do servidor roda dentro de molduras do Google: a resposta só vale se vier de dentro da janela ou da moldura que o app abriu.
+  function daNossaPagina(fonte, el, modo) {
+    const alvo = el && (modo === 'janela' ? el : el.contentWindow);
+    try { for (let w = fonte, k = 0; alvo && w && k < 8; k++) { if (w === alvo) return true; if (w.parent === w) return false; w = w.parent; } } catch (e) {}
+    return false;
+  }
   addEventListener('message', ev => {
     if (!ORIGENS.test(ev.origin) || !ev.data || typeof ev.data !== 'object') return;
     const d = ev.data;
-    if (d.tipo === 'pronto' && abrindo && abrindo.esperando && abrindo.modo === d.modo) {
+    if (d.tipo === 'pronto' && abrindo && abrindo.esperando && abrindo.modo === d.modo && daNossaPagina(ev.source, abrindo.el, d.modo)) {
       abrindo.esperando = false; abrindo.ok({ fonte: ev.source, origem: ev.origin, modo: d.modo, el: abrindo.el, versao: Number(d.versao) || 0 });
     } else if (d.tipo === 'resposta' && con && ev.source === con.fonte && respostas[d.id]) {
       const r = respostas[d.id]; delete respostas[d.id]; clearTimeout(r.t); r.ok(d.r);
