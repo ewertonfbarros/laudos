@@ -28,7 +28,7 @@ window.Nuvem = (() => {
   const ORIGENS = /^https:\/\/([a-z0-9-]+\.)*(google\.com|googleusercontent\.com)$/;
   const ESPERA_MOLDURA = 20000, ESPERA_JANELA = 180000, ESPERA_RESPOSTA = 120000;
   // estado guardado no aparelho (chave 'nuvem'): ligado, conta, pendências de envio e exclusão
-  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, rest: {}, ultimoEnvio: 0, precisaLogin: false, cursor: 0, faltaReceber: 0, chave: '', chaveOk: false };
+  const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, rest: {}, leituras: [], ultimoEnvio: 0, precisaLogin: false, cursor: 0, faltaReceber: 0, chave: '', chaveOk: false };
   let est = JSON.parse(JSON.stringify(EST0));
   let lido = false; // estado do aparelho já lido: até lá o lembrete de backup não aparece (evitava piscar ao abrir o app)
   const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
@@ -491,6 +491,7 @@ window.Nuvem = (() => {
         if (!soEnvio) await receberPessoais();
         if (!soEnvio) await receberCatalogo();
         if (!soEnvio) { recebidos = await receber(); await buscarFotosFaltando(); }
+        await enviarLeituras().catch(() => {}); // não deu: fica guardado para o próximo envio
         if (!soEnvio) await conferirGestor().catch(() => {}); // não deu: pergunta de novo no próximo envio
         if (!soEnvio && est.gestor) await contarPedidos();
         est.precisaLogin = false;
@@ -753,7 +754,7 @@ window.Nuvem = (() => {
   }
   async function desligar() {
     if (!confirm('Desligar a conta institucional neste aparelho?\n\nOs laudos continuam no aparelho e as cópias já enviadas continuam no Drive. Os próximos laudos salvos não serão mais enviados.')) return false;
-    clearTimeout(timer); await encerrarChave(); fechar();
+    clearTimeout(timer); await enviarLeituras().catch(() => {}); await encerrarChave(); fechar();
     await apagarEquipe().catch(() => {}); // cópias da equipe saem do aparelho
     est = Object.assign(JSON.parse(JSON.stringify(EST0)), { aparelhoId: est.aparelhoId, rest: restEst() }); atualizarBotao(); // mesmo aparelho continua com o mesmo código no painel
     await salvarEst(); setStatus('Dados salvos apenas neste aparelho.');
@@ -802,7 +803,7 @@ window.Nuvem = (() => {
       const k = it.dono + '|' + it.id;
       if (progresso) progresso(`Baixando laudos da equipe: ${++n} de ${mudou.length}…`);
       if (it.excluido) { await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; continue; }
-      const l = await chamar('ler', { id: it.id, dono: it.dono });
+      const l = await chamar('ler', { id: it.id, dono: it.dono, aparelho: aparelho() });
       if (!est.gestor || !eq) throw new Error('só o gestor vê os laudos da equipe'); // deixou de ser gestor durante a busca
       if (!l || !l.existe || l.excluido || !l.caso) continue;
       l.caso._dono = it.dono;
@@ -1098,9 +1099,28 @@ window.Nuvem = (() => {
       <div class="est-2"><section><h4>Municípios (10 com mais laudos)</h4>${barras(R.munOrd, 'laudo(s)')}</section>
       <section><h4>Técnicas (materiais examinados)</h4>${R.tecOrd.length ? barras(R.tecOrd, 'material(is)') : '<p class="hint">Sem dados.</p>'}</section></div>`;
   }
+  /* Abertura de laudo de outro perito: fica anotada no registro do servidor (na hora ou quando a conexão voltar). */
+  async function anotarLeitura(c) {
+    if (!c._dono || c._dono === est.email) return;
+    est.leituras = (est.leituras || []).concat({ id: c.id, dono: c._dono, em: Date.now() }).slice(-1000);
+    await salvarEst(); enviarLeituras().catch(() => {});
+  }
+  let enviandoLeituras = false;
+  async function enviarLeituras() {
+    if (enviandoLeituras || !est.ligado || !navigator.onLine || semLogin()) return;
+    enviandoLeituras = true;
+    try {
+      while ((est.leituras || []).length) {
+        const lote = est.leituras.slice(0, 20);
+        await chamar('leituras', { itens: lote, aparelho: aparelho() });
+        est.leituras = est.leituras.filter(x => !lote.includes(x)); await salvarEst();
+      }
+    } finally { enviandoLeituras = false; }
+  }
   async function verLaudo(k) {
     const box = dlgEq.querySelector('#eqBody');
     const c0 = await DB.get('equipe:' + k); if (!c0) return;
+    anotarLeitura(c0);
     const rolagem = dlgEq.scrollTop; // para voltar ao mesmo ponto da lista
     dlgEq.querySelector('#eqCsv').hidden = true;
     box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>';
@@ -1256,7 +1276,7 @@ window.Nuvem = (() => {
     const faltam = Object.keys(est.pend).length + Object.keys(est.exc).length + ((await DB.get('nuvemDocs').catch(() => null)) || []).length;
     if (faltam && !confirm(`ATENÇÃO: ${faltam} item(ns) ainda NÃO foram enviados ao Drive (sem internet ou sem login).\n\nSe apagar agora, essas alterações serão PERDIDAS. É melhor cancelar, conectar à internet e tentar de novo.\n\nApagar mesmo assim?`)) { st('Cancelado. Nada foi apagado.'); return; }
     if (!confirm('Última confirmação: apagar agora todos os dados do app deste aparelho? Esta ação não pode ser desfeita no aparelho.')) { st('Cancelado. Nada foi apagado.'); return; }
-    clearTimeout(timer); await encerrarChave(); fechar();
+    clearTimeout(timer); await enviarLeituras().catch(() => {}); await encerrarChave(); fechar();
     await new Promise((ok, falha) => { const tx = DB.db.transaction('kv', 'readwrite'); tx.objectStore('kv').clear(); tx.oncomplete = ok; tx.onerror = () => falha(tx.error); });
     alert('Pronto: os dados do app foram apagados deste aparelho.\n\nPara terminar, saia também da conta do Google institucional neste navegador (no Google: foto do perfil → Sair).');
     location.reload();
