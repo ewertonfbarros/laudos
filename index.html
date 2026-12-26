@@ -674,6 +674,7 @@ const DB={db:null,
   open(){return new Promise((res,rej)=>{const r=indexedDB.open('laudosEntorpecentes',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
   get(k){return new Promise((res,rej)=>{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
   set(k,v){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})},
+  setVarios(o){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite'),st=tx.objectStore('kv');Object.keys(o).forEach(k=>st.put(o[k],k));if(tx.commit)tx.commit();tx.oncomplete=()=>res();tx.onerror=tx.onabort=()=>rej(tx.error)})}, // tudo ou nada
   keys(p){return new Promise((res,rej)=>{const q=this.db.transaction('kv').objectStore('kv').getAllKeys(IDBKeyRange.bound(p,p+'\uffff'));q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
   del(k){return new Promise((res,rej)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').delete(k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
 };
@@ -693,16 +694,22 @@ function carimbarCaso(c,conf){
 }
 async function gravarCaso(){
   if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado
-  caso.atualizadoEm=Date.now();carimbarCaso(caso,cfg);
-  try{await DB.set('caso:'+caso.id,caso);
-    const e=entradaIndice(caso);
-    const i=indice.findIndex(x=>x.id===caso.id); if(i>=0)indice[i]=e; else indice.unshift(e);
-    await DB.set('indice',indice); await DB.set('atual',caso.id);
-    if(window.Nuvem)Nuvem.salvo(caso); // conta institucional ligada: envia uma cópia ao Drive da instituição
+  salvarCaso.cancelar(); // esta gravação já leva o que estava esperando
+  const c=caso; // o laudo aberto pode ser trocado enquanto grava
+  c.atualizadoEm=Date.now();carimbarCaso(c,cfg);
+  const e=entradaIndice(c),i=indice.findIndex(x=>x.id===c.id),ant=indice[i]; if(i>=0)indice[i]=e; else indice.unshift(e);
+  try{const p=DB.setVarios({['caso:'+c.id]:c,indice,atual:c.id}); // numa gravação só, pedida na hora: vale mesmo se o app for fechado em seguida
+    if(window.Nuvem)Nuvem.salvo(c); // conta institucional ligada: envia uma cópia ao Drive da instituição
+    await p;
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();return true;
-  }catch(err){setStatus('Erro ao salvar: '+err.message)}
+  }catch(err){const k=indice.indexOf(e);if(k>=0){if(ant)indice[k]=ant;else indice.splice(k,1)}setStatus('Erro ao salvar: '+(err&&err.message||err))}
 }
-const salvarCaso=debounce(gravarCaso,500);
+/* Grava meio segundo depois da última alteração. Antes de trocar de laudo, restaurar backup ou sair do app,
+   gravarPendente() grava na hora o que ainda estava esperando. */
+const salvarCaso=(()=>{let t=0;const f=()=>{clearTimeout(t);t=setTimeout(()=>{t=0;gravarCaso()},500)};f.cancelar=()=>{clearTimeout(t);t=0};f.pendente=()=>!!t;return f})();
+const gravarPendente=()=>salvarCaso.pendente()?gravarCaso():Promise.resolve();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)gravarPendente()});
+window.addEventListener('beforeunload',()=>{gravarPendente()});window.addEventListener('pagehide',()=>{gravarPendente()});
 /* ---- Situação do laudo: guarda quando o Word/PDF foi gerado; editar depois mostra aviso para gerar de novo ---- */
 const dataHoraCurta=t=>{const d=new Date(t);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 function renderAvisoGerado(){const el=$('#avisoGerado');if(!el)return;const mostra=!!(caso&&caso.geradoEm&&caso.alteradoAposGerar);el.hidden=!mostra;
@@ -2578,15 +2585,16 @@ function escolhaIOS(files){
   d.querySelector('#iosZip').onclick=async()=>{const f=new File([await zipDeArquivos(files)],`laudos-${hoje}.zip`,{type:'application/zip'});
     try{await navigator.share({files:[f]});fim(`${n} laudos compartilhados em "${f.name}".`)}catch(e){if(e.name==='NotAllowedError'){d.close();botaoCompartilhar(f)}else fim(e.name==='AbortError'?'Compartilhamento cancelado.':'')}}}
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
-async function abrirCaso(id){const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
-$('#bNovo').onclick=()=>{limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
-function duplicarLaudo(){const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;n.fotosLacre=[];n.fotosEmb2=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
+async function abrirCaso(id){await gravarPendente();const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
+$('#bNovo').onclick=()=>{gravarPendente();limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
+function duplicarLaudo(){gravarPendente();const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;n.fotosLacre=[];n.fotosEmb2=[];n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus('Cópia criada: informe o nº do novo laudo.')}
 async function excluirLaudoAberto(){
-  if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
+  if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;salvarCaso.cancelar();caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
   await excluirLaudos([caso.id])}
 /* Exclui um ou vários laudos; se o laudo aberto for excluído, abre o mais recente que sobrou (ou um em branco) */
 async function excluirLaudos(ids){const del=new Set(ids);
+  if(caso&&del.has(caso.id))salvarCaso.cancelar(); // o laudo excluído não pode ser gravado de novo
   for(const id of del)await DB.del('caso:'+id);
   indice=indice.filter(x=>!del.has(x.id));await DB.set('indice',indice);
   if(window.Nuvem)Nuvem.excluidos([...del]); // no Drive da instituição o laudo vai para a lixeira (não é apagado)
@@ -2675,7 +2683,7 @@ $('#lembreteBackup').addEventListener('click',e=>{const b=e.target.closest('[dat
   else{ultimoBackup={...(ultimoBackup||{}),adiadoAte:Date.now()+864e5};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}});
 $('#bImp').onclick=()=>$('#fImp').click();
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
+  try{await gravarPendente();const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
     // Regra: um backup com laudos NUNCA altera as configurações deste aparelho (perito, matrícula, cabeçalho etc.).
     // Só o arquivo de "Exportar configurações" (sem laudos) aplica cabeçalho, logo, listas e modelos,
     // e mesmo ele nunca troca o nome, o cargo e a matrícula do perito deste aparelho.
