@@ -196,7 +196,10 @@ function conferirImagens_(o, nivel) {
   });
 }
 
-/* Grava o laudo do próprio perito. Vale o mais novo (atualizadoEm); a versão que perde fica em "versoes". */
+/* Grava o laudo do próprio perito. Vale o mais novo (atualizadoEm); a versão que perde fica em "versoes".
+   d.bases: versões do Drive que o aparelho já conhecia. Se a gravada aqui é outra, o laudo mudou nos dois lugares: nada é
+   trocado, a que chegou fica guardada em "versoes" e o app pergunta ao perito qual vale (resposta "conflito").
+   Sem d.bases (app antigo ou versão desconhecida), vale só a data. */
 function salvar_(u, d) {
   const id = idValido_(d.id), caso = d.caso;
   if (!caso || typeof caso !== 'object' || caso.id !== id) throw new Error('laudo inválido');
@@ -206,6 +209,11 @@ function salvar_(u, d) {
   if (json.length > LIMITE_LAUDO) throw new Error('Laudo grande demais para enviar (' + Math.round(json.length / 1048576) + ' MB). Reduza as fotos.');
   return comTrava_(function () {
     const l = acharLinha_(u.email, id), agora = Date.now(), nome = id + '.json';
+    if (l && !l.excluido && l.atualizadoEm !== atualizadoEm && Array.isArray(d.bases) && d.bases.length && d.bases.map(Number).indexOf(l.atualizadoEm) < 0 && !mesmoConteudo_(l.arquivoId, caso)) {
+      pastaDoDono_('versoes', u.email).createFile(id + '-' + atualizadoEm + '-recebida.json', json, 'application/json');
+      registrar_(u.email, 'salvar', id, u.email, 'alterado em dois aparelhos', d.aparelho);
+      return { vencedor: 'conflito', atualizadoEm: l.atualizadoEm, aparelho: l.aparelho || '' };
+    }
     if (l && l.atualizadoEm > atualizadoEm) { // o servidor já tem uma versão mais nova: guarda a que chegou e mantém a atual
       pastaDoDono_('versoes', u.email).createFile(id + '-' + atualizadoEm + '-recebida.json', json, 'application/json');
       registrar_(u.email, 'salvar', id, u.email, 'servidor mais novo', d.aparelho);
@@ -226,6 +234,12 @@ function salvar_(u, d) {
     registrar_(u.email, 'salvar', id, u.email, 'gravado', d.aparelho);
     return { vencedor: 'aparelho', atualizadoEm: atualizadoEm };
   });
+}
+
+// O laudo gravado é igual ao que chegou, fora a data? (regravações automáticas não são alteração do perito)
+function mesmoConteudo_(arquivoId, caso) {
+  const texto = function (c) { return JSON.stringify(Object.assign({}, c, { atualizadoEm: 0 })); };
+  try { return texto(JSON.parse(DriveApp.getFileById(arquivoId).getBlob().getDataAsString())) === texto(caso); } catch (e) { return false; }
 }
 
 /* Exclusão: o arquivo vai para a lixeira do Drive compartilhado (não é apagado) e o índice marca "excluido",
