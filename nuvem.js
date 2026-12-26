@@ -127,7 +127,9 @@ window.Nuvem = (() => {
     await salvarEst();
     return { aparelhoId: est.aparelhoId, aparelho: aparelho(), hash: hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(est.chave))) };
   }
+  const ABA_PARADA = 'o app está aberto em outra aba';
   async function chamarChave(acao, dados) {
+    if (!pronto()) throw new Error(ABA_PARADA);
     const ab = new AbortController(), t = setTimeout(() => ab.abort(), ESPERA_RESPOSTA);
     let r;
     try {
@@ -149,6 +151,7 @@ window.Nuvem = (() => {
 
   const JANELA_FECHADA = 'a janela do Google foi fechada';
   async function chamar(acao, dados) {
+    if (!pronto()) throw new Error(ABA_PARADA); // outra aba assumiu: esta não envia nem recebe mais
     if (comChave() && ACOES_CHAVE.includes(acao)) return chamarChave(acao, dados);
     if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
     const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });

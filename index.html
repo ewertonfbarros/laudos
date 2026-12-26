@@ -3913,8 +3913,31 @@ function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topba
 window.addEventListener('resize',debounce(medirTopo,100));
 document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 
+/* ================= Uma aba por vez =================
+   Cada aba guarda na memória a lista e o laudo aberto: com duas abas, uma gravava por cima da outra. A aba aberta por último
+   assume; a anterior grava o que falta, fecha o armazenamento (nada mais é gravado nem enviado por ela) e mostra "Usar aqui".
+   Aba que não responde em 4 s (congelada pelo navegador) perde a vez: ela já gravou tudo ao sair da tela. */
+async function assumirAba(){
+  if(!navigator.locks||!window.BroadcastChannel)return; // navegador antigo: funciona como antes
+  const canal=new BroadcastChannel('laudosAba');let minha=false,soltar=null;
+  const parar=()=>{if(!minha)return;minha=false;if(DB.db)DB.db.close();DB.db=null;if(soltar)soltar();avisoOutraAba()};
+  canal.onmessage=async()=>{if(!minha)return;try{await gravarPendente()}catch(e){}parar()};
+  await new Promise(ok=>{
+    const segurar=()=>{clearTimeout(t);minha=true;ok();return new Promise(s=>{soltar=s})},desistir=new AbortController();
+    const t=setTimeout(()=>{desistir.abort();navigator.locks.request('laudosAba',{steal:true},segurar).catch(parar)},4000);
+    navigator.locks.request('laudosAba',{signal:desistir.signal},segurar).catch(parar);
+    canal.postMessage('assumir')});
+}
+function avisoOutraAba(){
+  $$('dialog[open]').forEach(d=>d.close());
+  const d=document.createElement('dialog');d.id='dlgAba';d.addEventListener('cancel',e=>e.preventDefault());
+  d.innerHTML='<div class="dlg-h"><h3>App aberto em outra aba</h3></div><div class="dlg-b"><p style="margin:0 0 12px">Para uma aba não apagar o que foi feito na outra, o app funciona em uma por vez. O que você fez aqui já está salvo.</p><button class="pri" style="width:100%">Usar aqui</button></div>';
+  d.querySelector('button').onclick=()=>location.reload();
+  d.addEventListener('close',()=>d.showModal());document.body.appendChild(d);d.showModal()}
+
 /* ================= Inicialização ================= */
 (async()=>{
+  await assumirAba();
   try{await DB.open()}catch(e){alert('Não foi possível abrir o armazenamento local do navegador: '+e.message);return}
   DB.del('salvarModo').catch(()=>{});DB.del('pastaSalvar').catch(()=>{}); // versões antigas: modo de salvar e pasta padrão (subpastas por data)
   const sc=await DB.get('cfg');if(sc){cfg=limparCfg(atualizarCatalogo(Object.assign(clone(DEFAULT_CFG),sc),sc.catalogoV));if((sc.catalogoV||1)<15)salvarCfg();if(Array.isArray(cfg.balancas)&&!cfg.balancas.some(b=>/amira/i.test(b))){cfg.balancas.push(BAL_AMIRA);salvarCfg()}}
