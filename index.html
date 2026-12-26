@@ -1360,7 +1360,9 @@ function montarLaudo0(c){
   const subMap=Object.fromEntries(cfg.subs.map(s=>[s.id,s]));
   const gR=[];
   // item 5: nome da substância em minúsculas, mantendo siglas (THC, MDMA, NBOMe, L.) e gêneros de nomes científicos (Cannabis)
-  const nomeRes=t=>String(t).replace(/[A-Za-zÀ-ÿ]+/g,w=>(w.length<=5&&(w.length===1?w!==w.toLowerCase():w.slice(1)!==w.slice(1).toLowerCase()))||GENEROS_CIENT.includes(w)?w:w.toLowerCase());
+  // e as siglas longas dos canabinoides sintéticos (PINACA, BUTINACA, FUBICA, FUBIATA)
+  const SIGLA_CANAB=/^[A-Z]{2,6}(?:NACA|ICA|IATA)$/;
+  const nomeRes=t=>String(t).replace(/[A-Za-zÀ-ÿ]+/g,w=>SIGLA_CANAB.test(w)||(w.length<=5&&(w.length===1?w!==w.toLowerCase():w.slice(1)!==w.slice(1).toLowerCase()))||GENEROS_CIENT.includes(w)?w:w.toLowerCase());
   // POSITIVO/NEGATIVO em negrito
   // e nome científico em itálico (gênero + epíteto, ex.: "Cannabis sativa"; a abreviatura do autor, "L.", fica normal)
   const reCient=new RegExp('((?:'+GENEROS_CIENT.join('|')+')(?: [a-z]+)?)');
