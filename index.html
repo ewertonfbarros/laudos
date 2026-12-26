@@ -681,9 +681,10 @@ function textosExames(m,comp){
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
 const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','mesTon','mesTones','vegNome','haxForma','emb','embCor','embCores','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
+// Nenhum resultado vem marcado (nem ao escolher o tipo do material): quem marca é o perito, e sem marcação há pendência.
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
-  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'coc',exameLivre:'',res:{coc:'P'},fotos:[]}}
+  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'',exameLivre:'',res:{},fotos:[]}}
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
   investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',lacreEncComp:'',protComp:'',encData:'',encHora:'',
@@ -2221,9 +2222,9 @@ function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(
 const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
 function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não passam de um tipo para outro
   if(ehSelo(m)){m.massa='';m.massaDev='';m.unid='g';m.tipoMassa='';m.nAliq='';if(m.seloFormato===undefined)m.seloFormato='quadrangular';
-    m.exame='lsd';m.res={lsd:'P'};m.prelim=ehComp()?{}:{lsd:true}; // no plantão, só o Ehrlich: resultado preliminar
+    m.exame='';m.res={};m.prelim={}; // ao marcar LSD no plantão, o resultado entra como preliminar (PRELIM_AUTO)
     if(['trouxa','tubo','cigarro','fita','frasco','garrafa','pote','recipiente'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}return}
-  if(m.tipo==='planta'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='';m.override=false;m.exame='mac';m.res={mac:'P'};m.prelim={};
+  if(m.tipo==='planta'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='';m.override=false;m.exame='';m.res={};m.prelim={};
     if(!m.plRaiz)m.plRaiz='sim';if(m.plRecip===undefined)m.plRecip='vaso';if(!m.plRecipMat)m.plRecipMat='plástico';if(!m.plFolMin)m.plFolMin='5';if(!m.plFolMax)m.plFolMax='7';
     if(['trouxa','tubo','cigarro','fita','frasco','garrafa','pote','recipiente','blister','semtampa','ziplock'].includes(m.emb))m.emb='nenhuma';return}
   if(m.tipo==='resqobj'){m.tipoMassa='Resquício';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.override=false;m.nAliq='';
@@ -2237,18 +2238,18 @@ function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não pa
   if(m.unid==='mL'||m.unid==='L')m.unid='g';if(m.tonalidade==='incolor')m.tonalidade='esbranquiçada';
   if(Object.keys(m.res||{}).some(id=>(cfg.subs.find(x=>x.id===id)||{}).solvente))m.res={};
   if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
-  if(m.tipo==='vegetal'){m.vegTipo='';m.tonalidade='castanho-esverdeada';m.exame='mac';m.res={mac:'P'};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='coc';m.res={coc:'P'}}
+  if(m.tipo==='vegetal'){m.vegTipo='';m.tonalidade='castanho-esverdeada';m.exame='';m.res={};if(m.emb==='tubo')m.emb='trouxa'}else if(m.tipo==='solido'){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';m.exame='';m.res={}}
   else if(ehCompr(m)){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';if(!m.compApres)m.compApres='comprimido';if(m.compSulco===undefined)m.compSulco=false;
-    m.exame='';m.res={}; /* nenhum resultado pré-marcado: o perito seleciona */if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
+    m.exame='';m.res={};if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='ziplock';m.embCor='transparente'}}}
 
 const F=$('#form');
 // Faixa fixa no topo: o protocolo aparece quando o campo dele sai da tela; nos materiais, junto com a letra e a massa do material que está na tela
-// Tipo do material vegetal: tonalidade, "constituído por", estado e resultados padrão de cada um
+// Tipo do material vegetal: tonalidade, "constituído por" e estado padrão de cada um
 function aoMudarVegTipo(m){const t=vegTipo(m);delete m.tonalidadees;m.tonalidade=VEG_TON[t];
   if(Object.values(VEG_CONSTIT).includes(String(m.constituicao||'').trim()))m.constituicao=t?'':CONSTIT; // texto padrão de outro tipo: troca
   if(t==='hax'||t==='cog')m.estado='';else if(!m.estado)m.estado='descompactado';
-  if(t==='mescl'){m.semExame=false;m.exame='mac';m.res={mac:'P',coc:'P'};m.prelim={};if(!coresDe(m,'mesTon').length)m.mesTon='esbranquiçada';if(!m.forma)m.forma='pó'} // mesclado: maconha + cocaína
-  else if(t===''||t==='hax'){m.semExame=false;m.exame='mac';m.res={mac:'P'};m.prelim={}} // haxixe: mesmos exames e resultado da maconha
+  if(t==='mescl'){m.semExame=false;m.exame='';m.res={};m.prelim={};if(!coresDe(m,'mesTon').length)m.mesTon='esbranquiçada';if(!m.forma)m.forma='pó'} // mesclado: maconha + cocaína
+  else if(t===''||t==='hax'){m.semExame=false;m.exame='';m.res={};m.prelim={}}
   else{m.exame='';m.res={};m.prelim={};m.subIdent='';m.exPad={};m.encComp=false;m.semExame=t==='cog'}} // cogumelo: sem exame no plantão (vai ao complementar)
 function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);return 'Objeto'+(objModo(m)!=='livre'&&o?': '+o[1]:'')}
   const p=[];
@@ -2639,7 +2640,7 @@ function escolhaIOS(files){
     try{await navigator.share({files:[f]});fim(`${n} laudos compartilhados em "${f.name}".`)}catch(e){if(e.name==='NotAllowedError'){d.close();botaoCompartilhar(f)}else fim(e.name==='AbortError'?'Compartilhamento cancelado.':'')}}}
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){await gravarPendente();const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
-$('#bNovo').onclick=()=>{gravarPendente();limparReq();caso=novoCaso();itemAtivo=0;renderForm();alterado();if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
+$('#bNovo').onclick=()=>{gravarPendente();limparReq();caso=novoCaso();caso._vazio=true;itemAtivo=0;renderForm();renderLista();atualizarPreviewAgora();setStatus('Laudo novo: será salvo quando você preencher algo.');if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
 /* A cópia do laudo serve de modelo: fica com os materiais (tipo, descrição, exames e resultados), a autoridade e a delegacia.
    Fotos, lacres, massas, identificação dos tubos e texto editado à mão saem sempre; investigados, vítimas, documento, BO,
    recebimento e protocolos do preliminar e do complementar só ficam se for a mesma requisição (o app pergunta). */
@@ -3927,7 +3928,7 @@ document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
   if(indice.some(x=>!x.criadoEm)){for(const x of indice)if(!x.criadoEm){const c=await DB.get('caso:'+x.id);x.criadoEm=(c&&c.criadoEm)||x.atualizadoEm||0}try{await DB.set('indice',indice)}catch(e){}}
   const at=await DB.get('atual');
   if(at&&await DB.get('caso:'+at))await abrirCaso(at);
-  else{caso=novoCaso();renderForm();renderLista();atualizarPreviewAgora()}
+  else{caso=novoCaso();caso._vazio=true;renderForm();renderLista();atualizarPreviewAgora()}
   setStatus('Dados salvos apenas neste aparelho.');medirTopo();
   // App instalável/offline (exige https ou localhost) e pedido de armazenamento persistente
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
