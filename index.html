@@ -1185,6 +1185,9 @@ function montarLaudo0(c){
   const mats=c.materiais, L=mats.map((_,i)=>letra(i));
   if(!cfg.perito)W.push('Configure o nome e a matrícula do perito em Configurações — o Backup não traz esses dados.');
   if(!c.numero)W.push('Informe o nº do laudo.');
+  if(!String(c.protocolo||'').trim())W.push('Protocolo não informado.');
+  if(!String(c.autoridade||'').trim())W.push('Autoridade requisitante não informada.');
+  if(!String(c.orgao||'').trim())W.push('Órgão solicitante não informado.');
   if((c.autoridade||'').trim()&&!pareceNome(String(c.autoridade).trim().replace(/\.$/,'')))W.push('Autoridade requisitante: informe somente o nome da pessoa (o cargo vai no campo Cargo).');
   if(!mats.length)W.push('Adicione ao menos um item.');
 
@@ -1197,6 +1200,8 @@ function montarLaudo0(c){
   const docNum=String(c.docNumero||'').trim();
   lab('Documento Solicitante',docNum?`${c.docTipo||'Requisição'} de Nº ${docNum}.`:c.docSemNum?`${c.docTipo||'Requisição'} sem número.`:'________');
   if(!docNum&&!c.docSemNum)W.push('Documento solicitante: informe o nº ou marque "sem número".');
+  if(!c.docData)W.push('Data do documento solicitante não informada.');
+  if(!c.recebData)W.push('Data do recebimento não informada.'); // a hora é opcional: sem ela, o laudo cita só a data
   lab('Data do Documento Solicitante',fmtData(c.docData)||'________');
   if(c.recebData&&!c.recebHora)lab('Data do Recebimento',fmtData(c.recebData)+'.'); // sem hora: só a data
   else lab('Data e Hora do Recebimento',(fmtData(c.recebData)||'__/__/____')+' – '+(fmtHora(c.recebHora)||'__h__min')+'.');
@@ -1720,7 +1725,11 @@ function marcarPendencias(d){try{
       sel.forEach(q=>todos.add(q));return}
     if((m=w.match(/^O lacre de devolução .* (?:do Material|dos Materiais) (.+)\. Confira\.$/))){sel.add('[data-k="lacreDevolucao"]');m[1].split(/, | e /).forEach(l=>mat(l,'lacre'));sel.forEach(q=>todos.add(q));return}
     if(/nº do laudo/.test(w))sel.add('[data-num="seq"]');
+    else if(/^Protocolo não informado/.test(w))sel.add('[data-prot="num"]');
     else if(/^Autoridade requisitante/.test(w))sel.add('[data-k="autoridade"]');
+    else if(/^Órgão solicitante/.test(w))['delegaciaTipo','municipio','orgao'].forEach(k=>{if(!String(caso[k]||'').trim())sel.add(`[data-k="${k}"]`)});
+    else if(/^Data do documento solicitante/.test(w))sel.add('[data-k="docData"]');
+    else if(/^Data do recebimento/.test(w))sel.add('[data-k="recebData"]');
     else if(/^Documento solicitante/.test(w))sel.add('[data-k="docNumero"]');
     else if(/sigla do lacre de origem/.test(w))sel.add('[data-k="lacreSigla"]');
     else if(/balança usada nas massas em quilogramas/.test(w))sel.add('[data-k="balancaKg"]');
@@ -1738,12 +1747,6 @@ function marcarPendencias(d){try{
     else if(/encerramento/.test(w)){if(!caso.encData)sel.add('[data-k="encData"]');if(!caso.encHora)sel.add('[data-k="encHora"]')}
     sel.forEach(q=>todos.add(q))});
   sel=todos;
-  // campos do Histórico que sairiam em branco ("________")
-  if(!String(caso.protocolo||'').trim())sel.add('[data-prot="num"]');
-  if(!String(caso.autoridade||'').trim())sel.add('[data-k="autoridade"]');
-  if(!String(caso.orgao||'').trim()){['delegaciaTipo','municipio','orgao'].forEach(k=>{if(!String(caso[k]||'').trim())sel.add(`[data-k="${k}"]`)})}
-  if(!caso.docData)sel.add('[data-k="docData"]');
-  if(!caso.recebData)sel.add('[data-k="recebData"]');
   sel.forEach(q=>F.querySelectorAll(q).forEach(e=>{if(e.disabled)return;e.classList.add('falta');e.dataset.pf='1'}));
 }catch(e){}finally{atualizarBotaoPend()}}
 /* ---- Ir até a pendência: toque na lista da Prévia ou no botão "Próxima pendência" (celular) ---- */
