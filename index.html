@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="script-src-attr 'none'; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laudos de Entorpecentes</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -409,13 +410,15 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
 </dialog>
 
 <script src="listas.js"></script>
-<script src="config-local.js" onerror="void 0"></script>
+<script src="config-local.js"></script>
 <script>
 'use strict';
 /* ================= Utilidades ================= */
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// endereço de imagem para a tela: só imagem guardada no próprio laudo ou arquivo do app
+const imgSrc=s=>/^(?:data:image\/[a-z0-9.+-]+;base64,|modelo\/)/i.test(String(s??''))?esc(s):'';
 const xe=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -1630,7 +1633,7 @@ function runsHTML(runs){return runs.map(r=>{let s=esc(r.text);if(r.b)s='<b>'+s+'
 function headerHTML(d){d=d||ultimoDoc||{numero:caso&&caso.numero,protocolo:caso&&caso.protocolo};
   const lines=t=>t.split('\n').map(esc).join('<br>');
   const ident=`<div class="hdr-id"><span>LAUDO PERICIAL Nº <b>${esc(d.numero||'________')}</b></span><span>PROTOCOLO Nº <b>${esc(d.protocolo||'________')}</b></span></div>`;
-  return `<div class="hdr"><div class="logo">${cfg.logo?`<img src="${cfg.logo}" alt="">`:'<div class="ph">Logo<br>(Configurações)</div>'}</div><div class="org">${lines(cfg.orgLinhas)}</div><div class="end">${lines(cfg.endLinhas)}</div></div>${ident}`}
+  return `<div class="hdr"><div class="logo">${cfg.logo?`<img src="${imgSrc(cfg.logo)}" alt="">`:'<div class="ph">Logo<br>(Configurações)</div>'}</div><div class="org">${lines(cfg.orgLinhas)}</div><div class="end">${lines(cfg.endLinhas)}</div></div>${ident}`}
 /* Rodapé em linhas: 1ª = título (ex.: MISSÃO POLITEC); depois o texto da missão.
    Se o texto tiver quebras de linha (Configurações), elas são respeitadas; senão, quebra antes de "contribuindo" (com vírgula antes). */
 function linhasRodape(){
@@ -1648,7 +1651,7 @@ function blockHTML(b){
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
     case 'nota':return `<p class="nota">${runsHTML(b.runs)}</p>`;
     case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map((c,j)=>`<td${b.align&&b.align[j]==='left'?' class="l"':''}>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    case 'img':return `<figure>${layoutFig(b).map(lin=>`<div class="fig-lin">${lin.map(x=>`<img src="${x.f.src}" alt="" style="width:${x.w.toFixed(2)}cm;height:${x.h.toFixed(2)}cm">`).join('')}</div>`).join('')}<figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`; // tamanho fixo: a prévia mede a página antes de a foto carregar
+    case 'img':return `<figure>${layoutFig(b).map(lin=>`<div class="fig-lin">${lin.map(x=>`<img src="${imgSrc(x.f.src)}" alt="" style="width:${x.w.toFixed(2)}cm;height:${x.h.toFixed(2)}cm">`).join('')}</div>`).join('')}<figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`; // tamanho fixo: a prévia mede a página antes de a foto carregar
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null,previaPendente=false;
@@ -1856,7 +1859,7 @@ function renderForm(){
     </div>
     <div id="itens"></div>
     <div class="addbar"><button class="pri" data-act="add">+ Item em branco</button>
-      <select id="addModelo"><option value="">+ Item a partir de modelo rápido…</option>${cfg.modelos.map(m=>`<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select>
+      <select id="addModelo"><option value="">+ Item a partir de modelo rápido…</option>${cfg.modelos.map(m=>`<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select>
       <span class="hint">Dica: com um item selecionado, Ctrl+V cola a foto nele.</span></div>
   </div>
   <div class="card"><h2>8. Encerramento</h2><div class="grid" id="encDev"></div><div class="grid">
@@ -2040,15 +2043,15 @@ function itemHTML(m,i){
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
   const chips=cfg.subs.filter(s=>s.solvente?aceitaSolv(m):s.sintetica?aceitaSint(m):!ehLiq(m)).map(s=>{ // líquidos: só solventes; resquícios: drogas, adulterantes e solventes; demais: drogas e adulterantes
     const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s),mix=v&&divAl(m)&&new Set(valoresSub(m,s.id)).size>1; // ±: diverge entre as alíquotas
-    const b=`<button class="chip ${v}${pre?' pre':''}" data-chip="${s.id}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
+    const b=`<button class="chip ${esc(v)}${pre?' pre':''}" data-chip="${esc(s.id)}" data-mi="${i}" title="Clique: positivo → negativo → nenhum">${mix?'± ':v==='P'?'+ ':v==='N'?'− ':''}${esc(s.rotulo)}${pre?' ⏳':''}</button>`;
     // substância controlada marcada: opção de indicar que o resultado é só preliminar (vai para exame complementar)
-    return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${s.id}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
-  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button><button class="sm cortar" data-act="cortarfoto" data-mi="${i}" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('');
+    return v&&podePrelim(s)&&!ehComp()?`<span class="chip-par">${b}<button class="chip-pre${pre?' on':''}" data-prelim="${esc(s.id)}" data-mi="${i}" title="Marque quando este resultado não puder ser confirmado inequivocamente: o laudo o apresenta como preliminar e encaminha uma alíquota para exame complementar">${pre?'⏳ preliminar ✓':'⏳ preliminar?'}</button></span>`:b}).join('');
+  const fotos=(m.fotos||[]).map((f,k)=>`<div class="thumb"><img src="${imgSrc(f.src)}" alt=""><button class="sm" data-act="delfoto" data-mi="${i}" data-k="${k}" title="Remover foto">✕</button><button class="sm girar" data-act="girarfoto" data-mi="${i}" data-k="${k}" title="Girar a foto 90° (sentido horário)">⟳</button><button class="sm cortar" data-act="cortarfoto" data-mi="${i}" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('');
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['mesclado','Mesclado (maconha + cocaína)'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto (descrição genérica)'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],ehMescl(m)?'mesclado':m.tipo)}</select>
      ${ehObj(m)&&objModo(m)==='livre'?'':comp&&!ehObj(m)?`<span class="hint">${aliqsDe(m).length} alíquota(s)</span>`:`<label style="margin:0">${ehResqObj(m)?'Objetos':'Qtd'}</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}" style="width:64px">${ehObj(m)?'':ehResqObj(m)?`<label style="margin:0" title="Alíquotas de resquícios retiradas. Vazio = 01.">Alíq.</label><input data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="1" title="Alíquotas de resquícios retiradas. Vazio = 01." style="width:56px">`:`<label style="margin:0" title="Alíquotas retiradas (amostragem hipergeométrica, k = 0,5). Vazio = automático pela tabela.">Alíq.</label><input id="nal${i}" data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="${nAliqAuto(m)}" title="Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)" style="width:56px">`}`}
-     <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${modelosDoTipo(m).map(x=>`<option value="${x.id}">${esc(x.nome)}</option>`).join('')}</select>
+     <select data-modelo="${i}" title="Aplicar modelo rápido"><option value="">Modelo rápido…</option>${modelosDoTipo(m).map(x=>`<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join('')}</select>
      <span class="bts"><button class="sm ghost" data-act="up" data-mi="${i}" title="Mover para cima">↑</button><button class="sm ghost" data-act="down" data-mi="${i}" title="Mover para baixo">↓</button>
      <button class="sm" data-act="salvarModelo" data-mi="${i}" title="Salvar este item como modelo rápido">★ Modelo</button>
      <button class="sm" data-act="dupitem" data-mi="${i}">Duplicar</button>
@@ -2084,7 +2087,7 @@ function itemHTML(m,i){
          ${aceitaSint(m)&&m.res&&m.res.nbome?`<div class="grid" style="margin-top:6px">${sel('nbome','Qual NBOMe','c4',[['','— escolha —'],...NBOME.map(x=>[x.id,x.nome]),['outra','Outra (digitar)']])}${m.nbome==='outra'?mk('nbomeOutro','Nome da NBOMe','c6','placeholder="ex.: 25I-NBOH"'):''}<div class="c12 hint">${NBOME.some(x=>x.id===m.nbome)?'Lista F2 (citada no item 6), com o nome químico no item 5.':m.nbome==='outra'?'Fora da lista nominal: sai só o nome digitado, sem citar lista no item 6.':''} Marque o GC-MS ou o LC-MS/MS em exames adicionais.</div></div>`:''}
          ${aceitaSint(m)&&m.res&&m.res.sint?`<div class="grid" style="margin-top:6px">${mk('sintNome','Nome da droga sintética (como sai no laudo)','c6','placeholder="ex.: 4-CMC (4-cloro-metcatinona)"')}${sel('sintArt','Artigo','c2',[['o','o'],['a','a']])}${sel('sintLista','Lista da 344/98','c4',SINT_LISTAS)}<div class="c12 hint">Marque o GC-MS ou o LC-MS/MS em exames adicionais.</div></div>`:''}
          ${comp&&aliqsDe(m).length>1?`<div class="div-al"><label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="divAliq" data-rr ${m.divAliq?'checked':''}> Resultados divergentes entre alíquotas</label>${m.divAliq?tabelaDiv(m,i):''}</div>`:''}
-         ${comp?tabelaExAdic(m,i):`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${x.id}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`}
+         ${comp?tabelaExAdic(m,i):`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${esc(x.id)}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`}
          ${temPrelim(m)?`<div class="hint pre-aviso">⏳ Resultado preliminar: o laudo informa que não foi possível confirmar o resultado de forma inequívoca e que uma alíquota foi encaminhada para exame complementar. Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>`:''}</div>
        ${(semPositivo(m)&&!temPrelim(m)||semPosAl(m))&&!ehObj(m)?`<div class="c12" style="border-left:3px solid var(--ouro,#d4a72c);padding-left:10px">
          <label>Substância identificada (sem resultado positivo)</label><input data-mi="${i}" data-mk="subIdent" value="${esc(m.subIdent||'')}" placeholder="Em branco: &quot;não foi possível determinar, com as técnicas utilizadas, de qual substância se trata&quot;">
@@ -2095,12 +2098,12 @@ function itemHTML(m,i){
 }
 // exames adicionais por alíquota (CCD, GC-MS, LC-MS/MS): uma linha por exame, uma coluna por alíquota
 function tabelaExAdic(m,i){const L=letra(i),A=aliqsDe(m);
-  return `<div class="div-al"><label style="margin-top:6px">Exames adicionais (marque as alíquotas submetidas)</label><div class="div-tab"><table><thead><tr><th></th>${A.map((_,k)=>`<th>${rotAliq(L,k,A.length)}</th>`).join('')}</tr></thead><tbody>${EX_ADIC.map(x=>`<tr><td>${x.rotulo}</td>${A.map((_,k)=>`<td><input type="checkbox" data-exal="${x.id}" data-mi="${i}" data-k="${k}" ${exAliq(m,k).includes(x.id)?'checked':''} title="${rotAliq(L,k,A.length)}: ${x.rotulo}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`}
+  return `<div class="div-al"><label style="margin-top:6px">Exames adicionais (marque as alíquotas submetidas)</label><div class="div-tab"><table><thead><tr><th></th>${A.map((_,k)=>`<th>${rotAliq(L,k,A.length)}</th>`).join('')}</tr></thead><tbody>${EX_ADIC.map(x=>`<tr><td>${x.rotulo}</td>${A.map((_,k)=>`<td><input type="checkbox" data-exal="${esc(x.id)}" data-mi="${i}" data-k="${k}" ${exAliq(m,k).includes(x.id)?'checked':''} title="${rotAliq(L,k,A.length)}: ${x.rotulo}"></td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`}
 // tabela dos resultados divergentes: uma linha por substância marcada, uma coluna por alíquota
 function tabelaDiv(m,i){const L=letra(i),A=aliqsDe(m),subs=cfg.subs.filter(s=>m.res&&m.res[s.id]);
   if(!subs.length)return'<div class="hint">Marque acima as substâncias examinadas; depois indique aqui o resultado de cada alíquota.</div>';
   return `<div class="div-tab"><table><thead><tr><th></th>${A.map((_,k)=>`<th>${rotAliq(L,k,A.length)}</th>`).join('')}</tr></thead><tbody>${subs.map(s=>`<tr><td>${esc(s.rotulo)}</td>${A.map((_,k)=>{const v=resAliq(m,k,s.id);
-    return`<td><button class="chip ${v}" data-dival="${s.id}" data-mi="${i}" data-k="${k}" title="${rotAliq(L,k,A.length)}: clique para alternar positivo / negativo">${v==='P'?'+':'−'}</button></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    return`<td><button class="chip ${esc(v)}" data-dival="${esc(s.id)}" data-mi="${i}" data-k="${k}" title="${rotAliq(L,k,A.length)}: clique para alternar positivo / negativo">${v==='P'?'+':'−'}</button></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
   <div class="hint">Clique na célula para alternar + / −. Começa com o resultado geral do material; ao mudar o resultado geral de uma substância, as alíquotas voltam a segui-lo.</div>`}
 function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
     return k.dev<0?`<span style="color:var(--err,#c0262d);font-weight:600">⚠ A contagem não fecha: utilizadas + encaminhadas + contraprova = ${k.uso+k.enc+k.cp}, mas foram recebidas ${k.n}.</span>`
@@ -2134,7 +2137,7 @@ function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
   return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
     ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
-    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
+    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb"><img src="${imgSrc(f.src)}" alt=""><button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`+emb2DevHTML(m,i):''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
@@ -2144,7 +2147,7 @@ function fotosLacreHTML(m,i){migrarFotosLacre(caso); // vale para todos os tipos
     if(j>=0)return`<div class="hint">Foto do lacre: já está no Material ${letra(j)} (mesmo envelope).</div>`}
   const temV=F.some(([f])=>f.verso),temF=F.some(([f])=>!f.verso);
   // frente e verso saem no laudo lado a lado, com uma legenda só e um nº de figura para cada foto
-  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${f.src}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortarlac" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
+  return`<div class="fotos" style="margin-top:6px">${F.map(([f,k])=>`<div class="thumb"><img src="${imgSrc(f.src)}" alt="">${f.verso?'<span class="tag">verso</span>':''}<button class="sm" data-act="dellac" data-k="${k}" title="Remover foto do lacre">✕</button><button class="sm girar" data-act="girarlac" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortarlac" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="L${i}" style="min-height:0;padding:8px">🖼️ Foto do lacre ${temF?'(mais uma)':'(envelope como recebido)'}</div><input type="file" accept="image/*" multiple hidden data-file="L${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="L${i}">
     ${temF&&!temV?`<div class="drop" data-drop="V${i}" style="min-height:0;padding:8px" title="Sai no laudo ao lado da foto da frente, com a mesma legenda">🔄 Foto do verso do envelope</div><input type="file" accept="image/*" hidden data-file="V${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="V${i}">`:''}</div>`}
 
@@ -2471,7 +2474,7 @@ function laudosVisiveis(){const q=normBusca($('#busca').value).trim();
 function renderLista(){
   const arr=laudosVisiveis();
   $('#lista').classList.toggle('selecting',!!selecao);
-  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${x.id}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}${seloNuvem(x.id)}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${esc(x.id)}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}${seloNuvem(x.id)}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
   renderSelBar();renderLembreteBackup();
 }
 // conta institucional ligada: mostra se o laudo já está no Drive da instituição ou ainda aguarda envio
@@ -3506,7 +3509,7 @@ function abrirCfg(){
    ${f('orgLinhas','Linhas do órgão (uma por linha)','c6',4)}${f('endLinhas','Endereço (uma por linha)','c6',4)}
    ${f('missaoTitulo','Título do rodapé','c4')}${f('missaoTexto','Texto do rodapé','c8',2)}
    <div class="c3"><label>Cor institucional</label><input type="color" data-cfg="cor" value="${esc(c.cor)}" style="height:34px;padding:2px"></div>
-   <div class="c9"><label>Brasão / logo (PNG ou JPG)</label><div style="display:flex;gap:8px;align-items:center">${c.logo?`<img src="${c.logo}" style="height:40px">`:''}<input type="file" id="cfgLogo" accept="image/*" style="width:auto">${c.logo?'<button class="sm" id="cfgLogoDel">Remover</button>':''}</div></div>
+   <div class="c9"><label>Brasão / logo (PNG ou JPG)</label><div style="display:flex;gap:8px;align-items:center">${c.logo?`<img src="${imgSrc(c.logo)}" style="height:40px">`:''}<input type="file" id="cfgLogo" accept="image/*" style="width:auto">${c.logo?'<button class="sm" id="cfgLogoDel">Remover</button>':''}</div></div>
    <div class="sec">Textos fixos</div>
    ${f('diretoriaIntro','Diretoria (parágrafo inicial)','c6')}${f('diretoriaGuarda','Diretoria (guarda do material)','c6')}
    ${f('balanca','Balança das massas em gramas (Marte)','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}${f('lacreSiglaComp','Sigla do lacre (exame complementar)','c3')}
@@ -3528,7 +3531,7 @@ function abrirCfg(){
    <div class="c12" id="cfgEx">${c.exames.map(exHTML).join('')}</div>
    <div class="c12"><button class="sm" id="addEx">+ Protocolo</button></div>
    <div class="sec">Modelos rápidos</div>
-   <div class="c12" id="cfgMod">${c.modelos.map(m=>`<div class="rowed" data-mod="${m.id}" style="display:flex;gap:8px;align-items:center"><input data-f="nome" value="${esc(m.nome)}"><button class="sm danger" data-rm>Excluir</button></div>`).join('')}</div>
+   <div class="c12" id="cfgMod">${c.modelos.map(m=>`<div class="rowed" data-mod="${esc(m.id)}" style="display:flex;gap:8px;align-items:center"><input data-f="nome" value="${esc(m.nome)}"><button class="sm danger" data-rm>Excluir</button></div>`).join('')}</div>
    <div class="c12 hint">Crie modelos com o botão "★ Modelo" em qualquer item.</div>
    <div class="c12" style="margin-top:6px"><button class="sm danger" id="cfgReset">Restaurar textos padrão</button></div>
   </div>`;
@@ -3546,8 +3549,8 @@ function abrirCfg(){
   $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){rm.closest('.rowed').remove()}};
   if(!$('#dlgCfg').open)$('#dlgCfg').showModal();
 }
-const subHTML=s=>`<div class="rowed grid" data-sub="${s.id}"><div class="c3"><label>Rótulo (botão)</label><input data-f="rotulo" value="${esc(s.rotulo)}"></div><div class="c6"><label>Texto quando POSITIVO</label><input data-f="pos" value="${esc(s.pos)}"></div><div class="c3"><label>Texto quando NEGATIVO</label><input data-f="neg" value="${esc(s.neg)}"></div><div class="c12"><label>Discussão</label><textarea data-f="disc" rows="2">${esc(s.disc)}</textarea></div><div class="c12" style="display:flex;justify-content:space-between"><span><label class="chk"><input type="checkbox" data-f="controlada" ${s.controlada?'checked':''}> Controlada (Portaria 344/98)</label> <label class="chk"><input type="checkbox" data-f="solvente" ${s.solvente?'checked':''}> Solvente (só itens líquidos; discussão própria)</label></span><button class="sm danger" data-rm>Excluir</button></div></div>`;
-const exHTML=x=>`<div class="rowed grid" data-ex="${x.id}"><div class="c4"><label>Rótulo</label><input data-f="rotulo" value="${esc(x.rotulo)}"></div><div class="c8"><label>Texto (após "foi submetida")</label><textarea data-f="texto" rows="2">${esc(x.texto)}</textarea></div><div class="c12" style="text-align:right"><button class="sm danger" data-rm>Excluir</button></div></div>`;
+const subHTML=s=>`<div class="rowed grid" data-sub="${esc(s.id)}"><div class="c3"><label>Rótulo (botão)</label><input data-f="rotulo" value="${esc(s.rotulo)}"></div><div class="c6"><label>Texto quando POSITIVO</label><input data-f="pos" value="${esc(s.pos)}"></div><div class="c3"><label>Texto quando NEGATIVO</label><input data-f="neg" value="${esc(s.neg)}"></div><div class="c12"><label>Discussão</label><textarea data-f="disc" rows="2">${esc(s.disc)}</textarea></div><div class="c12" style="display:flex;justify-content:space-between"><span><label class="chk"><input type="checkbox" data-f="controlada" ${s.controlada?'checked':''}> Controlada (Portaria 344/98)</label> <label class="chk"><input type="checkbox" data-f="solvente" ${s.solvente?'checked':''}> Solvente (só itens líquidos; discussão própria)</label></span><button class="sm danger" data-rm>Excluir</button></div></div>`;
+const exHTML=x=>`<div class="rowed grid" data-ex="${esc(x.id)}"><div class="c4"><label>Rótulo</label><input data-f="rotulo" value="${esc(x.rotulo)}"></div><div class="c8"><label>Texto (após "foi submetida")</label><textarea data-f="texto" rows="2">${esc(x.texto)}</textarea></div><div class="c12" style="text-align:right"><button class="sm danger" data-rm>Excluir</button></div></div>`;
 function coletarCfg(){
   $$('[data-cfg]').forEach(el=>{cfg[el.dataset.cfg]=el.type==='checkbox'?el.checked:el.value});
   $$('[data-lista]').forEach(el=>{cfg[el.dataset.lista]=[...new Set(el.value.split('\n').map(s=>s.trim()).filter(Boolean))]});

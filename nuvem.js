@@ -868,9 +868,9 @@ window.Nuvem = (() => {
     let atual = '';
     const linhas = xs.slice(0, eqLimite).map(x => {
       const { c } = x, m = mes(x), [ano, nm] = m.split('-');
-      const cab = m !== atual ? `<tr class="eq-mes"><th colspan="6">${esc(MESES[+nm - 1])} de ${ano} <span>${nMes.get(m)} laudo${nMes.get(m) === 1 ? '' : 's'}</span></th></tr>` : ''; atual = m;
+      const cab = m !== atual ? `<tr class="eq-mes"><th colspan="6">${esc(MESES[+nm - 1])} de ${esc(ano)} <span>${nMes.get(m)} laudo${nMes.get(m) === 1 ? '' : 's'}</span></th></tr>` : ''; atual = m;
       const num = String(c.numero || '').trim(), prot = String(c.protocolo || '').trim();
-      return `${cab}<tr data-eq-ver="${esc(x.k)}"><td class="eq-data">${dataCurta(x[base].data)}${x[base].criacao ? `<small title="Sem data de ${base === 'real' ? 'encerramento' : 'recebimento'} no laudo: mostra a data de criação">criação</small>` : ''}</td>
+      return `${cab}<tr data-eq-ver="${esc(x.k)}"><td class="eq-data">${esc(dataCurta(x[base].data))}${x[base].criacao ? `<small title="Sem data de ${base === 'real' ? 'encerramento' : 'recebimento'} no laudo: mostra a data de criação">criação</small>` : ''}</td>
         <td class="eq-num"><b>${num ? 'Laudo ' + esc(num) : '(sem número)'}</b><small>${prot ? 'Protocolo ' + esc(prot) : 'sem protocolo'}${x.modo === 'Complementar' ? ' · Complementar' : ''}</small></td>
         <td class="eq-quem">${esc(x.perito)}</td><td class="eq-mun">${esc(x.mun)}</td><td class="eq-resul">${resultadoCurto(x)}</td><td class="eq-ver"><button class="sm">Ver</button></td></tr>`;
     }).join('');
