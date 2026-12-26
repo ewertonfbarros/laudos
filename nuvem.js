@@ -1080,11 +1080,11 @@ window.Nuvem = (() => {
     const c = JSON.parse(JSON.stringify(c0));
     try { await comFotos(c, null, c._dono); } catch (e) {} // sem internet: mostra sem as fotos
     // monta o texto com o nome e a matrícula do perito autor (o catálogo e o cabeçalho são os deste aparelho)
-    const guard = { perito: cfg.perito, matricula: cfg.matricula };
+    const guard = { perito: cfg.perito, matricula: cfg.matricula, caso }; // o texto (padrão ou complementar) segue o laudo "atual"
     let html = '';
-    try { cfg.perito = c.perito || ''; cfg.matricula = c.matricula || ''; html = montarLaudo(c).blocks.map(b => blockHTML(b)).join(''); }
+    try { caso = c; cfg.perito = c.perito || ''; cfg.matricula = c.matricula || ''; html = montarLaudo(c).blocks.map(b => blockHTML(b)).join(''); }
     catch (e) { html = `<p class="hint">Não foi possível montar o laudo: ${esc(e.message)}</p>`; }
-    finally { cfg.perito = guard.perito; cfg.matricula = guard.matricula; }
+    finally { caso = guard.caso; cfg.perito = guard.perito; cfg.matricula = guard.matricula; }
     const ident = [String(c.numero || '').trim() && 'Laudo ' + c.numero, String(c.protocolo || '').trim() && 'Protocolo ' + c.protocolo].filter(Boolean).join(' · ') || '(sem número)';
     box.innerHTML = `<div class="eq-doc-h"><button id="eqVoltar">‹ Voltar</button><span><b>${esc(ident)}</b><br><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></span></div>
       <div class="doc eq-doc" style="--hc:${esc(cfg.cor)}">${html}</div>`;
