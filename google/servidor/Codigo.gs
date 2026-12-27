@@ -7,8 +7,8 @@
  *    quem não está na lista pode "Pedir acesso", e o gestor aprova ou recusa). Gestores e PERITOS entram sempre.
  * Quem grava é sempre este script. Cada perito só lê, no Drive, as próprias pastas de Word/PDF e de fotos (Pastas.gs).
  * A versão substituída vai para "versoes" e o laudo excluído vai para "lixeira". Passados DIAS_LIXEIRA dias da exclusão,
- * a limpeza diária (gatilho instalado por "instalarLimpeza") manda o arquivo para a lixeira do Google, que o guarda
- * por mais 30 dias antes de apagar de vez.
+ * a limpeza diária (gatilho instalado por "instalarLimpeza") manda o arquivo, as versões antigas e as fotos só dele para a
+ * lixeira do Google, que os guarda por mais 30 dias antes de apagar de vez.
  *
  * Passo a passo em google/LEIA.md (seção "Etapa 1").
  */
@@ -279,31 +279,108 @@ function excluir_(u, d) {
 /* ================= Limpeza da lixeira =================
    Rode "instalarLimpeza" uma vez pelo editor: cria um gatilho que roda "limparLixeira" todo dia de madrugada.
    Laudo excluído há mais de DIAS_LIXEIRA dias (conta a partir da exclusão, coluna "gravadoEm" do índice) vai para a
-   lixeira do Google (setTrashed), que ainda o guarda por 30 dias. A linha do índice continua marcada "excluido"
-   (os aparelhos seguem sabendo que ele foi excluído), só perde o arquivoId. Se o perito voltar a salvar esse laudo,
-   o servidor cria um arquivo novo. */
+   lixeira do Google (setTrashed), que ainda o guarda por 30 dias. Vão junto as versões antigas dele e as fotos que nenhum
+   outro laudo do perito usa. Word e PDF ficam como estão. A linha do índice continua marcada "excluido" (os aparelhos
+   seguem sabendo que ele foi excluído), só perde o arquivoId. Se o perito voltar a salvar esse laudo, o servidor cria um
+   arquivo novo, e o app envia de novo as fotos. */
 function instalarLimpeza() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'limparLixeira') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('limparLixeira').timeBased().everyDays(1).atHour(3).create();
   Logger.log('Limpeza diária instalada (por volta das 3 h). Laudo excluído há mais de ' + DIAS_LIXEIRA + ' dias vai para a lixeira do Google.');
 }
 function limparLixeira() {
-  const limite = Date.now() - DIAS_LIXEIRA * 86400000, inicio = Date.now();
+  const inicio = Date.now(), limite = inicio - DIAS_LIXEIRA * 86400000;
+  // O Google corta a execução em 6 min: o que não der tempo fica para o dia seguinte.
+  const erros = atualizarUsoFotos_(inicio + 150000); // antes da trava: o app não espera por esta leitura
   let enviados = 0, falhas = 0;
   comTrava_(function () {
-    linhasIndice_().forEach(function (l) {
+    const indice = linhasIndice_(), uso = linhasUso_(), espera = {};
+    indice.forEach(function (l) {
       if (!l.excluido || !l.arquivoId || !l.gravadoEm || l.gravadoEm > limite) return;
-      if (Date.now() - inicio > 4 * 60000) return; // o Google corta a execução em 6 min: o resto fica para o dia seguinte
-      let ok = true;
-      try { DriveApp.getFileById(l.arquivoId).setTrashed(true); }
-      catch (e) { ok = /not found|não encontrad|no item/i.test(String(e)); if (!ok) { falhas++; Logger.log(l.id + ': ' + e); } }
-      if (!ok) return; // erro de acesso: tenta de novo amanhã
-      gravarLinha_(l, Object.assign({}, l, { arquivoId: '' }));
-      registrar_('limpeza automática', 'lixeira', l.id, l.dono, 'lixeira do Google (excluído há mais de ' + DIAS_LIXEIRA + ' dias)', '');
-      enviados++;
+      if (Date.now() - inicio > 4 * 60000) return;
+      if (!usoEmDia_(l.dono, indice, uso)) { espera[l.dono] = true; return; } // sem saber quais fotos os outros laudos usam, nada sai
+      try {
+        const r = apagarLigados_(l, indice, uso);
+        lixeiraGoogle_(l.arquivoId); // por último: se algo falhar antes, a próxima rodada recomeça por este laudo
+        gravarLinha_(l, Object.assign({}, l, { arquivoId: '' }));
+        l.arquivoId = '';
+        registrar_('limpeza automática', 'lixeira', l.id, l.dono, 'lixeira do Google (excluído há mais de ' + DIAS_LIXEIRA + ' dias), com ' + r.fotos + ' foto(s) e ' + r.versoes + ' versão(ões) antiga(s)', '');
+        enviados++;
+      } catch (e) { falhas++; Logger.log(l.id + ': ' + e); } // erro de acesso: tenta de novo amanhã
+    });
+    Object.keys(espera).forEach(function (dono) {
+      registrar_('limpeza automática', 'lixeira', '', dono, 'adiada: falta conferir as fotos dos outros laudos' + (erros[dono] ? ' (' + erros[dono] + ')' : ''), '');
     });
   });
   Logger.log('Limpeza: ' + enviados + ' laudo(s) enviados à lixeira do Google' + (falhas ? ', ' + falhas + ' falha(s)' : '') + '.');
+}
+function naoExiste_(e) { return /not found|não encontrad|no item|nenhum item/i.test(String(e)); }
+function lixeiraGoogle_(id) {
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { if (!naoExiste_(e)) throw e; }
+}
+// Versões antigas e fotos do laudo excluído. A foto só sai se nenhum outro laudo do perito, ativo ou na lixeira, a usa ou já usou.
+function apagarLigados_(l, indice, uso) {
+  const minhas = {}, deOutros = {}, versoes = versoesDoLaudo_(l);
+  usoDe_(l, uso).fotos.forEach(function (h) { minhas[h] = true; });
+  versoes.forEach(function (f) { fotosDoArquivo_(f.id).forEach(function (h) { minhas[h] = true; }); });
+  indice.forEach(function (o) {
+    if (o.dono === l.dono && o.id !== l.id && o.arquivoId) usoDe_(o, uso).fotos.forEach(function (h) { deOutros[h] = true; });
+  });
+  const tem = acharFotos_(l.dono, Object.keys(minhas).filter(function (h) { return !deOutros[h]; })), fotos = Object.keys(tem);
+  fotos.forEach(function (h) { if (minhas[h] && !deOutros[h]) lixeiraGoogle_(tem[h].id); });
+  versoes.forEach(function (f) { lixeiraGoogle_(f.id); });
+  return { fotos: fotos.length, versoes: versoes.length };
+}
+// Em versoes/<perito>: "<id>-<data>.json" e "<id>-<data>-recebida.json". O Word/PDF substituído tem outro nome e não entra.
+function versoesDoLaudo_(l) {
+  const out = []; let pagina;
+  do {
+    const r = Drive.Files.list({ q: "'" + pastaDoDono_('versoes', l.dono).getId() + "' in parents and trashed = false and name contains '" + idValido_(l.id) + "'",
+      pageSize: 1000, pageToken: pagina, supportsAllDrives: true, includeItemsFromAllDrives: true, fields: 'nextPageToken,files(id,name)' });
+    (r.files || []).forEach(function (f) {
+      if (f.name.indexOf(l.id + '-') === 0 && /^\d+(-recebida)?\.json$/.test(f.name.slice(l.id.length + 1))) out.push(f);
+    });
+    pagina = r.nextPageToken;
+  } while (pagina);
+  return out;
+}
+function fotosDoArquivo_(id) {
+  let txt;
+  try { txt = DriveApp.getFileById(id).getBlob().getDataAsString(); } catch (e) { if (naoExiste_(e)) return []; throw e; }
+  return (txt.match(/@foto:[0-9a-f]{40}/g) || []).map(function (x) { return x.slice(6); });
+}
+/* Aba "usoFotos": as fotos que cada laudo usa ou já usou (soma, para proteger também as versões antigas dele). Só a limpeza
+   escreve aqui. A cada noite lê só os laudos que mudaram. Devolve os erros por perito. */
+function abaUso_() {
+  const ss = planilha_();
+  let a = ss.getSheetByName('usoFotos');
+  if (!a) { a = ss.insertSheet('usoFotos'); a.getRange('A:D').setNumberFormat('@'); a.appendRow(['dono', 'id', 'marca', 'fotos']); }
+  return a;
+}
+function linhasUso_() {
+  const v = abaUso_().getDataRange().getValues(), out = {};
+  for (let i = 1; i < v.length; i++) out[v[i][0] + '|' + v[i][1]] = { linha: i + 1, marca: String(v[i][2]), fotos: String(v[i][3] || '').split(' ').filter(Boolean) };
+  return out;
+}
+function usoDe_(l, uso) { return uso[l.dono + '|' + l.id] || { marca: '', fotos: [] }; }
+function marcaUso_(l) { return l.arquivoId + ' ' + l.atualizadoEm; }
+function usoEmDia_(dono, indice, uso) {
+  return indice.every(function (l) { return l.dono !== dono || !l.arquivoId || usoDe_(l, uso).marca === marcaUso_(l); });
+}
+function atualizarUsoFotos_(fim) {
+  const aba = abaUso_(), uso = linhasUso_(), erros = {};
+  linhasIndice_().forEach(function (l) {
+    const u = usoDe_(l, uso), marca = marcaUso_(l);
+    if (!l.arquivoId || u.marca === marca || Date.now() > fim) return;
+    try {
+      const fotos = u.fotos.slice();
+      fotosDoArquivo_(l.arquivoId).forEach(function (h) { if (fotos.indexOf(h) < 0) fotos.push(h); });
+      const vals = [l.dono, l.id, marca, fotos.join(' ')];
+      if (vals[3].length > 45000) throw new Error('laudo com fotos demais');
+      if (u.linha) aba.getRange(u.linha, 1, 1, vals.length).setValues([vals]); else aba.appendRow(vals);
+    } catch (e) { erros[l.dono] = l.id + ': ' + String(e && e.message || e).slice(0, 100); Logger.log(l.id + ': ' + e); }
+  });
+  return erros;
 }
 
 /* ================= Fotos (etapa 4) =================

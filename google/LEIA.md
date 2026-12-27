@@ -199,6 +199,9 @@ contados da exclusão). Depois disso, a função `limparLixeira` manda o arquivo
 o guarda por 30 dias antes de apagar de vez (dá para restaurar por lá nesse período).
 - Roda sozinha uma vez por dia, por volta das 3 h, depois de instalar o gatilho: no editor, escolha a função
   `instalarLimpeza` e clique em **Executar** (uma vez só; rodar de novo não duplica o gatilho).
+- Junto com o laudo vão as versões antigas dele (pasta `versoes`) e as fotos que nenhum outro laudo do mesmo perito usa ou
+  já usou. Word e PDF não são apagados. A aba `usoFotos` guarda quais fotos cada laudo usa; só a limpeza escreve nela.
+- Se não der para conferir as fotos dos outros laudos, nada sai naquela noite, e o motivo fica na aba `registro`.
 - Cada laudo enviado à lixeira do Google fica anotado na aba `registro` ("limpeza automática").
 - O índice continua dizendo que o laudo foi excluído, para os aparelhos não o trazerem de volta.
 - Se um laudo excluído voltar a ser salvo depois (editado em outro aparelho), o servidor cria um arquivo novo.
