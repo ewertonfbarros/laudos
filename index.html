@@ -2731,9 +2731,49 @@ async function salvarComoBackup(nome,montar){ // devolve true quando o arquivo f
 
 /* ================= Backup ================= */
 function baixar(blob,nome){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
-$('#bExp').onclick=()=>salvarComoBackup(`backup-laudos-${new Date().toISOString().slice(0,10)}.json`,async()=>{const casos=[];for(const x of indice){const c=await DB.get('caso:'+x.id);if(c)casos.push(c)}
-  return new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos})],{type:'application/json'})})
-  .then(ok=>{if(ok){ultimoBackup={em:Date.now()};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}}).catch(e=>alert('Erro ao salvar o backup: '+e.message));
+/* Backup com senha (opcional): o conteúdo vai cifrado (AES-GCM 256) com a chave tirada da senha (PBKDF2). O app não guarda
+   a senha: sem ela o arquivo não abre. Os backups sem senha têm o mesmo formato de antes. */
+const SENHA_MIN=8,SENHA_ITER=600000;
+const b64Blob=b=>new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result.slice(f.result.indexOf(',')+1));f.onerror=()=>ko(f.error);f.readAsDataURL(b)});
+const b64Bytes=t=>{const x=atob(t),u=new Uint8Array(x.length);for(let i=0;i<x.length;i++)u[i]=x.charCodeAt(i);return u};
+async function chaveDaSenha(senha,sal,iter,uso){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:sal,iterations:iter},k,{name:'AES-GCM',length:256},false,[uso])}
+async function cifrarBackup(texto,senha){const sal=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await chaveDaSenha(senha,sal,SENHA_ITER,'encrypt');
+  const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(texto));
+  return JSON.stringify({app:'laudos-entorpecentes',versao:2,protegido:true,exportadoEm:new Date().toISOString(),iter:SENHA_ITER,sal:await b64Blob(new Blob([sal])),iv:await b64Blob(new Blob([iv])),dados:await b64Blob(new Blob([c]))})}
+async function decifrarBackup(d,senha){const it=Number(d.iter);if(!(it>=1000&&it<=5e6))throw new Error('arquivo não é um backup deste app');
+  const sal=b64Bytes(d.sal),iv=b64Bytes(d.iv),dados=b64Bytes(d.dados),k=await chaveDaSenha(senha,sal,it,'decrypt');
+  let t;try{t=await crypto.subtle.decrypt({name:'AES-GCM',iv},k,dados)}catch(e){return null} // senha errada (ou arquivo alterado)
+  return JSON.parse(new TextDecoder().decode(t))}
+/* Janela da senha. novo: devolve a senha escolhida, '' (salvar sem senha) ou null (desistiu).
+   Ao restaurar, tentar(senha) devolve true quando abriu; a janela fica aberta enquanto a senha não confere. */
+function janelaSenha(novo,tentar){return new Promise(resolve=>{
+  let d=$('#dlgSenha');if(d)d.remove();d=document.createElement('dialog');d.id='dlgSenha';d.style.maxWidth='440px';document.body.appendChild(d);let resp=null;
+  const campo=(id,rot)=>`<label for="${id}" style="display:block;margin:0 0 10px">${rot}<input type="password" id="${id}" autocomplete="${novo?'new-password':'current-password'}" style="width:100%;margin-top:4px"></label>`;
+  d.innerHTML=`<div class="dlg-h"><h3>${novo?'Backup dos laudos':'Backup protegido por senha'}</h3><button type="button" class="ghost" data-close>✕</button></div><form class="dlg-b">
+    ${novo?`<p style="margin:0 0 10px"><b>Proteja o arquivo com uma senha.</b> Sem ela, quem receber o arquivo consegue ler os nomes e ver as fotos.</p>`:'<p style="margin:0 0 10px">Digite a senha usada quando este backup foi feito.</p>'}
+    ${campo('senha1','Senha'+(novo?` (pelo menos ${SENHA_MIN} caracteres)`:''))}${novo?campo('senha2','Repita a senha'):''}
+    <label class="chk" style="margin:0 0 10px"><input type="checkbox" id="senhaVer"> Mostrar a senha</label>
+    ${novo?'<p class="hint" style="margin:0 0 10px"><b>Anote a senha.</b> O app não a guarda: se for esquecida, este backup não abre mais.</p>':''}
+    <p id="senhaMsg" role="alert" style="margin:0 0 10px;color:var(--warn);font-weight:600" hidden></p>
+    <div style="display:grid;gap:8px"><button class="pri" id="senhaOk">${novo?'Salvar com senha':'Abrir o backup'}</button>${novo?'<button type="button" id="senhaSem">Salvar sem senha</button>':''}</div></form>`;
+  const s1=d.querySelector('#senha1'),s2=d.querySelector('#senha2'),ok=d.querySelector('#senhaOk'),msg=t=>{const m=d.querySelector('#senhaMsg');m.textContent=t;m.hidden=!t};
+  d.querySelector('#senhaVer').onchange=e=>[s1,s2].forEach(x=>{if(x)x.type=e.target.checked?'text':'password'});
+  if(novo)d.querySelector('#senhaSem').onclick=()=>{resp='';d.close()};
+  d.querySelector('form').onsubmit=async e=>{e.preventDefault();if(ok.disabled)return;const v=s1.value;
+    if(novo){if(v.length<SENHA_MIN)return msg(`A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`);if(v!==s2.value)return msg('As duas senhas estão diferentes.');resp=v;return d.close()}
+    if(!v)return msg('Digite a senha.');
+    msg('');ok.disabled=true;ok.textContent='Abrindo…';
+    try{if(await tentar(v)){resp=v;return d.close()}msg('A senha não confere. Tente de novo.');s1.select()}
+    catch(err){msg('Não foi possível abrir: '+err.message+'.')}
+    finally{ok.disabled=false;ok.textContent='Abrir o backup'}};
+  d.addEventListener('close',()=>{d.remove();resolve(resp)});
+  d.showModal();s1.focus()})}
+$('#bExp').onclick=async()=>{const senha=window.crypto&&crypto.subtle?await janelaSenha(true):'';if(senha===null)return;
+  salvarComoBackup(`backup-laudos-${new Date().toISOString().slice(0,10)}${senha?'-com-senha':''}.json`,async()=>{const casos=[];for(const x of indice){const c=await DB.get('caso:'+x.id);if(c)casos.push(c)}
+  const t=JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos});
+  return new Blob([senha?await cifrarBackup(t,senha):t],{type:'application/json'})})
+  .then(ok=>{if(ok){ultimoBackup={em:Date.now()};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}}).catch(e=>alert('Erro ao salvar o backup: '+e.message))};
 /* ---- Lembrete de backup: os laudos ficam só neste aparelho. Avisa quando há laudos novos ou alterados desde o último
    backup e já se passaram 7 dias, ou quando são 50 laudos novos (o que vier primeiro); sem backup registrado, avisa logo.
    Com a conta institucional ligada, não há prazo de 7 dias/50 laudos: avisa só quando um laudo novo ou alterado desde o
@@ -2761,7 +2801,9 @@ $('#lembreteBackup').addEventListener('click',e=>{const b=e.target.closest('[dat
   else{ultimoBackup={...(ultimoBackup||{}),adiadoAte:Date.now()+864e5};DB.set('ultimoBackup',ultimoBackup).catch(()=>{});renderLembreteBackup()}});
 $('#bImp').onclick=()=>$('#fImp').click();
 $('#fImp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{await gravarPendente();const d=JSON.parse(await f.text());if(!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
+  try{await gravarPendente();let d=JSON.parse(await f.text());
+    if(d&&d.protegido){const a=d;d=null;if(await janelaSenha(false,async v=>!!(d=await decifrarBackup(a,v)))===null||!d)return}
+    if(!d||!Array.isArray(d.casos))throw new Error('arquivo não é um backup deste app');
     // Regra: um backup com laudos NUNCA altera as configurações deste aparelho (perito, matrícula, cabeçalho etc.).
     // Só o arquivo de "Exportar configurações" (sem laudos) aplica cabeçalho, logo, listas e modelos,
     // e mesmo ele nunca troca o nome, o cargo e a matrícula do perito deste aparelho.
