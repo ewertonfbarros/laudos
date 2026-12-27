@@ -67,7 +67,7 @@ Como instalar (o Claude pode fazer no navegador do PC; só a tela de permissão 
 2. Projeto novo em script.google.com: `Laudos - servidor`. Cole `servidor/Codigo.gs` em `Código.gs`
    e crie o arquivo HTML `Ponte` com `servidor/Ponte.html`.
 3. Em `PASTA_RAIZ_ID`, o código do Drive compartilhado `Laudos` (o trecho do endereço depois de `/folders/`).
-   Em `GESTORES`, acrescente o e-mail do outro gestor.
+   Em `GESTORES`, coloque os e-mails funcionais dos gestores (só no editor, nunca neste repositório).
 4. Escolha a função `configurar` e clique em **Executar** (autorize na primeira vez). Ela cria as pastas
    `laudos`, `versoes`, `lixeira`, `config` e a planilha.
 5. **Implantar** → **Nova implantação** → **App da Web**: Executar como **Eu**; Quem pode acessar:
