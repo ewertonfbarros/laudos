@@ -2103,10 +2103,10 @@ function itemHTML(m,i){
   if(rq&&sup==='obj')emb+=`<div class="c12 hint" style="margin-top:4px">Objeto que serve de suporte ao resquício:</div>`+mk('objQtd','Qtd de objetos','c2','type="number" min="1" inputmode="numeric"')+objCamposHTML(m,i);
   if(rq&&sup==='livre')emb+=`<div class="c12"><label>Suporte (texto livre, entra depois da vírgula)</label><input data-mi="${i}" data-mk="resqSupLivre" value="${esc(m.resqSupLivre)}" placeholder="ex.: aderido às paredes internas de 01 (um) recipiente plástico"></div>`;
   if(!comp&&!ehObj(m)&&!ehResqObj(m)&&!(rq&&sup!=='emb')){
-  emb+=embCamposHTML(m,i,m);
-  const maisEmb=aceitaEmbs(m),ex=maisEmb?m.embs||[]:[];
-  ex.forEach((x,j)=>{emb+=`<div class="c12" style="border-top:1px dashed var(--line);padding-top:8px;margin-top:4px"><label>${j+2}ª embalagem <button class="sm danger" data-act="delemb1" data-mi="${i}" data-j="${j}" title="Remover esta embalagem" style="padding:0 6px">✕</button></label><select data-mi="${i}" data-mk="embs.${j}.emb" data-rr>${opt([['','— escolha —'],...EMBS.filter(o=>!['diversas','nenhuma'].includes(o[0]))],x.emb)}</select></div>`+embCamposHTML(m,i,x,`embs.${j}.`)});
-  if(maisEmb)emb+=`<div class="c12"><button class="sm" data-act="addemb" data-mi="${i}" title="Adicionar outro tipo de embalagem">+ embalagem</button></div>`;
+  // "+ embalagem" logo após a última caixa de escolha da embalagem (como o "+ cor")
+  const maisEmb=aceitaEmbs(m),ex=maisEmb?m.embs||[]:[],btEmb=(j,cls)=>maisEmb&&j===ex.length?`<div class="${cls}" style="align-self:end"><button class="sm" data-act="addemb" data-mi="${i}" title="Adicionar outro tipo de embalagem" style="white-space:nowrap">+ embalagem</button></div>`:'';
+  emb+=btEmb(0,'c12')+embCamposHTML(m,i,m);
+  ex.forEach((x,j)=>{emb+=`<div class="c12" style="border-top:1px dashed var(--line);padding-top:8px;margin-top:4px"><label>${j+2}ª embalagem <button class="sm danger" data-act="delemb1" data-mi="${i}" data-j="${j}" title="Remover esta embalagem" style="padding:0 6px">✕</button></label><select data-mi="${i}" data-mk="embs.${j}.emb" data-rr>${opt([['','— escolha —'],...EMBS.filter(o=>!['diversas','nenhuma'].includes(o[0]))],x.emb)}</select></div>`+btEmb(j+1,'c12')+embCamposHTML(m,i,x,`embs.${j}.`)});
   if((ehCompr(m)||ehSelo(m))&&(EMB_CONTAVEL.includes(m.emb)||ex.length))emb+=mk('embQtd','Nº de embalagens','c3','type="number" min="1" inputmode="numeric" placeholder="'+(ex.length+1)+'"')
     +`<div class="c12 hint">Nº de embalagens: ${ex.length?'vazio = uma de cada tipo':'vazio ou 1 = todos na mesma embalagem'}; igual à Qtd = um em cada (“individualmente”).</div>`;
   }
