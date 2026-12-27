@@ -15,7 +15,7 @@
 const PASTA_RAIZ_ID = 'COLE_AQUI_O_ID_DA_PASTA';      // pasta do Drive compartilhado (trecho do endereço depois de /folders/)
 const ORIGEM = 'https://ewertonfbarros.github.io';     // única página que pode conversar com o servidor
 const DOMINIO = 'politec.mt.gov.br';
-const GESTORES = ['ewertonbarros@politec.mt.gov.br'];  // acrescente o e-mail do outro gestor, entre aspas e separado por vírgula
+const GESTORES = ['COLE_AQUI_O_EMAIL_DO_GESTOR'];     // e-mails funcionais dos gestores, entre aspas e separados por vírgula (só no editor do servidor, nunca aqui)
 const PERITOS = [];                                    // autorizados fixos (além dos da aba "autorizados", que o gestor mantém pelo app)
 const LIMITE_LAUDO = 20 * 1024 * 1024;                 // 20 MB por laudo (as fotos ainda vão dentro do laudo até a etapa 4)
 const DIAS_LIXEIRA = 180;                              // dias que o laudo excluído fica na pasta "lixeira" antes da lixeira do Google
