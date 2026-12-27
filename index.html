@@ -611,7 +611,7 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   if(v<18){ // ácido bórico: um parágrafo só no item 6 (sem o parágrafo genérico de não controlada); troca só se o texto salvo ainda for o padrão anterior
     const ANT='O ácido bórico (H₃BO₃) é um ácido fraco, de uso farmacêutico e industrial, frequentemente encontrado como adulterante da cocaína. Por esse motivo, é controlado pela Polícia Federal (Lista IV do Anexo I da Portaria MJSP nº 204/2022 e alterações), nos termos da Lei nº 10.357/2001 e do Decreto nº 4.262/2002, embora não conste nas listas da Portaria SVS/MS nº 344/98.',a=c.subs.find(x=>x.id==='acb'),d=DEFAULT_CFG.subs.find(x=>x.id==='acb');
     if(a&&d&&String(a.disc||'').trim()===ANT)a.disc=d.disc}
-  if(v<19){ // FTIR: "espectroscopia no infravermelho" (termo escolhido pelo Ewerton, igual ao Glossário)
+  if(v<19){ // FTIR: "espectroscopia no infravermelho" (igual ao Glossário)
     (c.exames||[]).forEach(e=>{if(typeof e.texto==='string')e.texto=e.texto.split('exame de espectrometria no infravermelho').join('exame de espectroscopia no infravermelho')})}
   c.catalogoV=19;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
@@ -1327,12 +1327,11 @@ function montarLaudo0(c){
       if(isNaN(v)&&m.tipoMassa!=='Resquício')W.push(`Alíquota ${r}: massa recebida não informada.`);
       rows.push([[Bd(k===0?L[i]:'')],[Bd(A.length>1?r:'')],[T(isNaN(v)?'—':massaCompleta(v))],[T(m.tipoMassa)]])})); // alíquota única: célula vazia
     // nenhum material com mais de uma alíquota: a coluna "Alíquota" sai da tabela
-    if(!rows.length);else if(mats.some(m=>!ehObj(m)&&!ehSelo(m)&&aliqsDe(m).length>1))B.push({t:'table',cols:[1400,1400,4500,2300],header:['Material','Alíquota','Massa recebida','Tipo de massa'],rows});
-    else B.push({t:'table',cols:[1800,5000,2800],header:['Material','Massa recebida','Tipo de massa'],rows:rows.map(x=>[x[0],x[2],x[3]])});
+    if(rows.length){if(mats.some(m=>!ehObj(m)&&!ehSelo(m)&&aliqsDe(m).length>1))B.push({t:'table',cols:[1400,1400,4500,2300],header:['Material','Alíquota','Massa recebida','Tipo de massa'],rows});
+    else B.push({t:'table',cols:[1800,5000,2800],header:['Material','Massa recebida','Tipo de massa'],rows:rows.map(x=>[x[0],x[2],x[3]])});}
   }else{
   const rows=mats.map((m,i)=>{
-    if(liqVol(m)||ehObj(m)||ehSelo(m)||ehPlanta(m))return null; // plantas in natura: sem aferição de massa
-    if(false)return null; // microselos só são contados; líquidos medidos em volume vão na tabela de volume; objetos não são pesados
+    if(liqVol(m)||ehObj(m)||ehSelo(m)||ehPlanta(m))return null; // sem aferição de massa: líquidos medidos em volume (tabela de volume), objetos, microselos (só contados) e plantas in natura
     const mi=parseNum(m.massa),md=parseNum(m.massaDev);
     const u=m.unid==='kg'?'kg':'g';
     if(m.tipoMassa==='Resquício')return[[Bd(L[i])],[T('—')],[T('Resquício')],[T('Sem devolução')]];
@@ -1355,7 +1354,7 @@ function montarLaudo0(c){
     B.push({t:'nota',ultima:true,runs:[T('* Volumes aproximados, medidos em proveta. Por se tratar de material passível de evaporação, medições posteriores podem resultar em valores diferentes dos registrados.')]})}
   }
   let tabSelo=0; // nº da tabela de contagem dos microselos (citada no item 8)
-  // microselos/papel impregnado: justificativa da ausência de aferição de massa (texto aprovado pelo Ewerton, 17/12/2026)
+  // microselos/papel impregnado: justificativa da ausência de aferição de massa (texto aprovado em 17/12/2026)
   const justSelo=ref=>{const nS=selos.reduce((a,l)=>{const m=mats[L.indexOf(l)];return a+(comp?(unAliqs(m)||aliqsDe(m).map(()=>1)).reduce((x,y)=>x+y,0):Math.max(1,parseInt(m.qtd)||1))},0),pm=selos.length>1,pu=nS>1;
     return[T(pu?(pm?'Os microselos dos Materiais ':'Os microselos do Material '):'O microselo do Material '),...listaRuns(selos),
       T((pu?' não foram submetidos':' não foi submetido')+' à aferição de massa, uma vez que a substância eventualmente presente encontra-se em quantidade ínfima, impregnada ou depositada sobre o suporte de papel do tipo mata-borrão, de modo que a massa do conjunto corresponderia essencialmente à do papel, não sendo representativa da quantidade de droga apreendida. '
@@ -1447,9 +1446,7 @@ function montarLaudo0(c){
     if(pPos.length)parts.push('POSITIVO, em caráter preliminar, para a presença de '+juntar(pPos.map(s=>s.id==='mac'?THC_RES:nomeRes(s.pos)))+MARCA_PRE);
     if(pNeg.length)parts.push('NEGATIVO, em caráter preliminar, para a presença de '+juntar(pNeg.map(s=>s.id==='mac'?THC_RES:nomeRes(s.neg)))+MARCA_PRE);
     let t=parts.join(' e ')||'[resultado]';
-    const nPre=pPos.length+pNeg.length;
-    if(nPre);
-    else if(!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
+    if(!pPos.length&&!pNeg.length&&!pos.length&&neg.length){const sid=String(m.subIdent||'').trim().replace(/\.$/,'');
       t+=sid?', sendo identificada a presença de '+nomeRes(sid):', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
     return t};
   mats.forEach((m,i)=>{if(ehObj(m)||semEx(m))return;
@@ -1871,8 +1868,8 @@ function selListaHTML(m,i,k,lab,cls,lista,mais=[]){
   return `<div class="${cls}"><label>${lab}</label><select data-mi="${i}" data-mk="${k}" data-lista data-rr>${ops}</select>${outro?`<input data-mi="${i}" data-mk="${k}" value="${esc(v)}" placeholder="${/cor/i.test(k)?'digite a cor':'digite'}" style="margin-top:4px" autocomplete="off">`:''}</div>`}
 const dl=(id,arr)=>`<datalist id="${id}">${arr.map(a=>`<option value="${esc(a)}">`).join('')}</datalist>`;
 // iPhone/iPad: o campo de hora nativo só abre a roleta; lá o campo vira texto digitável (ex.: 1430 → 14:30)
-const ehIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const ATTR_HORA=ehIOS?'type="text" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" data-hora':'type="time"';
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1); // iPhone/iPad (o iPad se apresenta como Mac)
+const ATTR_HORA=IOS?'type="text" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" data-hora':'type="time"';
 const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-k="${k}" value="${esc(caso[k])}" ${attrs}></div>`;
 
 function renderForm(){
@@ -2192,7 +2189,7 @@ function emb2FechHTML(m,i){const sel=(k,lab,cls,arr)=>`<div class="${cls}"><labe
   if(f==='linha'||f==='fita'||f==='fragmento')h+=coresHTML(m,i,'emb2FechCor',f==='linha'?'Cor da linha':f==='fita'?'Cor da fita (opcional)':'Cor do fragmento (opcional)','c6');
   if(f==='livre')h+=`<div class="c12"><label>Fechamento (texto livre, entra depois de "fechado(a) por")</label><input data-mi="${i}" data-mk="emb2FechLivre" value="${esc(m.emb2FechLivre||'')}" placeholder="ex.: elástico de borracha de cor amarela" autocomplete="off"></div>`;
   return h}
-// devolução: último campo da embalagem secundária (pedido do Ewerton)
+// devolução: último campo da embalagem secundária
 const emb2DevHTML=(m,i)=>`<div class="c6"><label>Ao final, a embalagem secundária é</label><select data-mi="${i}" data-mk="emb2Dev" data-rr>${opt([['sim','devolvida com o laudo'],['nao','não devolvida (não citada no item 8)']],m.emb2Dev||'')}</select></div>`;
 function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const chk=i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="emb2Igual" data-rr ${igual?'checked':''}> mesma embalagem secundária do item anterior</label>`:'';
@@ -2621,7 +2618,7 @@ async function gerarVarios(tipo,acao){
     alert(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (Laudos › documentos › seu e-mail).\n\n`+(!navigator.onLine?'Sem internet: sobem sozinhos quando a conexão voltar.'
       :nv.precisaLogin?'Para enviar, toque em "Entrar no Google" no topo da tela.'
       :'O envio começa agora. Se a conexão cair, o app mostra o erro na barra de status e tenta de novo sozinho a cada 2 minutos.'));return}
-  if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id),eds);files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
+  if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id),eds);files.forEach(f=>copiaNoDrive(f,f.name));sairSelecao()}
 }
 async function entregarVarios(files,acao){
   const n=files.length,nomes=files.map(f=>f.name);
@@ -2694,7 +2691,6 @@ async function excluirLaudos(ids){const del=new Set(ids);
    (o navegador sugere a última usada). O app não cria pastas sozinho.
    Navegadores sem "Salvar como" (ex.: Firefox): pasta Downloads.
    iPhone/iPad: o Safari não grava em pastas; Salvar abre a folha de compartilhamento ("Salvar em Arquivos"). */
-const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const FS_SAVE=!IOS&&'showSaveFilePicker' in window, FS_DIR=!IOS&&'showDirectoryPicker' in window;
 async function existeArq(dir,nome){try{await dir.getFileHandle(nome);return true}catch(e){return false}}
 async function gravarArq(dir,file){ // mesmo nome: pergunta se substitui; se não, salva como "nome (2)"…
@@ -3741,7 +3737,7 @@ async function gerarDocx(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc,c=caso,eds=contarEdicoes([c.id]);
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
   const blob=docxBlob(d);
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);GD.enviarSeAtivo(blob,nome)}
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}
 }
 function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
@@ -3967,14 +3963,13 @@ async function gerarPdf(acao='salvar'){
   atualizarPreviewAgora();const d=ultimoDoc,c=caso,eds=contarEdicoes([c.id]);
   const W=[...d.warnings,...avisoSemFonte(d)];
   if(W.length&&!confirm(`Há ${W.length} pendência(s):\n\n• ${W.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
-  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);GD.enviarSeAtivo(blob,nome)}}
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}}
 
 /* ================= Aviso rápido (toast) ================= */
 function aviso(msg,erro){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:100;max-width:92vw;padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 2px 10px #0004';document.body.appendChild(t)}
   t.style.background=erro?'#fde8e8':'#1f2937';t.style.color=erro?'#9b1c1c':'#fff';t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',erro?9000:5000);setStatus(msg)}
 // Word/PDF gerado: com a conta institucional ligada, uma cópia vai para o Drive da instituição (nuvem.js).
-// (A antiga opção de enviar ao Google Drive pessoal foi retirada em 17/12/2026.)
-const GD={enviarSeAtivo(blob,nome){window.Nuvem?.documento?.(blob,nome)}};
+const copiaNoDrive=(blob,nome)=>window.Nuvem?.documento?.(blob,nome);
 
 /* ================= Navegação no celular ================= */
 const TOQUE=matchMedia('(pointer:coarse)').matches;

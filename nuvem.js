@@ -90,7 +90,7 @@ window.Nuvem = (() => {
       abrindo.cancelar();
     }
     fechar();
-    if (modo === 'janela' && ehIOS) molduraFalhou = true; // no iPhone segue só pela janela, como depois de uma tentativa automática que falhou
+    if (modo === 'janela' && IOS) molduraFalhou = true; // no iPhone segue só pela janela, como depois de uma tentativa automática que falhou
     const a = { modo, esperando: true };
     a.p = new Promise((ok, falha) => {
       a.cancelar = () => { clearTimeout(a.t); a.esperando = false; abrindo = null; if (modo === 'moldura' && a.el) a.el.remove(); falha(new Error(TROCOU)); };
@@ -123,13 +123,12 @@ window.Nuvem = (() => {
      o servidor a registra (só a impressão digital). Depois disso os envios (ACOES_CHAVE) vão direto, com a chave.
      A chave não lê nem exclui: receber laudos de outro aparelho e enviar exclusões continuam pedindo o login. */
   const ACOES_CHAVE = ['salvar', 'fotosFaltando', 'fotoSalvar', 'documentoSalvar', 'parteSalvar', 'pulso'];
-  const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const temCon = () => !!con && (con.modo === 'moldura' || !con.el.closed);
   const comChave = () => !!(URL_ENVIO && est.chave && est.chaveOk && !(con && con.modo === 'moldura'));
   const semLogin = () => comChave() && !temCon(); // só a chave: dá para enviar, não para receber nem excluir
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   async function dadosRegistro(versao) { // o que a janela do Google precisa para registrar a chave (null: não se aplica)
-    if (!URL_ENVIO || !ehIOS || versao < 12 || est.chaveOk) return null;
+    if (!URL_ENVIO || !IOS || versao < 12 || est.chaveOk) return null;
     if (!est.aparelhoId) est.aparelhoId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     if (!est.chave) est.chave = hex(crypto.getRandomValues(new Uint8Array(32)));
     await salvarEst();
@@ -745,7 +744,7 @@ window.Nuvem = (() => {
     for (const it of (await chamar('listar', { desde: 0 })).itens || []) noDrive[it.id] = it;
     const faltam = indice.filter(x => { if (deOutro(x)) return false; const s = noDrive[x.id]; return !s || s.excluido || (x.atualizadoEm || 0) > (s.atualizadoEm || 0); });
     const n = faltam.length, ja = indice.length - n;
-    // sem perguntar (pedido do Ewerton, 19/12): o que falta no Drive é enviado automaticamente
+    // sem perguntar (decisão de 19/12): o que falta no Drive é enviado automaticamente
     est = Object.assign(est, { ligado: true, email: quem.email, gestor: !!quem.gestor, precisaLogin: false, semAcesso: false, cursor: 0 });
     est.base = {}; est.tent = {}; est.conf = {};
     indice.forEach(x => { const s = noDrive[x.id]; if (s && !s.excluido && s.atualizadoEm === x.atualizadoEm) baseEst()[x.id] = x.atualizadoEm; });
@@ -1384,7 +1383,7 @@ window.Nuvem = (() => {
     if (est.listV !== 2) { est.cursor = 0; est.listV = 2; await salvarEst(); } // uma vez: confere de novo todos os laudos do Drive
     await contarDocs();
     if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"
-    if (ehIOS) atualizarBotao(); // o botão de entrar já aparece ao abrir, sem esperar a tentativa automática (até 20 s)
+    if (IOS) atualizarBotao(); // o botão de entrar já aparece ao abrir, sem esperar a tentativa automática (até 20 s)
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
   })();
   addEventListener('online', () => agendar(2000));
