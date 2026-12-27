@@ -680,7 +680,7 @@ function textosExames(m,comp){
   return tx;
 }
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
-const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','mesTon','mesTones','vegNome','haxForma','emb','embCor','embCores','embs','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
+const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','mesTon','mesTones','vegNome','haxForma','emb','embCor','embCores','embs','divF','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
 // Nenhum resultado vem marcado (nem ao escolher o tipo do material): quem marca é o perito, e sem marcação há pendência.
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
@@ -771,7 +771,7 @@ const tonsDe=(m,def='___')=>{const t=coresDe(m,'tonalidade');return t.length?t:[
 const tonTxt=(m,def)=>{const t=tonsDe(m,def);return `de tonalidade${t.length>1?'s':''} ${juntar(t)}`};
 // Campo pelo caminho: 'embCor', 'embCores.0' (2ª cor), 'embs.0.embCor' (cor da 2ª embalagem), 'embs.0.embCores.1'…
 const valMk=(m,k)=>k.split('.').reduce((o,p)=>o==null?undefined:o[p],m);
-function gravaMk(m,k,v){const p=k.split('.'),u=p.pop();p.reduce((o,x)=>o[x]=o[x]||[],m)[u]=v}
+function gravaMk(m,k,v){const p=k.split('.'),u=p.pop();p.reduce((o,x,j)=>o[x]=o[x]||(/^\d+$/.test(p[j+1]??u)?[]:{}),m)[u]=v}
 function textoEmbalagem(m,n){
   const pl=n>1,s=pl?'s':'',ind=pl?'individualmente ':'',emb=pl?'embalagens':'embalagem';
   const ce=coresDe(m,'embCor'),cf=coresDe(m,'fechCor');
@@ -803,11 +803,20 @@ function textoEmbalagem(m,n){
     case 'cigarro':return `envolta${s} ${ind}em fragmento${s} de papel ${(o=>ce.includes('cores diversas')?'de cores diversas':o.length>1?`de cores predominantes ${juntar(o)}`:`de cor predominante ${o[0]||'branca'}`)(ce.filter(c=>c!=='transparente'))}, fechada${s} por dobradura do próprio papel, formando ${emb} do tipo “${m.cigTipo||'cigarro artesanal'}”`;
     case 'blister':return `acondicionada${s} ${ind}em cartela${s} do tipo “blister”`;
     case 'sem':return 'sem qualquer tipo de envoltório';
-    case 'diversas':return `acondicionada${s} em embalagens diversas`;
+    case 'diversas':{const f=fechDiversas(m);return `acondicionada${s} em embalagens diversas${f?', fechadas por '+f:''}`}
     case 'livre':return (m.embLivre||'').trim();
     default:return '';
   }
 }
+/* Embalagens diversas: um ou mais fechamentos em m.divF = [{t, cor, cores, livre}]; vazio = sem menção.
+   Ex.: "acondicionadas em embalagens diversas, fechadas por nós do próprio material, fita adesiva de cor azul e grampos metálicos". */
+const DIV_FECHS=[['no','Nó do próprio material','nós do próprio material'],['linha','Nó de linha têxtil','nós de linhas têxteis'],['aquecimento','Aquecimento do próprio material','aquecimento do próprio material'],
+  ['dobradura','Dobradura do próprio material','dobradura do próprio material'],['fita','Fita adesiva','fita adesiva'],['grampo','Grampos metálicos','grampos metálicos'],['fragmento','Fragmento plástico','fragmentos plásticos'],
+  ['pressao','Pressão (ziplock)','pressão'],['tampa','Tampa','tampas'],['livre','Texto livre','']];
+const DIV_COR={linha:'Cor da linha (opcional)',fita:'Cor da fita (opcional)',fragmento:'Cor do fragmento (opcional)',tampa:'Cor da tampa (opcional)'};
+const fechDiversas=m=>juntar((m.divF||[]).map(f=>{const o=DIV_FECHS.find(x=>x[0]===f.t);if(!o)return '';
+  if(f.t==='livre')return String(f.livre||'').trim().replace(/^fechad[ao]s? por /i,'').replace(/[.,;]$/,'');
+  const c=DIV_COR[f.t]?corTxt(coresDe(f,'cor'),f.t==='fita'?1:2,false):'';return o[2]+(c?' '+c:'')}).filter(Boolean));
 /* Mais de um tipo de embalagem no mesmo material: a 1ª fica no próprio material (m.emb, m.embCor…) e as outras em m.embs, com os mesmos campos.
    Sem quantidade por tipo (como nas cores): "…, sendo parte envolta individualmente em…; e parte acondicionada individualmente em…".
    Uma de cada tipo: "sendo uma envolta em…; e outra acondicionada em…". Uma porção só: "envolta em…, e acondicionada em…". */
@@ -2026,6 +2035,11 @@ function embCamposHTML(M,i,m,pre=''){let h='';
   if(m.emb==='trouxa'||m.emb==='fita'){const fv=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');h+=`<div class="c4"><label>Formando embalagem do tipo</label><select data-mi="${i}" data-mk="${pre}formando">${opt(FORMANDO,fv)}</select></div>`}
   if(m.emb==='cigarro')h+=sel('cigTipo','Tipo','c4',CIGTIPOS,false);
   if(m.emb==='tubo')h+=mk('tuboId','Identificado como (opcional)','c7');
+  if(m.emb==='diversas'){const D=m.divF&&m.divF.length?m.divF:[{}];
+    D.forEach((f,j)=>{h+=`<div class="c12"><label>${D.length>1?(j+1)+'º fechamento':'Fechamento'}${j?` <button class="sm danger" data-act="deldivf" data-mi="${i}" data-j="${j}" title="Remover este fechamento" style="padding:0 6px">✕</button>`:''}</label><select data-mi="${i}" data-mk="divF.${j}.t" data-rr>${opt([['','(sem fechamento)'],...DIV_FECHS],f.t||'')}</select></div>`;
+      if(DIV_COR[f.t])h+=coresHTML(M,i,`divF.${j}.cor`,DIV_COR[f.t],'c4');
+      if(f.t==='livre')h+=`<div class="c12"><label>Fechamento (texto livre, entra depois de "fechadas por")</label><input data-mi="${i}" data-mk="divF.${j}.livre" value="${esc(f.livre||'')}" placeholder="ex.: elásticos de borracha"></div>`});
+    if(D[0].t)h+=`<div class="c12"><button class="sm" data-act="adddivf" data-mi="${i}">+ fechamento</button></div>`}
   if(m.emb==='livre')h+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="${pre}embLivre" value="${esc(m.embLivre)}"></div>`;
   return h}
 function itemHTML(m,i){
@@ -2254,7 +2268,7 @@ function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),
 // Modelos rápidos oferecidos no item: pó/pedra/sólido e material vegetal mostram só os do próprio tipo; os demais tipos mostram todos
 const tipoMenu=m=>ehMescl(m)?'mesclado':m.tipo;
 function modelosDoTipo(m){const t=tipoMenu(m);return t==='solido'||t==='vegetal'?cfg.modelos.filter(x=>!x.c.tipo||tipoMenu(x.c)===t):cfg.modelos}
-function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});['tonalidadees','compCores','tampaChk','embs'].forEach(k=>{if(!(k in c))delete m[k]});(m.embs||[]).forEach(e=>{e.tuboId=''});if(!c.constituicao)m.constituicao=CONSTIT;
+function aplicarModelo(m,mod){const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});['tonalidadees','compCores','tampaChk','embs','divF'].forEach(k=>{if(!(k in c))delete m[k]});(m.embs||[]).forEach(e=>{e.tuboId=''});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
   if(ehLiq(m))m.unid=m.medida==='massa'?(['g','kg'].includes(m.unid)?m.unid:'g'):(['mL','L'].includes(m.unid)?m.unid:'mL')}
 const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
@@ -2370,6 +2384,7 @@ function onEdit(e){
       alterado();return}
     if(k.includes('.')){gravaMk(m,k,v); // cor adicional (embCores.0, fechCores.1…) ou campo de outra embalagem (embs.0.fech…)
       const ne=k.match(/^embs\.(\d+)\.emb$/);if(ne&&e.type==='change'){m.embs[+ne[1]]=novaEmb(v);Object.keys(m).filter(x=>x.startsWith(`_outro_embs.${ne[1]}.`)).forEach(x=>delete m[x])} // trocou o tipo: campos padrão dele
+      const nf=k.match(/^divF\.(\d+)\.t$/);if(nf&&e.type==='change'){m.divF[+nf[1]]={t:v};Object.keys(m).filter(x=>x.startsWith(`_outro_divF.${nf[1]}.`)).forEach(x=>delete m[x])}
       if(el.dataset.rr!==undefined&&e.type==='change')renderItens();else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m)}
       alterado();return}
     const virouMescl=k==='tipo'&&v==='mesclado';if(virouMescl)v='vegetal'; // "Mesclado (maconha + cocaína)" = material vegetal do tipo mesclado
@@ -2450,6 +2465,8 @@ F.addEventListener('click',async e=>{
     case 'balkg':caso.balancaKg=b.dataset.b;_balSig='';break; // refaz também o campo do início dos itens
     case 'addemb':{const m=M[i];(m.embs=m.embs||[]).push(novaEmb(''));break}
     case 'delemb1':{const m=M[i];m.embs.splice(+b.dataset.j,1);Object.keys(m).filter(k=>k.startsWith('_outro_embs.')).forEach(k=>delete m[k]);break}
+    case 'adddivf':M[i].divF.push({t:''});break;
+    case 'deldivf':{const m=M[i];m.divF.splice(+b.dataset.j,1);Object.keys(m).filter(k=>k.startsWith('_outro_divF.')).forEach(k=>delete m[k]);break}
     case 'addtampa':{const m=b.dataset.p?valMk(M[i],b.dataset.p):M[i];m.tampaN=Math.min(3,nTampas(m)+1);break}
     case 'deltampa':{const m=b.dataset.p?valMk(M[i],b.dataset.p):M[i],j=+b.dataset.j,nt=nTampas(m),ks=['Tipo','Mat','Cor','Cores','Livre'];
       for(let x=j;x<nt;x++)ks.forEach(k=>{const de=tampaK(x+1,k),pa=tampaK(x,k);if(x+1<nt)m[pa]=m[de];else delete m[pa]});
