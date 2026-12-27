@@ -744,14 +744,17 @@ window.addEventListener('beforeunload',()=>{gravarPendente()});window.addEventLi
 const dataHoraCurta=t=>{const d=new Date(t);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
 function renderAvisoGerado(){const el=$('#avisoGerado');if(!el)return;const mostra=!!(caso&&caso.geradoEm&&caso.alteradoAposGerar);el.hidden=!mostra;
   el.innerHTML=mostra?`⚠ Este laudo já foi gerado em ${dataHoraCurta(caso.geradoEm)} e foi alterado depois. Gere de novo depois de alterar, para o arquivo entregue ficar igual ao laudo.`:''}
-async function marcarGerado(ids){const agora=Date.now();
+const edicoes={}; // quantas vezes cada laudo foi alterado nesta abertura do app
+const contarEdicoes=ids=>Object.fromEntries(ids.map(id=>[id,edicoes[id]||0]));
+// eds: contagem de quando o arquivo foi montado; laudo alterado enquanto o arquivo esperava o compartilhamento já fica como "alterado depois"
+async function marcarGerado(ids,eds){const agora=Date.now(),alterado=id=>!!eds&&eds[id]!==(edicoes[id]||0);
   for(const id of ids){
-    if(caso&&caso.id===id){caso.geradoEm=agora;caso.alteradoAposGerar=false;renderAvisoGerado();if(!caso._vazio)await gravarCaso().catch(()=>{});continue}
-    const c=await DB.get('caso:'+id);if(!c)continue;c.geradoEm=agora;c.alteradoAposGerar=false;await DB.set('caso:'+id,c); // não muda a data de alteração
+    if(caso&&caso.id===id){caso.geradoEm=agora;caso.alteradoAposGerar=alterado(id);renderAvisoGerado();if(!caso._vazio)await gravarCaso().catch(()=>{});continue}
+    const c=await DB.get('caso:'+id);if(!c)continue;c.geradoEm=agora;c.alteradoAposGerar=alterado(id);await DB.set('caso:'+id,c); // não muda a data de alteração
     const i=indice.findIndex(x=>x.id===id);if(i>=0)indice[i]=entradaIndice(c)}
   await DB.set('indice',indice).catch(()=>{});renderLista()}
 function alterado(){if(!DB.db)return; // aba parada (ver assumirAba): já gravou tudo
-  if(caso)delete caso._vazio;if(caso&&caso.geradoEm&&!caso.alteradoAposGerar){caso.alteradoAposGerar=true;renderAvisoGerado()}setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
+  if(caso){delete caso._vazio;edicoes[caso.id]=(edicoes[caso.id]||0)+1}if(caso&&caso.geradoEm&&!caso.alteradoAposGerar){caso.alteradoAposGerar=true;renderAvisoGerado()}setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
 
 /* ================= Geração dos textos ================= */
 // Cores da embalagem/fechamento: a primeira fica em m.embCor (ou m.fechCor) e as adicionais em m.embCores (m.fechCores)
@@ -2607,42 +2610,47 @@ async function gerarVarios(tipo,acao){
   if(pend.length)msg+=`Laudos com pendências:\n• ${pend.join('\n• ')}\n\n`;
   if(msg&&!confirm(msg+`Gerar ${docs.length} arquivo(s) ${TIPO} mesmo assim?`)){setStatus('');return}
   const files=[];
+  const eds=contarEdicoes(docs.map(x=>x.id));
   for(const [k,x] of docs.entries()){setStatus(`Gerando ${TIPO} ${k+1} de ${docs.length}…`);
     const blob=tipo==='pdf'?await montarPdf(x.d):docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
   if(acao==='drive'){ // só para o Drive da instituição: vai para a fila de envio, nada é salvo em pasta do aparelho
     for(const f of files)await Nuvem.documento(f,f.name);
-    await marcarGerado(docs.map(x=>x.id));sairSelecao();
+    await marcarGerado(docs.map(x=>x.id),eds);sairSelecao();
     setStatus(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (pasta documentos).`);
     const nv=window.Nuvem?.estado||{};
     alert(`${files.length} arquivo(s) ${TIPO} na fila para o Drive da instituição (Laudos › documentos › seu e-mail).\n\n`+(!navigator.onLine?'Sem internet: sobem sozinhos quando a conexão voltar.'
       :nv.precisaLogin?'Para enviar, toque em "Entrar no Google" no topo da tela.'
       :'O envio começa agora. Se a conexão cair, o app mostra o erro na barra de status e tenta de novo sozinho a cada 2 minutos.'));return}
-  if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id));files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
+  if(await entregarVarios(files,acao)){await marcarGerado(docs.map(x=>x.id),eds);files.forEach(f=>GD.enviarSeAtivo(f,f.name));sairSelecao()}
 }
 async function entregarVarios(files,acao){
   const n=files.length,nomes=files.map(f=>f.name);
   const aoPdf=()=>gerarVarios('pdf','compartilhar').catch(e=>alert('Erro ao gerar os PDFs: '+e.message));
-  if(acao==='compartilhar'&&IOS&&n>1&&navigator.canShare&&navigator.canShare({files})){escolhaIOS(files);return true} // iPhone: separados ou um .zip
+  if(acao==='compartilhar'&&IOS&&n>1&&navigator.canShare&&navigator.canShare({files}))return escolhaIOS(files); // iPhone: separados ou um .zip
   if(acao==='compartilhar'){
     if(navigator.canShare&&navigator.canShare({files})){
       try{await navigator.share(IOS?{files}:{files,title:n===1?nomes[0]:`${n} laudos`});setStatus(n===1?'Laudo compartilhado.':`${n} laudos compartilhados.`);return true}
       catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
-        if(e.name==='NotAllowedError'){botaoCompartilhar(files);return true}}}
+        if(e.name==='NotAllowedError')return botaoCompartilhar(files);}}
     const r=await salvarArquivos(files);if(r==='escolhida'||r==='downloads')avisoSemCompartilhar(nomes,aoPdf,r);return!!r}
   return!!await salvarArquivos(files)}
 /* iPhone, vários laudos: alguns apps de e-mail (ex.: Gmail) aproveitam só o 1º arquivo do compartilhamento.
-   O perito escolhe: arquivos separados ou tudo num único .zip (um anexo só). O toque no botão libera o compartilhamento. */
+   O perito escolhe: arquivos separados ou tudo num único .zip (um anexo só). O toque no botão libera o compartilhamento.
+   Devolve (Promise) true só depois de compartilhar; false se cancelou ou fechou a janela. */
 function zipDeArquivos(files){return Promise.all(files.map(async f=>({name:f.name,data:new Uint8Array(await f.arrayBuffer())}))).then(fs=>zip(fs,'application/zip'))}
 function escolhaIOS(files){
   let d=$('#dlgIOS');if(!d){d=document.createElement('dialog');d.id='dlgIOS';document.body.appendChild(d)}
   const n=files.length,hoje=new Date().toISOString().slice(0,10);
   d.innerHTML=`<div class="dlg-h"><h3>Compartilhar ${n} laudos</h3><button class="ghost" data-close>✕</button></div><div class="dlg-b"><p style="margin-top:0">Alguns apps de e-mail do iPhone (como o Gmail) anexam só o primeiro arquivo quando recebem vários. Para garantir que todos cheguem, envie num único arquivo <b>.zip</b>.</p></div>
     <div class="dlg-f"><button id="iosSep">Arquivos separados</button><button class="pri" id="iosZip">📦 Um arquivo .zip</button></div>`;
-  d.showModal();
-  const fim=ok=>{d.close();if(ok)setStatus(ok)};
-  d.querySelector('#iosSep').onclick=async()=>{try{await navigator.share({files});fim(`${n} laudos compartilhados.`)}catch(e){fim(e.name==='AbortError'?'Compartilhamento cancelado.':'')}};
-  d.querySelector('#iosZip').onclick=async()=>{const f=new File([await zipDeArquivos(files)],`laudos-${hoje}.zip`,{type:'application/zip'});
-    try{await navigator.share({files:[f]});fim(`${n} laudos compartilhados em "${f.name}".`)}catch(e){if(e.name==='NotAllowedError'){d.close();botaoCompartilhar(f)}else fim(e.name==='AbortError'?'Compartilhamento cancelado.':'')}}}
+  return new Promise(res=>{
+  let ocupado=false; // compartilhamento em andamento: quem responde é ele, não o fechamento da janela
+  const fim=(msg,ok=false)=>{res(ok);d.close();setStatus(msg)};
+  const falhou=e=>e.name==='AbortError'?'Compartilhamento cancelado.':'Não foi possível compartilhar. Tente de novo.';
+  d.onclose=()=>{if(!ocupado){res(false);setStatus('Compartilhamento cancelado.')}};d.showModal();
+  d.querySelector('#iosSep').onclick=async()=>{ocupado=true;try{await navigator.share({files});fim(`${n} laudos compartilhados.`,true)}catch(e){fim(falhou(e))}};
+  d.querySelector('#iosZip').onclick=async()=>{ocupado=true;const f=new File([await zipDeArquivos(files)],`laudos-${hoje}.zip`,{type:'application/zip'});
+    try{await navigator.share({files:[f]});fim(`${n} laudos compartilhados em "${f.name}".`,true)}catch(e){if(e.name==='NotAllowedError'){d.close();res(botaoCompartilhar(f))}else fim(falhou(e))}}})}
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
 async function abrirCaso(id){await gravarPendente();const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{gravarPendente();limparReq();caso=novoCaso();caso._vazio=true;itemAtivo=0;renderForm();renderLista();atualizarPreviewAgora();setStatus('Laudo novo: será salvo quando você preencher algo.');if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
@@ -2706,7 +2714,7 @@ async function salvarArquivos(files){
     if(navigator.canShare&&navigator.canShare({files})){
       try{await navigator.share({files});setStatus(n===1?`"${nomes[0]}" salvo/compartilhado.`:`${n} laudos salvos/compartilhados.`);return 'escolhida'}
       catch(e){if(e.name==='AbortError'){setStatus('Salvamento cancelado.');return false}
-        if(e.name==='NotAllowedError'){botaoCompartilhar(files);return 'botao'}}}
+        if(e.name==='NotAllowedError')return await botaoCompartilhar(files)&&'botao';}}
     await baixarVarios(files);setStatus(n===1?`"${nomes[0]}" baixado.`:`${n} arquivos baixados.`);return 'downloads'}
   try{
     if(FS_SAVE&&n===1){const h=await showSaveFilePicker({suggestedName:files[0].name,types:tiposArq(files[0]),id:'laudos'});
@@ -3720,10 +3728,10 @@ function fit(w,h,maxW,maxH){const k=Math.min(maxW/w,maxH/h);return[Math.round(w*
 
 async function gerarDocx(acao='salvar'){
   if(bloqueioAutor()||bloqueioMassa())return;
-  atualizarPreviewAgora();const d=ultimoDoc;
+  atualizarPreviewAgora();const d=ultimoDoc,c=caso,eds=contarEdicoes([c.id]);
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
   const blob=docxBlob(d);
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=false}await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}
+  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);GD.enviarSeAtivo(blob,nome)}
 }
 function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
@@ -3796,11 +3804,13 @@ async function entregar(blob,nome,acao){
     if(navigator.canShare&&navigator.canShare({files:[file]})){
       try{await navigator.share({files:[file],title:nome});setStatus('Laudo compartilhado.');return true}
       catch(e){if(e.name==='AbortError'){setStatus('Compartilhamento cancelado.');return false}
-        if(e.name==='NotAllowedError'){botaoCompartilhar(file);return true}}}
+        if(e.name==='NotAllowedError')return botaoCompartilhar(file);}}
     const r=await salvarArquivos([file]);if(r==='escolhida'||r==='downloads')avisoSemCompartilhar(nome,null,r);return!!r}
   return!!await salvarArquivos([new File([blob],nome,{type:blob.type})])}
 /* Depois de gerar o Word/PDF: grava o laudo e continua nele, para gerar o outro formato sem precisar reabrir (laudo novo: botão "Novo laudo") */
-async function concluirLaudo(nome){
+async function concluirLaudo(nome,c,eds){
+  if(!caso||caso.id!==c.id){if(!c._vazio)await marcarGerado([c.id],eds);return} // outro laudo foi aberto antes de o compartilhamento terminar
+  if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=eds[c.id]!==(edicoes[c.id]||0)}
   limparReq(); // a requisição lida não passa para o próximo laudo
   const ok=await gravarCaso();renderAvisoGerado();
   if(ok||caso._vazio)setStatus(`"${nome}" gerado. O laudo continua aberto.`)} // se a gravação falhou, fica à vista o "Erro ao salvar"
@@ -3814,11 +3824,16 @@ function avisoSemCompartilhar(nome,aoPdf,onde='downloads'){ // o Chrome só comp
     ${word&&navigator.canShare?`<p>Se preferir, compartilhe ${varios?'os laudos':'o laudo'} em <b>PDF</b>, que abre direto as opções de compartilhamento.</p>`:''}</div>
     <div class="dlg-f"><button data-close>OK</button>${word&&navigator.canShare?'<button class="pri" id="shPdf">📤 Compartilhar PDF</button>':''}</div>`;
   d.showModal();const bp=d.querySelector('#shPdf');if(bp)bp.onclick=()=>{d.close();(aoPdf||(()=>gerarPdf('compartilhar').catch(e=>alert('Erro ao gerar o PDF: '+e.message))))()}}
-function botaoCompartilhar(file){ // quando a geração demora, o navegador exige um novo toque para compartilhar
+let descartarBotao=null; // responde pelo botão anterior, trocado por outro sem ter sido tocado
+function botaoCompartilhar(file){ // quando a geração demora, o navegador exige um novo toque para compartilhar; devolve (Promise) true só depois de compartilhar
+  if(descartarBotao)descartarBotao();
   const files=Array.isArray(file)?file:[file];
   let b=$('#shareNow');if(!b){b=document.createElement('button');b.id='shareNow';b.className='pri';b.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99;padding:12px 20px;box-shadow:0 2px 10px #0004';document.body.appendChild(b)}
   const tit=files.length>1?`${files.length} laudos`:files[0].name;
-  b.textContent=`📤 Toque para compartilhar ${files.length>1?tit:'"'+tit+'"'}`;b.onclick=async()=>{b.remove();try{await navigator.share({files,title:tit})}catch(e){}}}
+  b.textContent=`📤 Toque para compartilhar ${files.length>1?tit:'"'+tit+'"'}`;setStatus('Falta um toque no botão para compartilhar.');
+  return new Promise(res=>{descartarBotao=()=>res(false);
+    b.onclick=async()=>{b.remove();descartarBotao=null;try{await navigator.share({files,title:tit});setStatus(files.length>1?`${files.length} laudos compartilhados.`:'Laudo compartilhado.');res(true)}
+      catch(e){setStatus(e.name==='AbortError'?'Compartilhamento cancelado.':'Não foi possível compartilhar. Tente de novo.');res(false)}}})}
 
 /* ================= PDF (gerado no próprio app) ================= */
 const PDF_W={"Helvetica":[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,761,556,556,222,556,333,1000,556,556,333,1000,667,333,1000,556,611,556,556,222,222,333,333,350,556,1000,333,1000,500,333,944,556,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],"Helvetica-Bold":[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,761,556,611,278,556,500,1000,556,556,333,1000,667,333,1000,611,611,611,611,278,278,500,500,350,556,1000,333,1000,556,333,944,611,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556]};
@@ -3939,10 +3954,10 @@ async function montarPdf(d){
   return new Blob(partes,{type:'application/pdf'})}
 async function gerarPdf(acao='salvar'){
   if(bloqueioAutor()||bloqueioMassa())return;
-  atualizarPreviewAgora();const d=ultimoDoc;
+  atualizarPreviewAgora();const d=ultimoDoc,c=caso,eds=contarEdicoes([c.id]);
   const W=[...d.warnings,...avisoSemFonte(d)];
   if(W.length&&!confirm(`Há ${W.length} pendência(s):\n\n• ${W.join('\n• ')}\n\nGerar o PDF mesmo assim?`))return;
-  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=false}await concluirLaudo(nome);GD.enviarSeAtivo(blob,nome)}}
+  setStatus('Gerando PDF…');const blob=await montarPdf(d);const nome=nomeArquivo('pdf');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);GD.enviarSeAtivo(blob,nome)}}
 
 /* ================= Aviso rápido (toast) ================= */
 function aviso(msg,erro){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:100;max-width:92vw;padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 2px 10px #0004';document.body.appendChild(t)}
