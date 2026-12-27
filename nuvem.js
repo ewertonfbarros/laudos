@@ -299,15 +299,15 @@ window.Nuvem = (() => {
 
   /* ---------- dados pessoais (etapa 7): nome, cargo, matrícula, tratamento e cabeçalho/rodapé do perito ---------- */
   const PESSOAIS = ['perito', 'cargo', 'matricula', 'peritoGenero', 'orgLinhas', 'endLinhas', 'missaoTitulo', 'missaoTexto', 'cor', 'logo', 'logoW', 'logoH'];
-  const meusDados = () => Object.fromEntries(PESSOAIS.map(k => [k, cfg[k] ?? '']));
+  const meusDados = () => Object.fromEntries(PESSOAIS.map(k => [k, cfgGravada()[k] ?? '']));
   let pessoalVisto = 0;
   async function aplicarPessoais(d) {
-    PESSOAIS.forEach(k => { if (k in d) cfg[k] = d[k]; });
-    await salvarCfg(); if (typeof renderMarca === 'function') renderMarca();
+    await mudarCfg(() => PESSOAIS.forEach(k => { if (k in d) cfg[k] = d[k]; }));
+    if (typeof renderMarca === 'function') renderMarca();
     if (typeof atualizarPreviewAgora === 'function') atualizarPreviewAgora();
   }
   async function enviarPessoais() {
-    if (!String(cfg.perito || '').trim()) return;
+    if (!String(cfgGravada().perito || '').trim()) return;
     await chamar('pessoalSalvar', { dados: meusDados(), aparelho: aparelho() });
     est.pessoalEm = Date.now(); await salvarEst();
   }
@@ -339,7 +339,7 @@ window.Nuvem = (() => {
     return d;
   };
   const soma = (a, b) => { const v = [...(a || [])]; (b || []).forEach(x => { if (!v.includes(x)) v.push(x); }); return v; };
-  async function aplicarCatalogo(d) {
+  function juntarCatalogo(d) {
     CAT_TEXTOS.forEach(k => { if (k in d) cfg[k] = d[k]; });
     CAT_LISTAS.forEach(k => { if (Array.isArray(d[k])) cfg[k] = soma(d[k], cfg[k]); });
     CAT_ITENS.forEach(k => {
@@ -349,7 +349,9 @@ window.Nuvem = (() => {
     });
     if (d.cargoAut) cfg.cargoAut = Object.assign({}, d.cargoAut, cfg.cargoAut || {});
     if (typeof atualizarCatalogo === 'function') cfg = atualizarCatalogo(cfg, d.catalogoV || 1); // catálogo de versão mais antiga do app: acrescenta o que é novo
-    await salvarCfg();
+  }
+  async function aplicarCatalogo(d) {
+    await mudarCfg(() => juntarCatalogo(d));
     if (typeof atualizarPreviewAgora === 'function') atualizarPreviewAgora();
   }
   let catVisto = 0, catNovo = null; // catNovo: versão da equipe ainda não aplicada (fica disponível em Configurações)

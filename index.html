@@ -3615,7 +3615,17 @@ const limparCfg=c=>{Object.keys(c).forEach(k=>{if(typeof c[k]==='string')c[k]=c[
 function renderMarca(){const l=$('#marcaLogo');if(l)l.src=cfg.logo||'modelo/brasao-politec.png';
   const linhas=String(cfg.orgLinhas||'').split('\n').map(x=>x.trim()).filter(Boolean);const sig=/POLITEC/i.test(linhas[0]||'')?'POLITEC · ':'';
   const sub=$('#marcaSub');if(sub)sub.textContent=linhas.length>1?sig+linhas[linhas.length-1]:'';document.querySelector('meta[name=theme-color]').content=cfg.cor||'#193DB1'}
-async function salvarCfg(){limparCfg(cfg);await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
+/* Janela Configurações: enquanto está aberta, os botões mexem em cfg (rascunho) e cfgAntes guarda o que está gravado.
+   Fechar sem salvar (Cancelar, ✕ ou Esc) volta ao que está gravado. */
+let cfgAntes=null;
+const cfgGravada=()=>cfgAntes||cfg;
+$('#dlgCfg').addEventListener('close',()=>{const a=cfgAntes;cfgAntes=null;if(a&&JSON.stringify(a)!==JSON.stringify(cfg)){cfg=a;renderMarca();atualizarPreviewAgora()}});
+// Mudança que vem do Drive (dados do perito, catálogo da equipe): grava só ela, sem levar junto o rascunho da janela aberta
+async function mudarCfg(muda){
+  if(!cfgAntes){muda();return salvarCfg()}
+  const rascunho=cfg;cfg=cfgAntes;muda();const gravar=limparCfg(cfg);cfgAntes=gravar;cfg=rascunho;muda();
+  await DB.set('cfg',gravar);document.documentElement.style.setProperty('--c',gravar.cor)}
+async function salvarCfg(){limparCfg(cfg);if(cfgAntes)cfgAntes=clone(cfg);await DB.set('cfg',cfg);document.documentElement.style.setProperty('--c',cfg.cor)}
 /* Versão dos textos do catálogo e o que, neste aparelho, está diferente do padrão do app (só informação) */
 function textosDiferentes(c){const out=[];
   const cmp=(lista,padrao,campos,tipo)=>{
@@ -3667,11 +3677,11 @@ function abrirCfg(){
    <div class="c12 hint">Crie modelos com o botão "★ Modelo" em qualquer item.</div>
    <div class="c12" style="margin-top:6px"><button class="sm danger" id="cfgReset">Restaurar textos padrão</button></div>
   </div>`;
-  $('#cfgLogo').onchange=async e=>{const file=e.target.files[0];if(!file)return;const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{const k=Math.min(1,400/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);cfg.logo=cv.toDataURL('image/png');cfg.logoW=cv.width;cfg.logoH=cv.height;coletarCfg();abrirCfg()};img.src=fr.result};fr.readAsDataURL(file)};
+  $('#cfgLogo').onchange=async e=>{const file=e.target.files[0];if(!file)return;const fr=new FileReader();fr.onload=()=>{const img=new Image();img.onload=()=>{if(!$('#dlgCfg').open)return;const k=Math.min(1,400/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);cfg.logo=cv.toDataURL('image/png');cfg.logoW=cv.width;cfg.logoH=cv.height;coletarCfg();abrirCfg()};img.src=fr.result};fr.readAsDataURL(file)};
   $('#cfgModelo').onclick=async()=>{coletarCfg();Object.assign(cfg,MODELO_POLITEC);
     try{const b=await (await fetch('modelo/brasao-politec.png')).blob();const u=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)});
-      const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});cfg.logo=u;cfg.logoW=im.naturalWidth;cfg.logoH=im.naturalHeight}
-    catch(e){alert('Não foi possível carregar o brasão (verifique a internet). Os textos foram aplicados.')}
+      const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});if(!$('#dlgCfg').open)return;cfg.logo=u;cfg.logoW=im.naturalWidth;cfg.logoH=im.naturalHeight}
+    catch(e){if(!$('#dlgCfg').open)return;alert('Não foi possível carregar o brasão (verifique a internet). Os textos foram aplicados.')}
     abrirCfg();setStatus('Modelo POLITEC aplicado — clique em "Salvar configurações".')};
   if(window.Nuvem)Nuvem.renderCfg($('#nuvemCfg'));
   const del=$('#cfgLogoDel');if(del)del.onclick=()=>{cfg.logo='';coletarCfg();abrirCfg()};
@@ -3679,7 +3689,7 @@ function abrirCfg(){
   $('#addEx').onclick=()=>{coletarCfg();cfg.exames.push({id:uid(),rotulo:'',texto:'ao exame de '});abrirCfg()};
   $('#cfgReset').onclick=()=>{if(!confirm('Restaurar substâncias, protocolos e textos fixos para o padrão? Perito, logo e modelos rápidos são mantidos.'))return;const keep={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero,logo:cfg.logo,logoW:cfg.logoW,logoH:cfg.logoH,modelos:cfg.modelos};cfg=Object.assign(clone(DEFAULT_CFG),keep);abrirCfg()};
   $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){rm.closest('.rowed').remove()}};
-  if(!$('#dlgCfg').open)$('#dlgCfg').showModal();
+  if(!$('#dlgCfg').open){cfgAntes=clone(cfg);$('#dlgCfg').showModal()}
 }
 const subHTML=s=>`<div class="rowed grid" data-sub="${esc(s.id)}"><div class="c3"><label>Rótulo (botão)</label><input data-f="rotulo" value="${esc(s.rotulo)}"></div><div class="c6"><label>Texto quando POSITIVO</label><input data-f="pos" value="${esc(s.pos)}"></div><div class="c3"><label>Texto quando NEGATIVO</label><input data-f="neg" value="${esc(s.neg)}"></div><div class="c12"><label>Discussão</label><textarea data-f="disc" rows="2">${esc(s.disc)}</textarea></div><div class="c12" style="display:flex;justify-content:space-between"><span><label class="chk"><input type="checkbox" data-f="controlada" ${s.controlada?'checked':''}> Controlada (Portaria 344/98)</label> <label class="chk"><input type="checkbox" data-f="solvente" ${s.solvente?'checked':''}> Solvente (só itens líquidos; discussão própria)</label></span><button class="sm danger" data-rm>Excluir</button></div></div>`;
 const exHTML=x=>`<div class="rowed grid" data-ex="${esc(x.id)}"><div class="c4"><label>Rótulo</label><input data-f="rotulo" value="${esc(x.rotulo)}"></div><div class="c8"><label>Texto (após "foi submetida")</label><textarea data-f="texto" rows="2">${esc(x.texto)}</textarea></div><div class="c12" style="text-align:right"><button class="sm danger" data-rm>Excluir</button></div></div>`;
