@@ -79,13 +79,21 @@ window.Nuvem = (() => {
     if (con) { try { con.modo === 'janela' ? con.el.close() : con.el.remove(); } catch (e) {} }
     con = null;
   }
+  const TROCOU = 'a janela do Google foi aberta no lugar';
   // modo 'moldura' (automático) ou 'janela' (precisa ser chamado direto do toque do perito)
   function conectar(modo) {
     if (con && (con.modo === 'moldura' || !con.el.closed)) return Promise.resolve(con);
-    if (abrindo) return abrindo.p;
+    if (abrindo) {
+      // O perito tocou no botão com a tentativa automática em andamento (ou depois de fechar a janela sem entrar):
+      // ela é cancelada, e a janela abre neste toque. Com a janela ainda aberta, traz a mesma para a frente.
+      if (modo !== 'janela' || (abrindo.modo === 'janela' && abrindo.el && !abrindo.el.closed)) { if (modo === 'janela') try { abrindo.el.focus(); } catch (e) {} return abrindo.p; }
+      abrindo.cancelar();
+    }
     fechar();
+    if (modo === 'janela' && ehIOS) molduraFalhou = true; // no iPhone segue só pela janela, como depois de uma tentativa automática que falhou
     const a = { modo, esperando: true };
     a.p = new Promise((ok, falha) => {
+      a.cancelar = () => { clearTimeout(a.t); a.esperando = false; abrindo = null; if (modo === 'moldura' && a.el) a.el.remove(); falha(new Error(TROCOU)); };
       a.ok = c => { clearTimeout(a.t); abrindo = null; con = c; ok(c); };
       a.t = setTimeout(() => { abrindo = null; try { modo === 'janela' ? a.el && a.el.close() : a.el && a.el.remove(); } catch (e) {}
         falha(new Error(modo === 'janela' ? 'o login não foi concluído' : 'o navegador não deixou conectar automaticamente')); }, modo === 'janela' ? ESPERA_JANELA : ESPERA_MOLDURA);
@@ -167,7 +175,7 @@ window.Nuvem = (() => {
   }
   // Conexão que caiu no meio (comum no iPhone, com a janela do Google em segundo plano): tenta de novo mais 2 vezes.
   const ehErroRede = e => /NetworkError|HTTP 0|Failed to fetch|não respondeu|network|conex/i.test(String(e && e.message || e));
-  const ehErroLogin = e => /Acesso não autorizado|não deixou conectar|bloqueou|login|conta|Entre com|janela do Google foi fechada/.test(String(e && e.message || e));
+  const ehErroLogin = e => /Acesso não autorizado|não deixou conectar|bloqueou|login|conta|Entre com|janela do Google foi (fechada|aberta)/.test(String(e && e.message || e));
   async function chamarR(acao, dados) {
     for (let t = 0; ; t++) {
       try { return await chamar(acao, dados); }
@@ -504,6 +512,7 @@ window.Nuvem = (() => {
       perguntarVersoes();
       if (n || recebidos) setStatus(situacao() + (recebidos ? ` ${recebidos} laudo(s) atualizado(s) de outro aparelho.` : ''));
     } catch (e) {
+      if (e.message === TROCOU) return; // o perito abriu a janela do Google: o envio continua por ela
       ultimoErro = e.message;
       if (n) est.ultimoEnvio = Date.now(); // parte foi enviada antes do erro
       if (/Acesso não autorizado/.test(e.message)) { est.semAcesso = true; await deixarDeSerGestor(); } // o gestor ainda não liberou (ou retirou) o acesso desta conta
@@ -1185,7 +1194,7 @@ window.Nuvem = (() => {
       if (await entregarAJanela(c)) return; // iPhone: a janela autoriza o aparelho ou envia
       setStatus('Conectado. Enviando…'); await enviar();
     }
-    catch (e) { setStatus('Não foi possível entrar: ' + e.message + '.'); }
+    catch (e) { if (e.message !== TROCOU) setStatus('Não foi possível entrar: ' + e.message + '.'); }
   }
 
   /* ---------- iPhone: a janela do Google faz o envio (versão 9 da ponte) ----------
@@ -1355,6 +1364,7 @@ window.Nuvem = (() => {
           const q = await ligar('moldura'); semAcessoInfo = q && q.semAcesso || null; if (q) atualizarCfg(); else st('Cancelado.');
         }
       } catch (err) {
+        if (err.message === TROCOU) return; // novo toque: a janela foi aberta de novo
         st('Não foi possível conectar: ' + err.message + '.');
         const j = el.querySelector('[data-nv="janela"]'); if (j) j.hidden = false; // reserva: login pela janela (precisa de um toque)
       } finally { b.disabled = false; }
@@ -1372,6 +1382,7 @@ window.Nuvem = (() => {
     if (est.listV !== 2) { est.cursor = 0; est.listV = 2; await salvarEst(); } // uma vez: confere de novo todos os laudos do Drive
     await contarDocs();
     if (typeof renderLista === 'function') renderLista(); // a lista foi montada antes de ler o estado: mostra os selos "☁"
+    if (ehIOS) atualizarBotao(); // o botão de entrar já aparece ao abrir, sem esperar a tentativa automática (até 20 s)
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
   })();
   addEventListener('online', () => agendar(2000));
