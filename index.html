@@ -2796,7 +2796,6 @@ const avisoLacre=v=>{v=String(v||'').trim();return v&&!lacreOk(v)?'⚠ Confira: 
 const splitLacres=v=>String(v||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
 const senasp=()=>/senasp/i.test((caso&&caso.lacreSigla)||''); // lacres da SENASP: outro padrão (com letras); não completa com zero
 const avisoLacres=v=>splitLacres(v).some(l=>!lacreOk(l))?avisoLacre('x'):'';
-const ZXING_URL='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
 function lerCodigoBarras(){return new Promise(async resolve=>{
   const ov=document.createElement('div');ov.id='scanOv';
   ov.innerHTML='<div class="vbox"><video playsinline muted></video><div class="mira"></div></div><p>Aponte a câmera para o código de barras do lacre</p><div class="sb"><button type="button" class="lant" hidden>🔦 Ligar lanterna</button><button type="button" class="canc">Cancelar</button></div>';
@@ -2819,11 +2818,11 @@ function lerCodigoBarras(){return new Promise(async resolve=>{
       video.srcObject=stream;await video.play();const det=new BarcodeDetector({formats:want});
       const loop=async()=>{if(fim)return;try{const r=await det.detect(video);if(r[0])return achou(r[0].rawValue)}catch(e){}timer=setTimeout(loop,120)};loop();
     }else{ // iPhone e outros: biblioteca ZXing
-      if(!window.ZXing)await carregarScript(ZXING_URL);if(fim)return;
+      if(!window.ZXing)await carregarScript(libURL('zxing/zxing.min.js'));if(fim)return;
       reader=new ZXing.BrowserMultiFormatReader();
       await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}},audio:false},video,r=>{if(r)achou(r.getText())});
     }
-  }catch(e){fechar(null);aviso(e&&e.name==='NotAllowedError'?'Permita o uso da câmera nas configurações do navegador.':'Não foi possível abrir o leitor. Abra o app com internet uma vez e tente de novo, ou digite o número.',true)}
+  }catch(e){fechar(null);aviso(e&&e.name==='NotAllowedError'?'Permita o uso da câmera nas configurações do navegador.':'Não foi possível abrir o leitor. Feche e abra o app de novo, ou digite o número.',true)}
 })}
 /* Código de barras numa FOTO (foto do lacre de entrada): leitor nativo (Android/Chrome) ou ZXing (iPhone). null se não achar. */
 async function lerCodigoImagem(file){
@@ -2834,7 +2833,7 @@ async function lerCodigoImagem(file){
   try{if('BarcodeDetector' in window){const fmts=await BarcodeDetector.getSupportedFormats();
       const want=['code_128','code_39','code_93','codabar','itf','ean_13','ean_8','upc_a','upc_e','qr_code','data_matrix'].filter(f=>fmts.includes(f));
       if(want.length){const det=new BarcodeDetector({formats:want});for(const cv of versoes){try{const r=await det.detect(cv);const v=escolher(r.map(x=>x.rawValue));if(v)return v}catch(e){}}}}}catch(e){}
-  try{if(!window.ZXing)await carregarScript(ZXING_URL);
+  try{if(!window.ZXing)await carregarScript(libURL('zxing/zxing.min.js'));
     const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);const rd=new ZXing.BrowserMultiFormatReader(hints);
     for(const cv of versoes){try{const r=await rd.decodeFromImageUrl(cv.toDataURL('image/jpeg',0.92));const v=escolher([r.getText()]);if(v)return v}catch(e){}}}catch(e){}
   return null}

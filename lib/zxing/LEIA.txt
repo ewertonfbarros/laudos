@@ -1,0 +1,1 @@
+Leitor de código de barras (iPhone): @zxing/library 0.21.3, arquivo umd/index.min.js sem alteração. Licença em LICENSE.txt.
