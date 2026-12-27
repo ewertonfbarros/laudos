@@ -1,37 +1,97 @@
-// Cache offline do app. Ao publicar uma nova versão, altere VERSAO.
-const VERSAO = 'laudos-20261226-2000';
+// Cache offline do app. Ao mudar um arquivo de ARQUIVOS (bibliotecas, ícones), altere VERSAO.
+// Os arquivos de PAGINA não precisam: a cada abertura o app busca o conjunto deles na rede.
+const VERSAO = 'laudos-20261227-0030';
 const ESPERA_REDE = 2500; // ms de espera pela rede antes de abrir a cópia do aparelho
+/* Página e scripts formam um CONJUNTO: são buscados juntos, guardados juntos e usados juntos, para nunca abrir o app com
+   uma parte nova e outra antiga. Cada conjunto tem o seu próprio cache, que só vale depois de completo (marca CHEIO). */
+const PAGINA = ['./index.html', './listas.js', './estatisticas.js', './nuvem.js'];
+const CONJUNTO = VERSAO + '-pagina-', CHEIO = './__completo';
 const ARQUIVOS = [
-  './', './index.html', './listas.js', './estatisticas.js', './nuvem.js', './manifest.webmanifest', './icone-gpe-192.png', './icone-gpe-512.png', './icone-gpe-mascara-192.png', './icone-gpe-mascara-512.png', './icone-gpe-apple-180.png', './modelo/brasao-politec.png',
+  './manifest.webmanifest', './icone-gpe-192.png', './icone-gpe-512.png', './icone-gpe-mascara-192.png', './icone-gpe-mascara-512.png', './icone-gpe-apple-180.png', './modelo/brasao-politec.png',
   './lib/pdfjs/pdf.min.mjs', './lib/pdfjs/pdf.worker.min.mjs',
   './lib/tesseract/tesseract.min.js', './lib/tesseract/worker.min.js', './lib/tesseract/tesseract-core-simd-lstm.wasm.js',
   './lib/zxing/zxing.min.js',
   './lib/tessdata/por.traineddata.gz'
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => buscarConjunto()).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO && !k.startsWith(CONJUNTO)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Rede primeiro para a página (pega atualizações, com limite de espera); cache primeiro para as bibliotecas pesadas.
+
+const endereco = p => new URL(p, self.registration.scope).href;
+// conjuntos completos guardados no aparelho, do mais novo para o mais antigo
+async function conjuntos() {
+  const ks = (await caches.keys()).filter(k => k.startsWith(CONJUNTO)).sort((a, b) => b.slice(CONJUNTO.length) - a.slice(CONJUNTO.length)), bons = [];
+  for (const k of ks) if (await (await caches.open(k)).match(endereco(CHEIO))) bons.push(k);
+  return bons;
+}
+// Busca o conjunto na rede e guarda, se mudou. Devolve o nome do cache; falha se faltar algum arquivo.
+let buscando = null;
+function buscarConjunto() { return buscando || (buscando = buscarJa().finally(() => { buscando = null; })); }
+const baixarTudo = () => Promise.all(PAGINA.map(p => fetch(endereco(p), { cache: 'no-cache' }).then(async r => {
+  if (!r.ok) throw new Error(p + ': ' + r.status);
+  return { url: endereco(p), tipo: r.headers.get('content-type') || '', texto: await r.text() }; // o arquivo inteiro já chegou
+})));
+const iguais = (a, b) => a.every((x, i) => x.texto === b[i].texto);
+async function buscarJa() {
+  let novos = await baixarTudo();
+  const [atual] = await conjuntos();
+  if (atual) {
+    const c = await caches.open(atual);
+    const guardados = await Promise.all(novos.map(async n => { const r = await c.match(n.url); return { texto: r ? await r.text() : null }; }));
+    if (iguais(novos, guardados)) return atual;
+  }
+  // Versão nova: confere de novo, porque a publicação pode ter acontecido no meio da busca (o que não mudou não é baixado outra vez)
+  for (let i = 0; ; i++) {
+    const outra = await baixarTudo();
+    if (iguais(novos, outra)) break;
+    if (i === 2) throw new Error('arquivos mudando durante a busca');
+    novos = outra;
+  }
+  const nome = CONJUNTO + Date.now(), c = await caches.open(nome);
+  for (const n of novos) await c.put(n.url, new Response(n.texto, { headers: { 'Content-Type': n.tipo } }));
+  await c.put(endereco(CHEIO), new Response('1'));
+  // guarda também o anterior: uma página que acabou de abrir pode ainda estar usando
+  const bons = await conjuntos(), ks = await caches.keys();
+  await Promise.all(ks.filter(k => k.startsWith(CONJUNTO) && !bons.slice(0, 2).includes(k)).map(k => caches.delete(k)));
+  return nome;
+}
+
+const conjuntoDe = {}; // aba -> conjunto com que ela abriu
+let ultimo = '';
+async function abrirPagina(req, aba, rede) {
+  let nome = await Promise.race([rede.catch(() => ''), new Promise(ok => setTimeout(ok, ESPERA_REDE, ''))]);
+  if (!nome) [nome] = await conjuntos();                // rede lenta ou sem internet: abre a cópia do aparelho, inteira
+  if (!nome) nome = await rede.catch(() => '');         // ainda sem cópia (1º acesso): continua esperando a rede
+  if (!nome) return fetch(req);
+  if (aba) conjuntoDe[aba] = nome;
+  ultimo = nome;
+  return (await caches.open(nome)).match(endereco('./index.html'));
+}
+async function parteDaPagina(req, aba) {
+  const nome = conjuntoDe[aba] || ultimo || (await conjuntos())[0];
+  const r = nome && await (await caches.open(nome)).match(endereco(new URL(req.url).pathname));
+  return r || fetch(req);
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  if (new URL(req.url).origin !== location.origin) return;
-  const pagina = req.mode === 'navigate' || /\/(index\.html|listas\.js|nuvem\.js|estatisticas\.js|config-local\.js)?$/.test(new URL(req.url).pathname);
-  if (pagina) {
-    // Rede primeiro, mas sem ficar esperando com sinal fraco: se a rede não responder em ESPERA_REDE ms,
-    // abre a cópia guardada no aparelho; a resposta da rede, quando chegar, atualiza a cópia para a próxima abertura.
-    const rede = fetch(req).then(r => { if (r.ok) { const cp = r.clone(); return caches.open(VERSAO).then(c => c.put(req, cp)).then(() => r, () => r); } return r; });
-    const doAparelho = () => caches.match(req).then(r => r || caches.match('./index.html'));
-    e.respondWith(new Promise(resolve => {
-      let pronto = false; const usar = r => { if (!pronto && r) { pronto = true; resolve(r); } };
-      const t = setTimeout(() => doAparelho().then(usar), ESPERA_REDE); // sem cópia guardada (1º acesso): continua esperando a rede
-      rede.then(r => { clearTimeout(t); usar(r); })
-        .catch(() => { clearTimeout(t); doAparelho().then(r => usar(r || Response.error())); });
-    }));
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  const eh = p => url.pathname === new URL(endereco(p)).pathname;
+  if (req.mode === 'navigate') {
+    if (!eh('./') && !eh('./index.html')) return; // outra página do site: direto na rede
+    const rede = buscarConjunto();
+    e.respondWith(abrirPagina(req, e.resultingClientId, rede));
     e.waitUntil(rede.catch(() => {})); // mantém o service worker ativo até guardar a versão nova
+  } else if (PAGINA.some(eh)) {
+    e.respondWith(parteDaPagina(req, e.clientId));
+  } else if (eh('./config-local.js')) { // só existe na cópia usada no computador: rede primeiro
+    e.respondWith(fetch(req).then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSAO).then(c => c.put(req, cp)); } return r; })
+      .catch(() => caches.match(req).then(r => r || new Response('', { status: 404 }))));
   } else {
     e.respondWith(caches.match(req).then(r => r || fetch(req).then(resp => { if (resp.ok) { const cp = resp.clone(); caches.open(VERSAO).then(c => c.put(req, cp)); } return resp; })));
   }
