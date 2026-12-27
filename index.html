@@ -136,6 +136,7 @@ dialog::backdrop{background:#0006}
 .rowed{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
 .filled{background:#ecfdf3!important;transition:background 1.5s}
 .falta{background:#fff7d6!important;border-color:#e0a800!important}
+.balb{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.balb button{flex:1 1 auto;padding:4px 6px}.balb.falta{background:none!important}.balb.falta button{background:#fff7d6;border-color:#e0a800}
 .chips.falta{border:1px solid #e0a800;border-radius:8px;padding:4px}
 .massa-erro{background:#fdecec!important;border-color:#c0262d!important}
 .foto-bts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
@@ -1309,7 +1310,7 @@ function montarLaudo0(c){
   H(3,tit3);
   if(!temSol&&!temLiq&&!selos.length&&!plantas.length)P(mats.length>1?'Não se aplica, uma vez que os materiais não foram submetidos a exames.':'Não se aplica, uma vez que o material não foi submetido a exames.',{ind:'first'});
   if(temSol){const u=unidadesDe(c),bg=balancaG(),bk=balancaKgDe(c)||'________';
-   if(u.kg&&!balancaKgDe(c))W.push('Escolha a balança usada nas massas em quilogramas (Toledo ou AMIRA), no início dos itens periciados.');
+   if(u.kg&&!balancaKgDe(c))W.push('Escolha a balança usada nas massas em quilogramas (Toledo ou AMIRA), abaixo da unidade do material.');
    const txt=u.kg&&u.g?`nas balanças “${bg}” (massas em gramas) e “${bk}” (massas em quilogramas)`:`na balança “${u.kg?bk:bg}”`;
    B.push({t:'caption',runs:[T(`Tabela 1 – Massas dos materiais questionados, aferidas ${txt}, desta Gerência.`)]})}
   const comp=ehComp(c);
@@ -1738,7 +1739,7 @@ function marcarPendencias(d){try{
     else if(/^Data do recebimento/.test(w))sel.add('[data-k="recebData"]');
     else if(/^Documento solicitante/.test(w))sel.add('[data-k="docNumero"]');
     else if(/sigla do lacre de origem/.test(w))sel.add('[data-k="lacreSigla"]');
-    else if(/balança usada nas massas em quilogramas/.test(w))sel.add('[data-k="balancaKg"]');
+    else if(/balança usada nas massas em quilogramas/.test(w)){const i=caso.materiais.findIndex((_,k)=>F.querySelector(`[data-item="${k}"] .balb`));sel.add(i<0?'[data-k="balancaKg"]':`[data-item="${i}"] .balb`)} // uma pendência só: destaca no primeiro material em kg
     else if((m=w.match(/^Material (\w+): lacre de entrada/)))mat(m[1],'lacre');
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
@@ -2090,14 +2091,14 @@ function itemHTML(m,i){
    :ehResqObj(m)?`<div class="sec">Massa</div><div class="c12 hint">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
    :`<div class="sec">Massa (${m.unid==='kg'?'kg':'g'})</div>
        ${ehLiq(m)&&!comp?sel('medida','Medir por','c3',[['volume','Volume (proveta)'],['massa','Massa (balança)']]):''}
-       ${sel('unid','Unidade','c3',[['g','Gramas (g)'],['kg','Quilogramas (kg)']])}
+       <div class="c3"><label>Unidade</label><select data-mi="${i}" data-mk="unid" data-rr>${opt([['g','Gramas (g)'],['kg','Quilogramas (kg)']],m.unid)}</select>${m.unid==='kg'?balKgItemHTML():''}</div>
        ${m.tipoMassa==='Resquício'?`${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
        <div class="c9 hint" style="align-self:end">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
        :`${mk('massa','Massa inicial','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"`)}
        ${sel('tipoMassa','Tipo','c3',['Bruta','Líquida','Resquício'])}
        ${m.semDevolucao?'':mk('massaDev','Massa de devolução','c3',`inputmode="decimal" placeholder="${m.unid==='kg'?'0,000':'0,00'}"${devInvalida(m)?' class="massa-erro"':''}`)}
-       ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}
-       <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`}
+       <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>
+       ${m.unid==='kg'?'<div class="c12 hint">Em quilogramas, use 3 casas decimais: a parte depois da vírgula são os gramas (ex.: 1,250 = 1 kg e 250 g).</div>':''}`}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`;
   const chips=cfg.subs.filter(s=>s.solvente?aceitaSolv(m):s.sintetica?aceitaSint(m):!ehLiq(m)).map(s=>{ // líquidos: só solventes; resquícios: drogas, adulterantes e solventes; demais: drogas e adulterantes
     const v=(m.res||{})[s.id]||'',pre=ehPrelim(m,s),mix=v&&divAl(m)&&new Set(valoresSub(m,s.id)).size>1; // ±: diverge entre as alíquotas
@@ -2214,7 +2215,11 @@ function fotosLacreHTML(m,i){migrarFotosLacre(caso); // vale para todos os tipos
 function balBoxHTML(){const u=unidadesDe(caso),bk=balancaKgDe(caso);
   if(!u.g&&!u.kg)return `<label>Balança</label><div class="bal-auto">🧪 Sem pesagem${(caso.materiais||[]).some(liqVol)?' <small>(itens líquidos: volume medido em proveta)</small>':''}</div>`;
   if(!u.kg)return `<label>Balança</label><div class="bal-auto" title="Massas em gramas: balança escolhida automaticamente">⚖️ ${esc(balancaG())} <small>(automática: massas em gramas)</small></div>`;
-  return `<label>Balança das massas em kg${u.g?` <small style="font-weight:400">(gramas: ${esc(balancaG())})</small>`:''}</label><select data-k="balancaKg" class="${bk?'':'falta'}"><option value="">Escolha: Toledo ou AMIRA</option>${balancasKg().map(b=>`<option ${b===bk?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
+  return `<label>Balança das massas em kg${u.g?` <small style="font-weight:400">(gramas: ${esc(balancaG())})</small>`:''}</label><select data-k="balancaKg"><option value="">Escolha: Toledo ou AMIRA</option>${balancasKg().map(b=>`<option ${b===bk?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
+// Botões da balança abaixo da unidade do material em kg, só com a marca. É a mesma escolha do início dos itens e vale para o laudo todo
+function balKgItemHTML(){const bk=balancaKgDe(caso),L=balancasKg(),marca=b=>(b.match(/toledo|amira/i)||[b])[0];
+  const curto=b=>L.filter(x=>marca(x).toLowerCase()===marca(b).toLowerCase()).length>1?b:marca(b); // duas da mesma marca: nome completo
+  return `<div class="balb">${L.map(b=>`<button type="button" class="sm${b===bk?' on':''}" data-act="balkg" data-b="${esc(b)}" title="${esc(b)}: vale para todas as massas em quilogramas deste laudo">${esc(curto(b))}</button>`).join('')}</div>`}
 let _balSig='';
 function renderBal(){const b=$('#balBox');if(!b)return;const u=unidadesDe(caso),sig=`${caso.id}|${u.g}|${u.kg}`;if(sig===_balSig&&b.innerHTML)return;_balSig=sig;b.innerHTML=balBoxHTML()}
 
@@ -2305,6 +2310,7 @@ function onEdit(e){
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
       const mun=canonico(caso.municipio,cfg.municipios);caso.orgao=caso.delegaciaTipo+(mun?` de ${mun}/${cfg.uf||'MT'}`:'');const o=$('[data-k="orgao"]');if(o)o.value=caso.orgao}
     if(el.dataset.k==='docNumero'&&String(v).includes(',')){const pos=el.selectionStart;el.value=String(v).replace(/,/g,'.');caso.docNumero=el.value;try{el.setSelectionRange(pos,pos)}catch(_){}}
+    if(el.dataset.k==='balancaKg'&&e.type==='change')renderItens(); // atualiza os botões da balança em cada material em kg
     if(el.dataset.k==='docSemNum'){const n=$('[data-k="docNumero"]');if(n){if(v){caso.docNumero='';n.value=''}n.disabled=!!v}}
     if(el.dataset.k==='autoridade'&&e.type==='change'){const cn=canonico(v,cfg.delegados);if(cn!==v){caso.autoridade=cn;el.value=cn}
       aprenderAutoridade(caso.autoridade,caso.autoridadeCargo,false);
@@ -2411,6 +2417,7 @@ F.addEventListener('click',async e=>{
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
     case 'usarlacre':{const x=M[+b.dataset.j],m=M[i];if(!x||!m)return; // toca de novo no lacre já usado: limpa
       if(chaveLacre(m)===chaveLacre(x)){m.lacre='';m.fitaLacre=''}else{m.lacre=x.lacre;m.fitaLacre=x.fitaLacre||''}break}
+    case 'balkg':caso.balancaKg=b.dataset.b;_balSig='';break; // refaz também o campo do início dos itens
     case 'addtampa':{const m=M[i];m.tampaN=Math.min(3,nTampas(m)+1);break}
     case 'deltampa':{const m=M[i],j=+b.dataset.j,nt=nTampas(m),ks=['Tipo','Mat','Cor','Cores','Livre'];
       for(let x=j;x<nt;x++)ks.forEach(k=>{const de=tampaK(x+1,k),pa=tampaK(x,k);if(x+1<nt)m[pa]=m[de];else delete m[pa]});
