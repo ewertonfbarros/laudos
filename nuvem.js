@@ -1148,16 +1148,24 @@ window.Nuvem = (() => {
     dlgEq.scrollTop = 0;
     box.querySelector('#eqVoltar').onclick = () => { renderEquipe(); dlgEq.scrollTop = rolagem; };
   }
+  let eqAbrindo = false; // a busca segue com a janela fechada; ao reabrir, a janela mostra a mesma busca em vez de começar outra
   async function abrirEquipe(atualizar) {
     if (!dlgEq) criarDialogo();
     if (!dlgEq.open) dlgEq.showModal();
+    if (eqAbrindo) return;
+    eqAbrindo = true;
+    try { await carregarEquipe(atualizar); } finally { eqAbrindo = false; }
+  }
+  async function carregarEquipe(atualizar) {
     const box = dlgEq.querySelector('#eqBody');
     eqCasos = await casosEquipe(); eqDados = null;
     let msg = '';
     if (atualizar || !eqCasos.length || Date.now() - (eq.vistoEm || 0) > 5 * 60000) {
       box.innerHTML = '<p class="hint">Procurando laudos novos no Drive…</p>';
       try {
-        const n = await atualizarEquipe(t => { box.innerHTML = `<p class="hint">${esc(t)}</p>`; });
+        const n = await atualizarEquipe(t => {
+          box.innerHTML = `<p><b>${esc(t)}</b></p><p>Pode fechar esta janela: o carregamento continua. <b>Não feche o app${janelaAberta() ? ' nem a janela do Google' : ''}</b> até terminar. Se fechar, o carregamento para e continua de onde parou na próxima vez que você abrir os laudos da equipe.</p>`;
+        });
         eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
         eqCasos = await casosEquipe(); eqDados = null; msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
         try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
