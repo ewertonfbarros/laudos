@@ -307,6 +307,9 @@ body.modo-frase .item-b{grid-template-columns:1fr}
 .fr-ops button.cor-bt{border:1px solid #8a94a3;font-weight:600}.fr-ops button.cor-bt.on{outline:3px solid var(--c);outline-offset:2px}
 .fr-e2{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}.fr-e2>b{display:block;margin-bottom:6px;font-size:14px}.fr-e2 .fotos{margin-top:8px}.frase:empty{display:none}
 .fr-ok{color:#1b6b3d;font-weight:600;font-size:13px}.fr-pend{color:#6d5000;font-size:13px}
+.hist-l{display:block;width:100%;text-align:left;font-weight:400;font-size:14px;line-height:1.45;white-space:normal;background:#f8faff;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 10px;margin-top:6px}
+.hist-l:hover{background:var(--bt)}.hist-l b{color:var(--bt-t)}.hist-l.falta{background:#fff7d6!important;border:1px dashed #e0a800}.hist-l[aria-expanded=true]{border:1px solid var(--c)}
+.hist-g{border:1px solid var(--c);border-radius:8px;padding:10px;margin-top:4px}.hist-g[hidden]{display:none}
 .fr-mais summary{cursor:pointer;font-weight:600;padding:8px 0}
 .item.feito{padding:0}.feito>button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-radius:0;background:color-mix(in srgb,var(--c) 9%,#fff);color:var(--txt);font-weight:400;padding:9px 10px}
 .feito .letra{font-weight:700;background:var(--c);color:#fff;border-radius:6px;padding:2px 9px}
@@ -711,7 +714,7 @@ let _frase=false;try{_frase=localStorage.getItem('laudos.frase')==='1'}catch(e){
 const fraseOn=()=>_frase;
 document.body.classList.toggle('modo-frase',_frase);
 function ligarFrase(v){_frase=!!v;try{v?localStorage.setItem('laudos.frase','1'):localStorage.removeItem('laudos.frase')}catch(e){}
-  document.body.classList.toggle('modo-frase',_frase);if(caso){renderItens();atualizarPreviewAgora()}}
+  document.body.classList.toggle('modo-frase',_frase);if(caso){renderForm();atualizarPreviewAgora()}}
 // Nenhum resultado vem marcado (nem ao escolher o tipo do material): quem marca é o perito, e sem marcação há pendência.
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'nenhum',fechCor:'',trouxa:false,formando:'',esc:{fech:1,formando:1},envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
@@ -1831,12 +1834,13 @@ function marcarPendencias(d){try{
     sel.forEach(q=>todos.add(q))});
   sel=todos;
   sel.forEach(q=>F.querySelectorAll(q).forEach(e=>{if(e.disabled)return;e.classList.add('falta');e.dataset.pf='1'}));
+  histTexto(d);
 }catch(e){}finally{atualizarBotaoPend()}}
 /* ---- Ir até a pendência: toque na lista da Prévia ou no botão "Próxima pendência" (celular) ---- */
 let pendSel=[]; // seletores dos campos de cada pendência da lista (mesma ordem de d.warnings)
 const campoPend=w=>{const s=pendSel[w];if(!s)return null;for(const q of s){const e=[...F.querySelectorAll(q)].find(x=>!x.disabled);if(e)return e}return null};
 function irAoCampo(e){
-  if(!e)return;if(e.matches('.feito')){const i=+e.dataset.item;abrirItem(i);atualizarPreviewAgora();e=F.querySelector(`[data-item="${i}"] .falta`)||F.querySelector(`[data-item="${i}"]`)}
+  if(!e)return;if(e.matches('.hist-l')){const c=e.nextElementSibling;histAbrir(c);marcarPendencias(ultimoDoc);e=c.querySelector('.falta')||e}else if(histAbrir(e))marcarPendencias(ultimoDoc);if(e.matches('.feito')){const i=+e.dataset.item;abrirItem(i);atualizarPreviewAgora();e=F.querySelector(`[data-item="${i}"] .falta`)||F.querySelector(`[data-item="${i}"]`)}
   const celular=matchMedia('(max-width:860px)').matches;
   if(celular&&document.body.dataset.view!=='form')mudarVista('form');
   requestAnimationFrame(()=>{e.scrollIntoView({block:'center',behavior:'smooth'});
@@ -1957,6 +1961,25 @@ const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='M
 const ATTR_HORA=IOS?'type="text" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" data-hora':'type="time"';
 const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-k="${k}" value="${esc(caso[k])}" ${attrs}></div>`;
 
+/* Item 1 em linhas (só no teste): cada linha é o texto que sai no laudo; o toque abre os campos dela logo abaixo.
+   Os campos são os mesmos da tela comum, só mudam de lugar. */
+const HIST=[['aut',/^Autoridade/,['autoridade','autoridadeCargo']],['org',/^Órgão/,['delegaciaTipo','municipio','orgao']],['doc',/^Documento/,['docTipo','docNumero']],['docData',/^Data do Documento/,['docData']],
+  ['receb',/^Data (?:e Hora )?do Recebimento/,['recebData','recebHora']],['nat',/^Natureza/,['natureza']],['dest',/^Destino/,['destino']],['info',/^Informa/,[]],['inv',/Investigado/,['investigados']],['vit',/Vítima/,['vitimas']]];
+let histAt='',histTodos=false,histId='';
+function histMontar(){const G=$('#histC');if(!fraseOn()||!G)return;if(histId!==caso.id){histId=caso.id;histAt='';histTodos=![caso.autoridade,caso.orgao,caso.docNumero].some(x=>String(x||'').trim())} // histórico em branco: campos de sempre
+  const bt=document.createElement('div');bt.className='fr-fora';bt.innerHTML=`<button class="sm" data-act="histTodos">${histTodos?'Voltar ao resumo':'Ver todos os campos'}</button>`;G.after(bt);if(histTodos)return;
+  const L=document.createElement('div');L.id='histR';G.before(L);
+  HIST.forEach(([g,,ks])=>{const b=document.createElement('button');b.type='button';b.className='hist-l';b.dataset.act='hist';b.dataset.hg=g;L.append(b);
+    const c=document.createElement('div');c.className='grid hist-g';c.dataset.hc=g;L.append(c);
+    if(g==='info')c.append(G.querySelector('[data-act="addinfo"]').parentElement);else ks.forEach(k=>c.append(G.querySelector(`[data-k="${k}"]`).closest('#histC>div')))});
+  histVer();histTexto(montarLaudo(caso))}
+function histVer(){$$('#histR .hist-g').forEach(c=>{c.hidden=c.dataset.hc!==histAt});$$('#histR .hist-l').forEach(b=>b.setAttribute('aria-expanded',b.dataset.hg===histAt))}
+function histAbrir(e){const g=e&&e.closest('#histR .hist-g');if(g&&g.hidden){histAt=g.dataset.hc;histVer();return true}return false}
+function histTexto(d){const L=$('#histR');if(!L)return;
+  d.blocks.slice(0,d.blocks.findIndex(b=>b.t==='h'&&b.n===2)).forEach(b=>{if(!b.runs||b.runs.length<2||!b.runs[0].b)return;const h=HIST.find(x=>x[1].test(b.runs[0].text));if(!h)return;
+    L.querySelector(`.hist-l[data-hg="${h[0]}"]`).innerHTML=`<b>${esc(b.runs[0].text)}</b>${esc(b.runs.slice(1).map(x=>x.text).join(''))}`});
+  // campo pendente numa linha fechada: o destaque passa para a linha
+  L.querySelectorAll('.hist-g').forEach(c=>{const b=c.previousElementSibling,f=[...c.querySelectorAll('.falta')];if(!c.hidden||!f.length)return;f.forEach(x=>x.classList.remove('falta'));b.classList.add('falta');b.dataset.pf='1'})}
 function renderForm(){
   const c=caso;
   const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
@@ -1971,7 +1994,7 @@ function renderForm(){
       <div class="c6"><label>Protocolo nº</label><div class="num-row"><input data-prot="num" value="${esc(p.num)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-prot="ano">${opt(anosOpcoes(p.ano),p.ano)}</select></div></div>`})()}
     ${ehComp()?'':(()=>{const pp=partesPP(c.protPreliminar);return `<div class="c6"><label>Protocolo preliminar nº</label><div class="num-row"><input data-pp="num" value="${esc(pp.num)}" placeholder="0000" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pp="ano">${opt(anosOpcoes(pp.ano),pp.ano)}</select></div></div>`})()}
   </div></div>
-  <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid">
+  <div class="card"><h2>1. Histórico <span class="sp"></span><button class="sm" data-act="req">Importar requisição (PDF/foto)</button></h2><div class="grid" id="histC">
     ${dl('dlDel',cfg.delegados)}${dl('dlMun',cfg.municipios)}
     ${inp('autoridade','Autoridade requisitante (digite para buscar)','c7','list="dlDel" autocomplete="off"')}
     ${dl('dlCargo',['Delegado de Polícia','Delegada de Polícia','Delegado(a) de Polícia','Delegado de Polícia Judiciária Civil','Delegada de Polícia Judiciária Civil','Comandante','Capitão PM','Tenente PM','Major PM','Promotor de Justiça','Juiz de Direito'])}${inp('autoridadeCargo','Cargo da autoridade','c5','list="dlCargo" autocomplete="off" placeholder="ex.: Delegado de Polícia"')}
@@ -2014,7 +2037,7 @@ function renderForm(){
     <div class="fim-bts"><button class="pri" data-act="docSalvar">💾 Salvar Word</button><button class="pri" data-act="pdfSalvar">💾 Salvar PDF</button>
     <button data-act="docComp">📤 Compartilhar Word</button><button data-act="pdfComp">📤 Compartilhar PDF</button></div>
     ${ajudaSalvarHTML()}</div>`;
-  renderItens();renderAvisoGerado();
+  histMontar();renderItens();renderAvisoGerado();
 }
 
 /* ---- Nº do laudo (prefixo fixo + ano + sequencial) e protocolo (nº + ano) ---- */
@@ -2940,6 +2963,8 @@ F.addEventListener('click',async e=>{
     case 'pdfSalvar':gerarPdf('salvar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
     case 'pdfComp':gerarPdf('compartilhar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
     case 'imprimir':imprimir();return;
+    case 'hist':histAt=histAt===b.dataset.hg?'':b.dataset.hg;histVer();atualizarPreviewAgora();return;
+    case 'histTodos':histTodos=!histTodos;renderForm();atualizarPreviewAgora();return;
     case 'addinfo':infosDe(caso).push({tipo:'',numero:''});renderForm();alterado();{const l=$$('[data-ik="tipo"]');if(l.length)l[l.length-1].focus()}return;
     case 'delinfo':{const L=infosDe(caso),k=+b.dataset.ii;if((L[k].tipo||L[k].numero)&&!confirm(`Remover a informação complementar ${k+1}?`))return;L.splice(k,1);renderForm();alterado();return}
     default:return;
@@ -4092,13 +4117,14 @@ $('#reqGo').onclick=()=>{
   const [novaUni,novoMun]=aprenderUnidade(r.delegaciaTipo||null,r.municipio||null,true);
   if(novaUni)ok.push(`nova delegacia/unidade adicionada à lista (${r.delegaciaTipo})`);if(novoMun)ok.push(`novo município adicionado à lista (${r.municipio})`);
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
+  if(ok.length){histTodos=false;histAt=''} // leitura feita: mostra o resumo (só no teste)
   renderForm();alterado();$('#dlgReq').close();
   const faltam=[];
   if(!r.orgao)faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade)faltam.push(['autoridade','Autoridade']);if(!r.docData)faltam.push(['docData','Data da requisição']);
   setStatus((ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.')+(faltam.length?` Não encontrado(s): ${faltam.map(f=>f[1]).join(', ')} — preencha no campo destacado em amarelo.`:''));
   [...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});
   faltam.forEach(([k])=>{const el=$(`[data-k="${k}"]`);if(el)el.classList.add('falta')});
-  if(faltam.length){const el=$(`[data-k="${faltam[0][0]}"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
+  if(faltam.length){const el=$(`[data-k="${faltam[0][0]}"]`);if(el){histAbrir(el);el.scrollIntoView({block:'center'});el.focus()}}
 };
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
 
