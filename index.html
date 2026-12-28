@@ -1966,20 +1966,33 @@ const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input
 const HIST=[['aut',/^Autoridade/,['autoridade','autoridadeCargo']],['org',/^Órgão/,['delegaciaTipo','municipio','orgao']],['doc',/^Documento/,['docTipo','docNumero']],['docData',/^Data do Documento/,['docData']],
   ['receb',/^Data (?:e Hora )?do Recebimento/,['recebData','recebHora']],['nat',/^Natureza/,['natureza']],['dest',/^Destino/,['destino']],['info',/^Informa/,[]],['inv',/Investigado/,['investigados']],['vit',/Vítima/,['vitimas']]];
 let histAt='',histTodos=false,histId='';
-function histMontar(){const G=$('#histC');if(!fraseOn()||!G)return;if(histId!==caso.id){histId=caso.id;histAt='';histTodos=![caso.autoridade,caso.orgao,caso.docNumero].some(x=>String(x||'').trim())} // histórico em branco: campos de sempre
-  const bt=document.createElement('div');bt.className='fr-fora';bt.innerHTML=`<button class="sm" data-act="histTodos">${histTodos?'Voltar ao resumo':'Ver todos os campos'}</button>`;G.after(bt);if(histTodos)return;
+// linha tocável + quadro dos campos dela
+function histLinha(L,g,els){const b=document.createElement('button');b.type='button';b.className='hist-l';b.dataset.act='hist';b.dataset.hg=g;L.append(b);
+  const c=document.createElement('div');c.className='grid hist-g';c.dataset.hc=g;c.append(...els);L.append(c);return c}
+/* Identificação em linhas: [linha, campo, título, texto, está vazio?] */
+const IDENT=[['modo','[data-k="modo"]','Tipo de laudo',()=>ehComp()?'Exames complementares':'Padrão',()=>false],
+  ['num','[data-num="seq"]','Nº do laudo',()=>caso.numero||`${PREFIXO_LAUDO}.${partesNumero('').ano}.______${SUFIXO_LAUDO}`,()=>!caso.numero],
+  ['prot','[data-prot="num"]','Protocolo nº',()=>caso.protocolo||`______/${partesProtocolo('').ano}`,()=>!String(caso.protocolo||'').trim()],
+  ['pp','[data-pp="num"]','Protocolo preliminar nº',()=>caso.protPreliminar||'Não consta.',()=>!String(caso.protPreliminar||'').trim()]];
+function identMontar(){const G=$('#idC'),L=document.createElement('div');L.id='idR';G.before(L);
+  IDENT.forEach(([g,q])=>{const e=G.querySelector(q);if(!e)return;const c=histLinha(L,g,[e.closest('#idC>div')]);
+    if(g==='modo'){e.parentElement.hidden=true;c.insertAdjacentHTML('beforeend',`<div class="c12 fr-ops">${[...e.options].map(o=>`<button data-act="idmodo" data-v="${o.value}" class="${o.selected?'on':''}">${esc(o.text)}</button>`).join('')}</div>`)}
+    else{e.enterKeyHint='next';c.insertAdjacentHTML('beforeend',`<div class="c12 fr-ops"><button class="pri" data-act="idprox" data-hg="${g}">Próximo ›</button></div>`)}})}
+function identSeguir(g){const j=IDENT.findIndex(x=>x[0]===g),n=IDENT.slice(j+1).find(x=>x[4]()&&$(`#idR [data-hg="${x[0]}"]`));histAt=n?n[0]:'';histVer();atualizarPreviewAgora();identFoco()}
+const identFoco=()=>{const e=$(`#idR .hist-g:not([hidden]) input`);if(e)e.focus({preventScroll:true})};
+function identTexto(){IDENT.forEach(([g,,t,v])=>{const b=$(`#idR .hist-l[data-hg="${g}"]`);if(b)b.innerHTML=`<b>${t}: </b>${esc(v())}`})}
+function histMontar(){const G=$('#histC');if(!fraseOn()||!G)return;if(histId!==caso.id){histId=caso.id;histAt=caso.numero?'':'num';histTodos=![caso.autoridade,caso.orgao,caso.docNumero].some(x=>String(x||'').trim())} // histórico em branco: campos de sempre
+  const bt=document.createElement('div');bt.className='fr-fora';bt.innerHTML=`<button class="sm" data-act="histTodos">${histTodos?'Voltar ao resumo':'Ver todos os campos'}</button>`;G.after(bt);identMontar();if(histTodos){histVer();identTexto();return}
   const L=document.createElement('div');L.id='histR';G.before(L);
-  HIST.forEach(([g,,ks])=>{const b=document.createElement('button');b.type='button';b.className='hist-l';b.dataset.act='hist';b.dataset.hg=g;L.append(b);
-    const c=document.createElement('div');c.className='grid hist-g';c.dataset.hc=g;L.append(c);
-    if(g==='info')c.append(G.querySelector('[data-act="addinfo"]').parentElement);else ks.forEach(k=>c.append(G.querySelector(`[data-k="${k}"]`).closest('#histC>div')))});
+  HIST.forEach(([g,,ks])=>histLinha(L,g,g==='info'?[G.querySelector('[data-act="addinfo"]').parentElement]:ks.map(k=>G.querySelector(`[data-k="${k}"]`).closest('#histC>div'))));
   histVer();histTexto(montarLaudo(caso))}
-function histVer(){$$('#histR .hist-g').forEach(c=>{c.hidden=c.dataset.hc!==histAt});$$('#histR .hist-l').forEach(b=>b.setAttribute('aria-expanded',b.dataset.hg===histAt))}
-function histAbrir(e){const g=e&&e.closest('#histR .hist-g');if(g&&g.hidden){histAt=g.dataset.hc;histVer();return true}return false}
-function histTexto(d){const L=$('#histR');if(!L)return;
-  d.blocks.slice(0,d.blocks.findIndex(b=>b.t==='h'&&b.n===2)).forEach(b=>{if(!b.runs||b.runs.length<2||!b.runs[0].b)return;const h=HIST.find(x=>x[1].test(b.runs[0].text));if(!h)return;
+function histVer(){$$('.hist-g').forEach(c=>{c.hidden=c.dataset.hc!==histAt});$$('.hist-l').forEach(b=>b.setAttribute('aria-expanded',b.dataset.hg===histAt))}
+function histAbrir(e){const g=e&&e.closest('.hist-g');if(g&&g.hidden){histAt=g.dataset.hc;histVer();return true}return false}
+function histTexto(d){if(!$('#idR'))return;identTexto();const L=$('#histR');
+  if(L)d.blocks.slice(0,d.blocks.findIndex(b=>b.t==='h'&&b.n===2)).forEach(b=>{if(!b.runs||b.runs.length<2||!b.runs[0].b)return;const h=HIST.find(x=>x[1].test(b.runs[0].text));if(!h)return;
     L.querySelector(`.hist-l[data-hg="${h[0]}"]`).innerHTML=`<b>${esc(b.runs[0].text)}</b>${esc(b.runs.slice(1).map(x=>x.text).join(''))}`});
   // campo pendente numa linha fechada: o destaque passa para a linha
-  L.querySelectorAll('.hist-g').forEach(c=>{const b=c.previousElementSibling,f=[...c.querySelectorAll('.falta')];if(!c.hidden||!f.length)return;f.forEach(x=>x.classList.remove('falta'));b.classList.add('falta');b.dataset.pf='1'})}
+  $$('.hist-g').forEach(c=>{const b=c.previousElementSibling,f=[...c.querySelectorAll('.falta')];if(!c.hidden||!f.length)return;f.forEach(x=>x.classList.remove('falta'));b.classList.add('falta');b.dataset.pf='1'})}
 function renderForm(){
   const c=caso;
   const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
@@ -1987,7 +2000,7 @@ function renderForm(){
   ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
   <div id="matFixo"><div class="mf" hidden></div></div>
   <div id="avisoGerado" hidden></div>
-  <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid">
+  <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid" id="idC">
     <div class="c12"><label>Tipo de laudo</label><select data-k="modo" data-rf>${opt([['padrao','Padrão (porções, massa inicial e devolução)'],['complementar','Exames complementares (alíquotas em tubos cônicos, sem devolução)']],c.modo||'padrao')}</select></div>
     ${(()=>{const n=partesNumero(c.numero),p=partesProtocolo(c.protocolo);
       return `<div class="c12"><label>Nº do laudo</label><div class="num-row"><span class="num-fixo">${PREFIXO_LAUDO}.</span><select data-num="ano">${opt(anosOpcoes(n.ano),n.ano)}</select><span class="num-fixo">.</span><input data-num="seq" value="${esc(n.seq)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">${SUFIXO_LAUDO}</span></div></div>
@@ -2754,7 +2767,7 @@ function matFixoTxt(m){if(ehObj(m)){const o=OBJETOS.find(x=>x[0]===m.objNome);re
 let _mfRaf=0;
 function atualizarMatFixo(){_mfRaf=0;const bar=F.querySelector('#matFixo .mf');if(!bar||!caso)return;
   const topo=F.getBoundingClientRect().top,lim=topo+20;let achado=null;
-  const campo=F.querySelector('[data-prot="num"]');
+  const campo=F.querySelector('#idR .hist-l[data-hg="prot"]')||F.querySelector('[data-prot="num"]');
   if(campo&&campo.getBoundingClientRect().bottom>topo){bar.hidden=true;return} // campo do protocolo ainda na tela: não precisa da faixa
   for(const el of F.querySelectorAll('#itens>.item')){if(el.getBoundingClientRect().top>=lim)break;achado=el} // último material que já chegou à faixa
   if(achado&&achado.nextElementSibling===null&&achado.getBoundingClientRect().bottom<=lim)achado=null; // já passou do último material
@@ -2963,7 +2976,9 @@ F.addEventListener('click',async e=>{
     case 'pdfSalvar':gerarPdf('salvar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
     case 'pdfComp':gerarPdf('compartilhar').catch(er=>alert('Erro ao gerar o PDF: '+er.message));return;
     case 'imprimir':imprimir();return;
-    case 'hist':histAt=histAt===b.dataset.hg?'':b.dataset.hg;histVer();atualizarPreviewAgora();return;
+    case 'hist':histAt=histAt===b.dataset.hg?'':b.dataset.hg;histVer();atualizarPreviewAgora();identFoco();return;
+    case 'idprox':identSeguir(b.dataset.hg);return;
+    case 'idmodo':{const s=$('#idR [data-k="modo"]');histAt='';if(s.value===b.dataset.v){histVer();atualizarPreviewAgora();return}s.value=b.dataset.v;s.dispatchEvent(new Event('change',{bubbles:true}));return}
     case 'histTodos':histTodos=!histTodos;renderForm();atualizarPreviewAgora();return;
     case 'addinfo':infosDe(caso).push({tipo:'',numero:''});renderForm();alterado();{const l=$$('[data-ik="tipo"]');if(l.length)l[l.length-1].focus()}return;
     case 'delinfo':{const L=infosDe(caso),k=+b.dataset.ii;if((L[k].tipo||L[k].numero)&&!confirm(`Remover a informação complementar ${k+1}?`))return;L.splice(k,1);renderForm();alterado();return}
@@ -2972,6 +2987,7 @@ F.addEventListener('click',async e=>{
   if(fraseOn()&&['add','dupitem'].includes(b.dataset.act))abrirItem(itemAtivo);else renderItens();
   alterado();
 });
+F.addEventListener('keydown',e=>{const g=e.key==='Enter'&&e.target.matches('#idR input')&&e.target.closest('.hist-g');if(g){e.preventDefault();identSeguir(g.dataset.hc)}});
 F.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.frase a')){e.preventDefault();e.target.click()}});
 F.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.frmais!==undefined){const m=caso.materiais[+d.dataset.frmais];if(m)frUI(m).mais=d.open}},true);
 function resumoModelo(m){const s=cfg.subs.filter(x=>(m.res||{})[x.id]==='P').map(x=>x.rotulo).join('/')||'Material';const d=m.tipo==='planta'?'planta in natura':m.tipo==='vegetal'?({hax:'haxixe',cog:'cogumelo',outra:'outra erva',mescl:'mesclado'}[vegTipo(m)]||'vegetal')+(m.estado?' '+m.estado:''):ehObj(m)?'objeto':m.tipo==='resqobj'?'resquício em objeto':ehLiq(m)?'líquido '+tonsDe(m,'incolor').join('/'):ehSelo(m)?`microselo ${coresDe(m,'seloCor').join('/')}`.trim():ehCompr(m)?`${(COMP_APRES.find(x=>x[0]===(m.compApres||'comprimido'))||['',''])[1].toLowerCase()} ${coresDe(m,'compCor').join('/')}`.trim():m.tipo==='solido'?`${m.forma} ${tonsDe(m).join('/')}`:'livre';const e=(EMBS.find(x=>x[0]===m.emb)||['',''])[1].toLowerCase();return `${s} · ${d} · ${e}${(c=>c.length?' '+c.join('/'):'')(coresDe(m,'embCor').filter(c=>c!=='transparente'))}`}
