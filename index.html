@@ -2763,7 +2763,7 @@ function onEdit(e){
     if(k==='vegTipo')aoMudarVegTipo(m);
     if(k==='emb2'&&e.type==='change')m.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'; // saco/sacola plástica: em geral descartados
     if(k==='emb2Gen')frUI(m).gen=1; // escolhido pelo perito: não muda mais sozinho
-    if(k==='emb2Outro'&&usaFrase(m)&&!frUI(m).gen){m.emb2Gen=v.trim()?generoDe(v):'f';const g=$(`.fr-p [data-mi="${i}"][data-mk="emb2Gen"]`);if(g)g.value=m.emb2Gen}
+    if(k==='emb2Outro'&&!frUI(m).gen){m.emb2Gen=v.trim()?generoDe(v):'f';const g=$(`[data-mi="${i}"][data-mk="emb2Gen"]`);if(g)g.value=m.emb2Gen}
     if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
