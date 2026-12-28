@@ -303,7 +303,7 @@ body.modo-frase .item-b{grid-template-columns:1fr}
 .frase a.at,.frase a.at:hover{background:var(--c);color:#fff;border-radius:4px;padding:2px 5px}
 .fr-p{border:1px solid var(--c);border-radius:8px;padding:10px;margin-top:8px}.fr-p>b{display:block;margin-bottom:8px;font-size:14px}
 .fr-ops{display:flex;flex-wrap:wrap;gap:8px}.fr-ops button{min-height:38px;padding:6px 11px}
-.fr-veg{margin-bottom:8px}.fr-ops button.on{background:var(--c);color:#fff}
+.fr-veg{margin-bottom:8px}.fr-us{margin:0 0 10px}.fr-us .fr-ops button{width:100%;text-align:left;white-space:normal;line-height:1.35}.fr-ops button.on{background:var(--c);color:#fff}
 .fr-ops button.cor-bt{border:1px solid #8a94a3;font-weight:600}.fr-ops button.cor-bt.on{outline:3px solid var(--c);outline-offset:2px}
 .fr-ok{color:#1b6b3d;font-weight:600;font-size:13px}.fr-pend{color:#6d5000;font-size:13px}
 .fr-mais summary{cursor:pointer;font-weight:600;padding:8px 0}
@@ -2263,6 +2263,40 @@ function frMarcar(m,k){if(!m.visto)return;const b=k==='compSulco'?'compMarca':/^
   if(k==='tipo'||k==='vegTipo'){m.visto=m.visto.qtd?{qtd:1}:{};delete fraseUI[m.id];return}
   if(k==='emb')FR_DA_EMB.forEach(x=>delete m.visto[x]);
   if(FR_TIT[b])m.visto[b]=1}
+/* "Mais usadas": as descrições que mais se repetem nos últimos laudos do próprio perito neste aparelho, em botões acima da frase.
+   Só a descrição: quantidade, massas, lacres, fotos e resultado nunca vêm junto. Para não abrir todos os laudos (com fotos) a cada vez,
+   os campos já lidos ficam em 'descUsos', por laudo e data de alteração; não vão para o backup nem para o Drive. */
+const USO_CAMPOS=CAMPOS_MODELO.filter(k=>!/^(obj|pl[A-Z])|^(tipo|vegTipo|medida|descLivre|exame|exameLivre|exAdic|exPad|res)$/.test(k)),USO_LAUDOS=80;
+const Usos={l:{},ordem:[],marca:'',lendo:false,memo:{}};
+const usoGrupo=m=>[m.tipo,vegTipo(m),resquicio(m)?'r':''].join('|');
+function usoDoMaterial(m0){if(!['solido','vegetal','comprimido','microselo','liquido'].includes(m0.tipo)||m0.override||Object.keys(m0.esc||{}).length||(m0.visto&&frPassos(m0).some(k=>!m0.visto[k]))||(resquicio(m0)&&m0.resqSup==='obj'))return null; // descrição não terminada não conta
+  const m=clone({...m0,fotos:[]});if(m.formando===undefined)m.formando=m.trouxa?'trouxa':'';[m,...(m.embs||[])].forEach(e=>{cigParaPapel(e);e.tuboId=''});
+  const c={};USO_CAMPOS.forEach(k=>{if(m[k]!==undefined)c[k]=m[k]});return{g:usoGrupo(m),c}}
+async function lerUsos(){if(!fraseOn()||Usos.lendo||!DB.db||ehComp())return;
+  const L=indice.filter(x=>x.modo!=='complementar'&&x.id!==(caso&&caso.id)&&!deOutroPerito(x)).sort((a,b)=>(b.atualizadoEm||0)-(a.atualizadoEm||0)).slice(0,USO_LAUDOS),marca=L.map(x=>x.id+x.atualizadoEm).join();
+  if(marca===Usos.marca)return;Usos.lendo=true;
+  try{const ant=((await DB.get('descUsos'))||{}).l||{},l={};let novo=false;
+    for(const x of L){const a=ant[x.id];if(a&&a.at===x.atualizadoEm){l[x.id]=a;continue}
+      const c=await DB.get('caso:'+x.id);novo=true;l[x.id]={at:x.atualizadoEm,d:((c&&c.materiais)||[]).map(usoDoMaterial).filter(Boolean)}}
+    if(novo&&DB.db)await DB.set('descUsos',{l});
+    Object.assign(Usos,{l,ordem:L.map(x=>x.id),memo:{}});
+    if(caso)caso.materiais.forEach((m,i)=>{const e=$('#frus'+i);if(e)e.innerHTML=frUsosHTML(m,i)})}
+  catch(e){}finally{Usos.marca=marca;Usos.lendo=false}}
+function usoAplicar(m,u){USO_CAMPOS.forEach(k=>{if(k in u.c)m[k]=clone(u.c[k]);else delete m[k]});delete m.esc;m.embQtd='';return m}
+const usoMaterial=(m,u)=>usoAplicar({...novoMaterial(),tipo:m.tipo,vegTipo:m.vegTipo,tipoMassa:m.tipoMassa},u);
+// até 3 descrições usadas 2 vezes ou mais: a mais repetida primeiro e, no empate, a mais recente
+function usosDe(m){const g=usoGrupo(m);if(Usos.memo[g])return Usos.memo[g];const M=new Map();
+  Usos.ordem.forEach(id=>Usos.l[id].d.forEach(u=>{if(u.g!==g)return;const t=textoGerado(usoMaterial(m,u)),x=M.get(t);if(x)x.n++;else if(!/___|\[/.test(t))M.set(t,{n:1,u,t})}));
+  return Usos.memo[g]=[...M.values()].filter(x=>x.n>1).sort((a,b)=>b.n-a.n).slice(0,3)}
+// resumo do botão: as partes da frase, sem as palavras de ligação
+function usoResumo(m,u){const P=[];
+  frPartes(usoMaterial(m,u)).forEach(([k,t])=>{if(!k||k==='qtd')return;t=t.replace(/^(de tonalidades? |na forma de |em estado |com características de |(envolt|acondicionad|adicionad)[ao]s? em |formando embalagem (do tipo |de formato )|fechad[ao]s? por |de formato |formato |de cor(es)? (predominantes? )?)/,'');
+    if(P.length&&/^(emb|fech|tampa\d?)Cor$/.test(k))P[P.length-1]+=/^transp/.test(t)?' '+t:` (${t})`;else P.push(t)});return P.join(' · ')}
+// some quando o perito já começou a conferir a descrição
+function frUsosHTML(m,i){if(!m.visto||Object.keys(m.visto).some(k=>k!=='qtd'))return '';const U=usosDe(m);
+  return U.length?`<div class="fr-p fr-us"><b>Mais usadas nos seus laudos</b><div class="fr-ops">${U.map((x,j)=>`<button data-act="fruso" data-mi="${i}" data-j="${j}" title="${esc(x.t)}">${esc(usoResumo(m,x.u))}</button>`).join('')}</div></div>`:''}
+function usarDescricao(m,j){const x=usosDe(m)[j];if(!x)return;Object.keys(m).filter(k=>k.startsWith('_outro_')).forEach(k=>delete m[k]);usoAplicar(m,x.u);
+  const q=m.visto.qtd;m.visto={};frPassos(m).forEach(k=>{if(k!=='embQtd'&&(k!=='qtd'||q))m.visto[k]=1});delete fraseUI[m.id]} // falta conferir só a quantidade
 function abrirItem(i){itemAtivo=i;renderItens();const e=F.querySelector(`[data-item="${i}"]`);if(e)F.scrollTop+=e.getBoundingClientRect().top-F.getBoundingClientRect().top-(CELULAR.matches?78:60)}
 const itemRecolhidoHTML=(m,i)=>`<div class="item feito" data-item="${i}"><button data-act="abriritem" data-mi="${i}" title="Abrir este material"><span class="letra">${letra(i)}</span><span class="r"><span class="t">${esc(textoMaterial(m,letra(i)))}</span><small>${esc(matFixoTxt(m))}</small></span></button></div>`;
 function itemHTML(m,i){
@@ -2392,7 +2426,7 @@ function itemHTML(m,i){
   const exAdHTML=comp?'':`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${esc(x.id)}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`;
   // "Mais opções" abre sozinho quando alguma delas está em uso
   const usoMais=fr&&!!(m.emb2||m.emb2Igual||m.semExame||exPad(m).length||m.unid==='kg'||m.tipoMassa==='Líquida'||rq);
-  const descHTML=fr?`<div class="c12">${frVegHTML(m,i)}<div class="frase" id="fra${i}">${fraseHTML(m,i)}</div><div class="fr-fora" id="fraf${i}">${frForaHTML(m,i)}</div>${frPainelHTML(m,i,frAtual(m),emb)}
+  const descHTML=fr?`<div class="c12">${frVegHTML(m,i)}<div id="frus${i}">${frUsosHTML(m,i)}</div><div class="frase" id="fra${i}">${fraseHTML(m,i)}</div><div class="fr-fora" id="fraf${i}">${frForaHTML(m,i)}</div>${frPainelHTML(m,i,frAtual(m),emb)}
          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><button class="sm" data-act="frtodos" data-mi="${i}">Ver todos os campos</button><span id="frav${i}">${frAviso(m)}</span></div></div>`
     :`${fraseServe(m)?`<div class="c12"><button class="sm" data-act="frvolta" data-mi="${i}">Voltar à frase</button></div>`:''}${desc}${emb}
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
@@ -2443,7 +2477,7 @@ function itemHTML(m,i){
          ${divAl(m)?'<div class="hint">Vale para as alíquotas sem resultado positivo.</div>':''}
          ${semPositivo(m)?`<label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
          ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}`:''}</div>`:''}`}`}
-       ${maisHTML}${fraseOn()?`<div class="c12"><button data-act="dupitem" data-mi="${i}" title="Copia este material, sem as fotos e as massas">+ Outro igual</button></div>`:''}
+       ${maisHTML}
      </div></div></div>`;
 }
 // exames adicionais por alíquota (CCD, GC-MS, LC-MS/MS): uma linha por exame, uma coluna por alíquota
@@ -2470,7 +2504,7 @@ function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
 // Ficam de fora: texto manual (frase completa), indicação na embalagem e marca do objeto (nomes comerciais).
 const MAIUSC_OK=new Set(['textoManual','indicacao','objMarca']);
 function semMaiuscula(raiz){raiz.querySelectorAll('input[data-mk]:not([autocapitalize]),textarea[data-mk]:not([autocapitalize])').forEach(e=>{if(!MAIUSC_OK.has(e.dataset.mk)&&(e.tagName==='TEXTAREA'||['text','search',''].includes((e.getAttribute('type')||'').toLowerCase())))e.setAttribute('autocapitalize','none')})}
-function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));caso.materiais.forEach((m,i)=>{const d=$('#lja'+i);if(d)d._h=lacresJaHTML(m,i)});renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo()}
+function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));caso.materiais.forEach((m,i)=>{const d=$('#lja'+i);if(d)d._h=lacresJaHTML(m,i)});renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo();lerUsos()}
 /* Foto do lacre de entrada (envelope como recebido): presa ao material (campo do lacre); no laudo, citada onde o envelope aparece */
 /* Embalagem secundária (mochila, bolsa, sacola…) em que o item estava dentro do lacre; itens seguidos podem compartilhar a mesma */
 // fechamento e devolução da embalagem secundária
@@ -2715,6 +2749,7 @@ F.addEventListener('click',async e=>{
     // descrição por frase (em teste)
     case 'frp':{const u=frUI(M[i]),k=b.dataset.k;u.at=frAtual(M[i])===k?'':k;u.outra='';renderItens();return}
     case 'frveg':{const m=M[i];if(vegTipo(m)===b.dataset.v)return;frMarcar(m,'vegTipo');m.vegTipo=b.dataset.v;aoMudarVegTipo(m);if(!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint}break}
+    case 'fruso':usarDescricao(M[i],+b.dataset.j);break;
     case 'frv':frEscolher(M[i],b.dataset.k,b.dataset.v);break;
     case 'frok':frSeguir(M[i],b.dataset.k);break;
     case 'froutra':frUI(M[i]).outra=b.dataset.k;renderItens();return;
@@ -2723,7 +2758,9 @@ F.addEventListener('click',async e=>{
     case 'frvolta':frUI(M[i]).todos=false;renderItens();return;
     case 'abriritem':abrirItem(i);atualizarPreview();return;
     case 'add':{const n=novoMaterial();if(ehComp())n.tipoMassa='Líquida';M.push(n)}itemAtivo=M.length-1;break;
-    case 'dupitem':{const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));M.splice(i+1,0,n);itemAtivo=i+1;break}
+    case 'dupitem':{const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));
+      if(n.override){n.override=false;n.textoManual='';if(n.visto)n.visto={}} // o texto editado à mão não vai junto: a cópia volta a seguir os campos
+      M.splice(i+1,0,n);itemAtivo=i+1;break}
     case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
     case 'up':if(i>0){[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
     case 'down':if(i<M.length-1){[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
