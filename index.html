@@ -2281,7 +2281,7 @@ function frCampos(m,i,k0,camposEmb){const [e,k,pre]=frE(m,k0);
     case 'seloEstampa':return tx(k,'Entra depois de "com estampa"','ex.: de “figura de Buda” em uma das faces');
     case 'compMarca':return tx(k,'Marcação (entra depois de "com")','ex.: logotipo em baixo relevo de “caveira” em uma das faces')+(frCaps(m)?'':`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="compSulco" ${m.compSulco?'checked':''}> com sulco</label></div>`);
     case 'embQtd':return tx(k,'Nº de embalagens','ex.: 2','type="number" min="1" inputmode="numeric"');
-    case 'emb2':return tx('emb2Outro','Nome da embalagem','ex.: caixa de sapato','autocomplete="off"')+`<div class="c6"><label>Gênero</label><select data-mi="${i}" data-mk="emb2Gen">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select></div>`;
+    case 'emb2':return tx('emb2Outro','Nome da embalagem','ex.: caixa de sapato','autocomplete="off"')+`<div class="c6"><label>Gênero (automático; mude se precisar)</label><select data-mi="${i}" data-mk="emb2Gen">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select></div>`;
     case 'emb2Fech':return emb2FechHTML(m,i);
     case 'emb2Insc':return tx(k,'Inscrições externas','várias: separe por vírgula','autocomplete="off"');
     case 'emb':case 'fech':case 'tampa':return !pre?camposEmb:`<div class="c5"><label>${frTit(m,pre+'emb')}</label><select data-mi="${i}" data-mk="${pre}emb" data-rr>${opt([['','— escolha —'],...embsOps(e.emb).filter(o=>!['diversas','nenhuma'].includes(o[0]))],e.emb)}</select></div>`+embCamposHTML(m,i,e,pre)}
@@ -2315,7 +2315,13 @@ function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.v
     FR_TAMPA_COR.forEach(x=>jv(pre+x));frTirarOutro(e,/^tampa/);Object.keys(m).filter(x=>x.startsWith('_outro_'+pre+'tampa')).forEach(x=>delete m[x]);if(v){e.tampaChk=true;e.tampaTipo=v;if(v!=='aberto')e.tampaMat='plastico'}}
   else{if(s==='fech')cigParaPapel(e);if(s==='fech'&&e.fech!==v)jv(pre+'fechCor');e[s]=v;delete e[s+'es'];Object.keys(m).filter(x=>x==='_outro_'+k||x.startsWith('_outro_'+k+'es.')).forEach(x=>delete m[x])}
   frSeguir(m,k)}
-function frLimparE2(m){['emb2Outro','emb2Gen','emb2Cor','emb2Cores','emb2Fech','emb2FechCor','emb2FechCores','emb2FechLivre','emb2Insc','emb2Dev'].forEach(x=>delete m[x]);frTirarOutro(m,/^_outro_emb2/);if(m.visto)Object.keys(m.visto).filter(x=>FR_E2.test(x)).forEach(x=>delete m.visto[x])}
+// Gênero pela 1ª palavra do nome digitado (terminação e exceções comuns); o perito pode trocar no campo
+const GEN_F=/^(bag|ecobag|necessaire|valise|clutch|pochete|carteira|rede|nave|torre|estante|embreagem|mao|pele|lingerie|bisnaga|marmitex|quentinha|van)$/,GEN_M=/^(pijama|mapa|sofa|cracha|bau|kit|tupperware|cinema|aparelho|dia|cha|sutia)$/;
+function generoDe(nome){const P=semAcento(String(nome||'')).toLowerCase().split(/\s+/).filter(x=>x&&!/^(\d+|mini|micro|grande|enorme|simples|tipo)$/.test(x));let w=(P[0]||'').replace(/[^a-z-]/g,'');
+  if(/^(porta|guarda|para|quebra|saca|lava)-/.test(w))return 'm';w=w.replace(/^(mini|micro)-?(?=[a-z]{3})/,'').split('-')[0]; // porta-joias, guarda-roupa: masculinos
+  if(P.slice(0,2).includes('bag')||GEN_F.test(w))return 'f';if(GEN_M.test(w))return 'm';
+  return /(a|as|cao|coes|sao|gem|gens|dade|tude|ice)$/.test(w)?'f':'m'}
+function frLimparE2(m){delete frUI(m).gen;['emb2Outro','emb2Gen','emb2Cor','emb2Cores','emb2Fech','emb2FechCor','emb2FechCores','emb2FechLivre','emb2Insc','emb2Dev'].forEach(x=>delete m[x]);frTirarOutro(m,/^_outro_emb2/);if(m.visto)Object.keys(m.visto).filter(x=>FR_E2.test(x)).forEach(x=>delete m.visto[x])}
 function maisUmaEmb(m){const j=(m.embs=m.embs||[]).push(novaEmb(''))-1;
   if(m.visto){Object.keys(m.visto).filter(x=>x==='embQtd'||x.startsWith(`embs.${j}.`)).forEach(x=>delete m.visto[x])}
   if(usaFrase(m)){const u=frUI(m);u.at=`embs.${j}.emb`;u.outra=''}}
@@ -2756,6 +2762,8 @@ function onEdit(e){
     if(k==='semExame'&&v){m.res={};m.prelim={};m.encComp=false;m.subIdent='';m.exPad={}}
     if(k==='vegTipo')aoMudarVegTipo(m);
     if(k==='emb2'&&e.type==='change')m.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'; // saco/sacola plástica: em geral descartados
+    if(k==='emb2Gen')frUI(m).gen=1; // escolhido pelo perito: não muda mais sozinho
+    if(k==='emb2Outro'&&usaFrase(m)&&!frUI(m).gen){m.emb2Gen=v.trim()?generoDe(v):'f';const g=$(`.fr-p [data-mi="${i}"][data-mk="emb2Gen"]`);if(g)g.value=m.emb2Gen}
     if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
