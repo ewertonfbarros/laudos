@@ -806,7 +806,7 @@ function textoEmbalagem(m,n){
   const ce=coresDe(m,'embCor'),cf=coresDe(m,'fechCor');
   const cor=()=>corTxt(ce,n)||'transparente'+s;
   const corF=(nf=1)=>cf.length?corTxt(cf,nf,false):'de cor ___';
-  const formando=f=>f?`, formando ${emb} do tipo “${f}”`:'';
+  const formando=f=>f==='cilindrica'?`, formando ${emb} de formato cilíndrico, com extremidades arredondadas`:f?`, formando ${emb} do tipo “${f}”`:'';
   const tipoForm=m.formando!==undefined?m.formando:(m.trouxa?'trouxa':'');
   switch(m.emb){
     case 'trouxa':case 'saco':{let f;const saco=m.emb==='saco',papel=!saco&&m.envMat==='papel',mat=papel?'papel':'plástico';
@@ -1920,7 +1920,7 @@ const CORES=['transparente','preta','branca','azul','vermelha','verde','amarela'
 const EMBS=[['trouxa','Fragmento plástico/papel'],['fita','Fita adesiva (ex.: tablete)'],['ziplock','Embalagem ziplock'],['cigarro','Cigarro (papel)'],['saco','Saco plástico'],['tubo','Tubo plástico cônico tampado'],['frasco','Frasco'],['garrafa','Garrafa'],['pote','Pote'],['recipiente','Recipiente plástico (embalagem rígida)'],['semtampa','Embalagem plástica sem tampa'],['blister','Cartela tipo "blister" (comprimidos)'],['diversas','Embalagens diversas'],['sem','Sem qualquer envoltório'],['livre','Texto livre'],['nenhuma','(não descrever embalagem)']];
 const FECHS=[['no_plastico','Nó do próprio material'],['linha','Nó de linha têxtil'],['aquecimento','Aquecimento do próprio material'],['dobradura','Dobradura do próprio material'],['fita','Fita adesiva'],['grampo','Grampos metálicos'],['fragmento','Fragmento plástico'],['aberto','Aberto'],['livre','Texto livre'],['nenhum','(sem fechamento)']];
 const ESC=['__esc','— escolha —']; // ainda não escolhido (m.esc)
-const FORMANDO=[['','(não informar)'],['trouxa','"trouxa"'],['tablete','"tablete"']];
+const FORMANDO=[['','(não informar)'],['trouxa','"trouxa"'],['tablete','"tablete"'],['cilindrica','cilíndrica']];
 const CIGTIPOS=['cigarro artesanal','cigarro','cigarro parcialmente comburido'];
 const formandoOps=emb=>emb==='trouxa'?[...FORMANDO,...CIGTIPOS.map(c=>[c,`"${c}"`])]:FORMANDO; // cigarro: só no fragmento plástico/papel
 const embsOps=v=>EMBS.filter(o=>o[0]!=='cigarro'||v==='cigarro'); // "Cigarro (papel)" só aparece em material antigo: hoje é o tipo do fragmento de papel
