@@ -2477,7 +2477,7 @@ function itemHTML(m,i){
          ${divAl(m)?'<div class="hint">Vale para as alíquotas sem resultado positivo.</div>':''}
          ${semPositivo(m)?`<label class="chk" style="margin-top:6px"><input type="checkbox" data-mi="${i}" data-mk="encComp" data-rr ${m.encComp?'checked':''}> encaminhar para exame complementar</label>
          ${m.encComp?'<div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div>':''}`:''}</div>`:''}`}`}
-       ${maisHTML}${fraseOn()?`<div class="c12"><button data-act="dupitem" data-mi="${i}" title="Copia este material, sem as fotos e as massas">+ Outro igual</button></div>`:''}
+       ${maisHTML}
      </div></div></div>`;
 }
 // exames adicionais por alíquota (CCD, GC-MS, LC-MS/MS): uma linha por exame, uma coluna por alíquota
