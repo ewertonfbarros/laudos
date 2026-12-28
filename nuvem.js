@@ -773,7 +773,7 @@ window.Nuvem = (() => {
 
 
   /* ---------- painel do gestor (etapa 8): laudos da equipe, só leitura ---------- */
-  const EQ0 = { cursor: 0, itens: {} }; // itens['dono|id'] = {dono, id, atualizadoEm, excluido}
+  const EQ0 = { cursor: 0, itens: {}, abertos: {} }; // itens['dono|id'] = {dono, id, atualizadoEm, excluido}; abertos['dono|id'] = quando o gestor abriu o laudo neste aparelho
   let eq = null;
   async function eqCarregar() { if (!eq) eq = Object.assign(JSON.parse(JSON.stringify(EQ0)), (await DB.get('equipeIdx').catch(() => null)) || {}); return eq; }
   async function apagarEquipe() { // cópias dos laudos dos outros peritos guardadas para o painel; os laudos deste aparelho não mudam
@@ -1066,12 +1066,16 @@ window.Nuvem = (() => {
     xs.sort((a, b) => a[base].data < b[base].data ? 1 : a[base].data > b[base].data ? -1 : (b.c.atualizadoEm || 0) - (a.c.atualizadoEm || 0));
     const mes = x => x[base].data.slice(0, 7), nMes = new Map(); xs.forEach(x => nMes.set(mes(x), (nMes.get(mes(x)) || 0) + 1));
     let atual = '';
+    // laudos já abertos neste aparelho e, entre todos (mesmo fora do filtro), o último
+    const abertos = (eq && eq.abertos) || {}, ultimo = Object.keys(abertos).reduce((a, k) => a && abertos[a] >= abertos[k] ? a : k, '');
+    const quando = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const linhas = xs.slice(0, eqLimite).map(x => {
       const { c } = x, m = mes(x), [ano, nm] = m.split('-');
       const cab = m !== atual ? `<tr class="eq-mes"><th colspan="6">${esc(MESES[+nm - 1])} de ${esc(ano)} <span>${nMes.get(m)} laudo${nMes.get(m) === 1 ? '' : 's'}</span></th></tr>` : ''; atual = m;
       const num = String(c.numero || '').trim(), prot = String(c.protocolo || '').trim();
-      return `${cab}<tr data-eq-ver="${esc(x.k)}"><td class="eq-data">${esc(dataCurta(x[base].data))}${x[base].criacao ? `<small title="Sem data de ${base === 'real' ? 'encerramento' : 'recebimento'} no laudo: mostra a data de criação">criação</small>` : ''}</td>
-        <td class="eq-num"><b>${num ? 'Laudo ' + esc(num) : '(sem número)'}</b><small>${prot ? 'Protocolo ' + esc(prot) : 'sem protocolo'}${x.modo === 'Complementar' ? ' · Complementar' : ''}</small></td>
+      const em = abertos[x.k], ult = !!em && x.k === ultimo;
+      return `${cab}<tr data-eq-ver="${esc(x.k)}"${em ? ` class="aberto${ult ? ' ultimo' : ''}"` : ''}><td class="eq-data">${esc(dataCurta(x[base].data))}${x[base].criacao ? `<small title="Sem data de ${base === 'real' ? 'encerramento' : 'recebimento'} no laudo: mostra a data de criação">criação</small>` : ''}</td>
+        <td class="eq-num"><b>${num ? 'Laudo ' + esc(num) : '(sem número)'}</b><small>${prot ? 'Protocolo ' + esc(prot) : 'sem protocolo'}${x.modo === 'Complementar' ? ' · Complementar' : ''}</small>${em ? `<small class="eq-aberto">${ult ? '<b>Último aberto</b>' : '✓ Aberto'} · ${esc(quando(em))}</small>` : ''}</td>
         <td class="eq-quem">${esc(x.perito)}</td><td class="eq-mun">${esc(x.mun)}</td><td class="eq-resul">${resultadoCurto(x)}</td><td class="eq-ver"><button class="sm">Ver</button></td></tr>`;
     }).join('');
     return `<table class="eq-lista"><thead><tr><th>${base === 'real' ? 'Realização' : 'Recebimento'}</th><th>Laudo</th><th>Perito</th><th>Município</th><th>Resultado</th><th></th></tr></thead><tbody>${linhas}</tbody></table>
@@ -1131,6 +1135,7 @@ window.Nuvem = (() => {
     const box = dlgEq.querySelector('#eqBody');
     const c0 = await DB.get('equipe:' + k); if (!c0) return;
     anotarLeitura(c0);
+    if (eq) { eq.abertos[k] = Date.now(); DB.set('equipeIdx', eq).catch(() => {}); } // marca na lista: já aberto e último aberto
     const rolagem = dlgEq.scrollTop; // para voltar ao mesmo ponto da lista
     dlgEq.querySelector('#eqCsv').hidden = true;
     box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>';
