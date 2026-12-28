@@ -305,6 +305,7 @@ body.modo-frase .item-b{grid-template-columns:1fr}
 .fr-ops{display:flex;flex-wrap:wrap;gap:8px}.fr-ops button{min-height:38px;padding:6px 11px}
 .fr-veg{margin-bottom:8px}.fr-us{margin:0 0 10px}.fr-us .fr-ops button{width:100%;text-align:left;white-space:normal;line-height:1.35}.fr-ops button.on{background:var(--c);color:#fff}
 .fr-ops button.cor-bt{border:1px solid #8a94a3;font-weight:600}.fr-ops button.cor-bt.on{outline:3px solid var(--c);outline-offset:2px}
+.fr-e2{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}.fr-e2>b{display:block;margin-bottom:6px;font-size:14px}.fr-e2 .fotos{margin-top:8px}.frase:empty{display:none}
 .fr-ok{color:#1b6b3d;font-weight:600;font-size:13px}.fr-pend{color:#6d5000;font-size:13px}
 .fr-mais summary{cursor:pointer;font-weight:600;padding:8px 0}
 .item.feito{padding:0}.feito>button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-radius:0;background:color-mix(in srgb,var(--c) 9%,#fff);color:var(--txt);font-weight:400;padding:9px 10px}
@@ -864,11 +865,11 @@ function faltaEmb(m){if(ehComp()||ehObj(m)||ehResqObj(m)||(m.override&&m.textoMa
 function concordaEmb(e,emb,t){e=e.replace(/^(acondicionad|envolt|adicionad)as?\b/,(_,r)=>r+t);
   return emb==='trouxa'||emb==='cigarro'?e.replace(/\b(fechad)as?\b/,(_,r)=>r+t):e}
 // n = porções/unidades; k = nº de embalagens (porções: uma por porção)
-function juntarEmbs(L,n,k,fem){const g=fem?'a':'o',t=L.length;
+function juntarEmbs(L,n,k,fem){const q=trechosEmbs(L,n,k,fem);return n===1?q.slice(0,-1).join(', ')+', e '+q[q.length-1]:'sendo '+q.slice(0,-1).join('; ')+'; e '+q[q.length-1]}
+function trechosEmbs(L,n,k,fem){const g=fem?'a':'o',t=L.length;
   const p=L.map(e=>{const x=textoEmbalagem(e,n>t&&k>t?2:1);return k<n?x.replace(/individualmente /,''):x});
-  if(n===1){const q=p.map((x,j)=>concordaEmb(x,L[j].emb,g));return q.slice(0,-1).join(', ')+', e '+q[t-1]}
-  const q=p.map((x,j)=>n===t?`${j?'outr'+g:fem?'uma':'um'} ${concordaEmb(x,L[j].emb,g)}`:`parte ${concordaEmb(x,L[j].emb,'a')}`);
-  return 'sendo '+q.slice(0,-1).join('; ')+'; e '+q[t-1]}
+  if(n===1)return p.map((x,j)=>concordaEmb(x,L[j].emb,g));
+  return p.map((x,j)=>n===t?`${j?'outr'+g:fem?'uma':'um'} ${concordaEmb(x,L[j].emb,g)}`:`parte ${concordaEmb(x,L[j].emb,'a')}`)}
 function embPorcoes(m,n){const L=embsDe(m);return L.length>1?juntarEmbs(L,n,n,true):textoEmbalagem(L[0]||m,n)}
 /* Fechamento de frasco, garrafa, pote e recipiente plástico (caixa "Tem fechamento", m.tampaChk).
    Um ou mais fechamentos (m.tampaN, máx. 3); campos do 1º: tampaTipo/tampaMat/tampaCor(+tampaCores)/tampaLivre; do 2º: tampa2Tipo…; do 3º: tampa3Tipo…
@@ -1517,9 +1518,9 @@ function montarLaudo0(c){
       t+=sid?', sendo identificada a presença de '+nomeRes(sid):', não sendo possível determinar, com as técnicas utilizadas, de qual substância se trata'}
     return t};
   mats.forEach((m,i)=>{
-    {const fe=fraseServe(m)&&umaEmb(m)?[]:faltaEmb(m),f1=fe.some(k=>/fech$/.test(k)),f2=fe.some(k=>/formando$/.test(k));
+    {const fe=fraseServe(m)?[]:faltaEmb(m),f1=fe.some(k=>/fech$/.test(k)),f2=fe.some(k=>/formando$/.test(k));
       if(fe.length)W.push(`Material ${L[i]}: escolha ${[f1?'o fechamento':'',f2?'o tipo':''].filter(Boolean).join(' e ')} da embalagem.`)}
-    {const fv=faltaVer(m);if(fv.length)W.push(`Material ${L[i]}: confira a descrição sugerida (${fv.map(k=>FR_TIT[k].toLowerCase()).join(', ')}).`)}
+    {const fv=faltaVer(m);if(fv.length)W.push(`Material ${L[i]}: confira a descrição sugerida (${fv.map(k=>frTit(m,k).toLowerCase()).join(', ')}).`)}
     if(ehObj(m)||semEx(m))return;
     if(!cfg.subs.some(s=>m.res&&m.res[s.id]))W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
     if(divAl(m,c)){ // resultados divergentes: alíquotas com o mesmo resultado são agrupadas, sem juntar com outros materiais
@@ -1814,7 +1815,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
     else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
-    else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[`#fra${i}`]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
+    else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[...new Set(faltaVer(caso.materiais[i]).map(k=>(FR_E2.test(k)?'#fr2':'#fra')+i))]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
     else if((m=w.match(/^Material (\w+): escolha /))){const i=idx(m[1]);if(i>=0){faltaEmb(M[i]).forEach(k=>mat(m[1],k));if(usaFrase(M[i]))sel.add(`#fra${i}`)}}
     else if((m=w.match(/^Material (\w+): resultados iguais em todas/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .div-al`)}
     else if((m=w.match(/^Material (\w+): descreva o objeto/))){mat(m[1],'objOutro');mat(m[1],'descLivre')}
@@ -2100,7 +2101,8 @@ function embCamposHTML(M,i,m,pre=''){let h='';
    A frase é sempre a que o app gera (textoGerado): aqui ela só é dividida em partes tocáveis, sem mudar o texto. */
 const FR_TIT={qtd:'Quantidade',tonalidade:'Tonalidade',forma:'Forma',estado:'Estado',emb:'Embalagem',embCor:'Cor da embalagem',fech:'Fechamento',fechCor:'Cor da linha',formando:'Tipo da embalagem',
   tampa:'Fechamento do recipiente',tampaCor:'Cor da tampa',tampa2Cor:'Cor do 2º fechamento',tampa3Cor:'Cor do 3º fechamento',embQtd:'Nº de embalagens',haxForma:'Forma do haxixe',vegNome:'Características',mesTon:'Tonalidade do pó/pedra',
-  compApres:'Apresentação',compCor:'Cor',compFormato:'Formato',compMarca:'Marcação e sulco',compConteudo:'Conteúdo da cápsula',seloFormato:'Formato do microselo',seloDim:'Dimensões',seloCor:'Cor do microselo',seloEstampa:'Estampa'};
+  compApres:'Apresentação',compCor:'Cor',compFormato:'Formato',compMarca:'Marcação e sulco',compConteudo:'Conteúdo da cápsula',seloFormato:'Formato do microselo',seloDim:'Dimensões',seloCor:'Cor do microselo',seloEstampa:'Estampa',
+  emb2:'Embalagem secundária',emb2Cor:'Cor da embalagem secundária',emb2Fech:'Fechamento da embalagem secundária',emb2FechCor:'Cor do fechamento da embalagem secundária',emb2Insc:'Inscrições da embalagem secundária',emb2Dev:'Devolução da embalagem secundária'};
 const FR_COR=['trouxa','saco','plast','fita','ziplock','semtampa','cigarro','frasco','garrafa','pote','recipiente'];
 // botões de embalagem: [nome, campos que preenche, tipos de material em que aparece (p = pó/vegetal, c = comprimido, s = microselo, l = líquido)]
 const FR_EMB=[
@@ -2126,18 +2128,24 @@ const FR_OPS={forma:FORMAS_MAIS,estado:['descompactado','compactado','prensado',
   compConteudo:[['','Não descrever'],['sim','Descrever o conteúdo']],
   seloFormato:[...SELO_FORMATOS.slice(1),NAO_INF],seloDim:[NAO_INF],seloEstampa:[['','Sem estampa']],seloCor:['azul','branca','amarela','vermelha','verde','rosa','cores diversas',NAO_INF],
   tampa:[['','Tampado, sem especificar'],['rosca','Tampa rosqueável plástica'],['pressao','Tampa de pressão plástica'],['aberto','Aberto']],embQtd:[['','Todos na mesma'],['cada','Um em cada']],
-  fechCor:['branca','vermelha','preta','azul','verde','amarela']};
+  fechCor:['branca','vermelha','preta','azul','verde','amarela'],
+  emb2Cor:['preta','azul','cinza','marrom','vermelha','verde','rosa','branca','transparente',NAO_INF],emb2Insc:[['','Sem inscrições']],emb2Dev:[['sim','Devolvida com o laudo'],['nao','Não devolvida']]};
 // botões da cor da embalagem e da tampa pintados com a própria cor: [fundo, texto]
 const COR_BT={transparente:['repeating-linear-gradient(45deg,#fff 0 7px,#e6ebf2 7px 14px)','#222'],branca:['#fff','#222'],preta:['#222','#fff'],azul:['#1e63c4','#fff'],verde:['#2e7d46','#fff'],vermelha:['#c62828','#fff'],
-  amarela:['#ffd83d','#222'],rosa:['#f48fb1','#222'],marrom:['#74482a','#fff'],laranja:['#f58220','#222'],bege:['#e9d8b4','#222']};
+  amarela:['#ffd83d','#222'],rosa:['#f48fb1','#222'],marrom:['#74482a','#fff'],laranja:['#f58220','#222'],bege:['#e9d8b4','#222'],cinza:['#8d949c','#222']};
 const fraseUI={}; // situação da tela por material (parte aberta, "Mais opções"…); não é gravada
 const frUI=m=>fraseUI[m.id]=fraseUI[m.id]||{};
 const fraseServe=m=>fraseOn()&&!ehComp()&&['solido','vegetal','comprimido','microselo','liquido'].includes(m.tipo)&&!m.override;
 const usaFrase=m=>fraseServe(m)&&!frUI(m).todos;
+// Parte da frase: 'fech' (1ª embalagem) ou, como nos campos, 'embs.0.fech' (2ª embalagem) → [embalagem, 'fech', 'embs.0.']
+const frE=(m,k)=>{const q=k.match(/^(embs\.(\d+)\.)(.+)$/);return q?[(m.embs||[])[+q[2]]||{},q[3],q[1]]:[m,k,'']};
+const FR_E2=/^emb2/; // embalagem secundária: fica em frase própria
 const umaEmb=m=>embsDe(m).length<2&&!(aceitaEmbs(m)&&(m.embs||[]).length);
 const FR_TAMPA_COR=[0,1,2].map(j=>tampaK(j,'Cor')); // uma cor por fechamento do recipiente
 const frTampas=m=>!m.tampaChk||tampaAberta(m)?[]:FR_TAMPA_COR.slice(0,nTampas(m)).filter((_,j)=>TAMPA_NOMES[m[tampaK(j,'Tipo')]]); // texto livre e "aberto" não têm cor
-const frTit=(m,k)=>k==='tampaCor'&&nTampas(m)>1?'Cor do 1º fechamento':k==='tampaCor'?({lacre:'Cor do lacre',rolha:'Cor da rolha',batoque:'Cor do batoque'})[m.tampaTipo]||FR_TIT[k]:FR_TIT[k];
+const frTit=(m0,k0)=>{const [m,k,pre]=frE(m0,k0),t=k!=='tampaCor'?FR_TIT[k]:nTampas(m)>1?'Cor do 1º fechamento':({lacre:'Cor do lacre',rolha:'Cor da rolha',batoque:'Cor do batoque'})[m.tampaTipo]||FR_TIT[k];
+  if(umaEmb(m0)||!FR_DA_EMB.concat('emb').includes(k)||k==='embQtd')return t; // com mais de uma, diz de qual é
+  const o=(pre?+pre.match(/\d+/)[0]+2:1)+'ª embalagem';return k==='emb'?o:t.replace(/ d[ao] (embalagem|recipiente)$/,'')+' da '+o};
 const frN=m=>Math.max(1,parseInt(m.qtd)||1),frUn=m=>ehCompr(m)||ehSelo(m); // frUn: contado por unidade
 const frSup=m=>resqDesc(m)?m.resqSup||'emb':'emb'; // resquício: embalagem, objeto ou texto livre
 const frCaps=m=>m.compApres==='capsula';
@@ -2146,13 +2154,19 @@ function frPassos(m){const t=vegTipo(m),rq=resqDesc(m);
     :ehSelo(m)?['seloFormato','seloDim','seloCor','seloEstampa']:ehLiq(m)?['tonalidade']:m.tipo==='solido'?['tonalidade','forma']
     :t==='mescl'?['mesTon','forma','tonalidade',...(rq?[]:['estado'])]:rq||t==='cog'?['tonalidade']:t==='hax'?['tonalidade','haxForma']:t==='outra'?['vegNome','tonalidade','estado']:['tonalidade','estado']),'emb'];
   if(frSup(m)!=='emb')return p;
-  if(frUn(m)&&frN(m)>1&&(EMB_CONTAVEL.includes(m.emb)||!umaEmb(m)))p.push('embQtd');
-  if(umaEmb(m)){if(FR_COR.includes(m.emb))p.push('embCor');if(EMB_TAMPA.includes(m.emb))p.push('tampa',...frTampas(m));
-    if(['trouxa','saco','plast','ziplock'].includes(m.emb)){p.push('fech');if(m.emb!=='ziplock'&&m.fech==='linha')p.push('fechCor')}if(['trouxa','fita'].includes(m.emb))p.push('formando')}
+  const uma=umaEmb(m);if(uma&&frUn(m)&&frN(m)>1&&EMB_CONTAVEL.includes(m.emb))p.push('embQtd');
+  p.push(...frPassosEmb(m));if(uma)return p;
+  if(aceitaEmbs(m))m.embs.forEach((e,j)=>p.push(`embs.${j}.emb`,...frPassosEmb(e).map(k=>`embs.${j}.${k}`)));
+  if(frUn(m)&&frN(m)>embsDe(m).length)p.push('embQtd');
   return p}
-const frVisto=(m,k)=>!!m.visto[k]||(k==='fech'&&m.emb==='ziplock'&&!!m.visto.emb); // "Embalagem ziplock" antiga: o fechamento foi escolhido junto
-const faltaVer=m=>fraseServe(m)?frPassos(m).filter(k=>m.visto?!frVisto(m,k):m.esc&&m.esc[k]):[];
-const frAtual=m=>{const u=frUI(m);if(u.at===undefined)u.at=faltaVer(m)[0]||'';return u.at&&frPassos(m).includes(u.at)?u.at:''};
+function frPassosEmb(m){const p=[];if(FR_COR.includes(m.emb))p.push('embCor');if(EMB_TAMPA.includes(m.emb))p.push('tampa',...frTampas(m));
+  if(['trouxa','saco','plast','ziplock'].includes(m.emb)){p.push('fech');if(m.emb!=='ziplock'&&m.fech==='linha')p.push('fechCor')}if(['trouxa','fita'].includes(m.emb))p.push('formando');return p}
+// Embalagem secundária: passos à parte, só depois de escolhida
+const frPassosE2=m=>m.emb2Igual&&e2Origem(m)?[]:['emb2',...(emb2De(m)?['emb2Cor','emb2Fech',...(['linha','fita','fragmento'].includes(m.emb2Fech)?['emb2FechCor']:[]),'emb2Insc','emb2Dev']:[])];
+const frTodos=m=>frPassos(m).concat(frPassosE2(m));
+const frVisto=(m,k)=>{const [e,s,pre]=frE(m,k);return !!m.visto[k]||(s==='fech'&&e.emb==='ziplock'&&!!m.visto[pre+'emb'])||(FR_E2.test(k)&&!m.visto.emb2)}; // "Embalagem ziplock" antiga: o fechamento foi escolhido junto; secundária de antes da frase: já informada
+const faltaVer=m=>fraseServe(m)?frTodos(m).filter(k=>{if(m.visto)return !frVisto(m,k);const [e,s,pre]=frE(m,k);return (pre&&s==='emb'&&!e.emb)||(e.esc&&e.esc[s])}):[];
+const frAtual=m=>{const u=frUI(m);if(u.at===undefined)u.at=faltaVer(m)[0]||'';return u.at&&frTodos(m).includes(u.at)?u.at:''};
 // Texto de cada parte, na ordem em que sai na frase
 function frTrechos(m,txt){const n=frN(m),rq=resqDesc(m),t=vegTipo(m),A=[],forma=()=>['forma','na forma de '+(m.forma||'___')];
   if(ehCompr(m)){const cap=frCaps(m),mc=String(m.compMarca||'').trim().replace(/\.$/,''),sul=!cap&&!!m.compSulco;
@@ -2173,58 +2187,86 @@ function frTrechos(m,txt){const n=frN(m),rq=resqDesc(m),t=vegTipo(m),A=[],forma=
       if(!rq&&t!=='hax'&&t!=='cog'&&m.estado)A.push(['estado','em estado '+m.estado])}}
   const sup=frSup(m);
   if(sup!=='emb'){const j=sup==='obj'?txt.indexOf('tendo como suporte '):txt.lastIndexOf(String(m.resqSupLivre||'').trim().replace(/\.$/,'')||'[suporte do resquício]');if(j>0)A.push(['emb',txt.slice(j).replace(/\.$/,'')]);return A}
-  const e=frUn(m)?embUnidades(m,n,ehSelo(m)||nomeCompr(m,n).fem):embPorcoes(m,n),k=frUn(m)?nEmbUn(m,n):n; // k = nº de embalagens
+  const e=frUn(m)?embUnidades(m,n,ehSelo(m)||nomeCompr(m,n).fem):embPorcoes(m,n),L=embsDe(m),pre=x=>x===m?'':`embs.${m.embs.indexOf(x)}.`;
   if(!e)return A;
-  const cor=!umaEmb(m)||!FR_COR.includes(m.emb)?'':m.emb==='cigarro'?(e.match(/de cor(?:es)? .+?(?=, fechad)/)||[''])[0]:corTxt(coresDe(m,'embCor'),k)||'transparente'+(k>1?'s':''),ic=cor?e.indexOf(cor):-1;
-  if(ic<0){A.push(['emb',e]);return A}
-  A.push(['emb',e.slice(0,ic).trim()],['embCor',cor]);const resto=e.slice(ic+cor.length).replace(/^, /,'');
+  if(L.length<2){const x=L[0]||m;return A.concat(frTrechosEmb(x,e,frUn(m)?nEmbUn({...x,embQtd:m.embQtd},n):n,pre(x)))}
+  const k=frUn(m)?Math.min(n,Math.max(L.length,parseInt(m.embQtd)||1)):n; // o mesmo de embUnidades
+  trechosEmbs(L,n,k,frUn(m)?ehSelo(m)||nomeCompr(m,n).fem:true).forEach((t,j)=>A.push(...frTrechosEmb(L[j],n===1?t:t.replace(/^\S+ /,''),n>L.length&&k>L.length?2:1,pre(L[j]))));
+  return A}
+// e = texto da embalagem m; k = nº de embalagens (concordância)
+function frTrechosEmb(m,e,k,pre){const A=[],por=(q,t)=>A.push([pre+q,t]);
+  const cor=!FR_COR.includes(m.emb)?'':m.emb==='cigarro'?(e.match(/de cor(?:es)? .+?(?=, fechad)/)||[''])[0]:corTxt(coresDe(m,'embCor'),k)||'transparente'+(k>1?'s':''),ic=cor?e.indexOf(cor):-1;
+  if(ic<0){por('emb',e);return A}
+  por('emb',e.slice(0,ic).trim());por('embCor',cor);const resto=e.slice(ic+cor.length).replace(/^, /,'');
   if(EMB_TAMPA.includes(m.emb)){let r0=resto;
-    frTampas(m).forEach(q=>{const c=corTxt(coresDe(m,q),k),j=c?r0.indexOf(c):-1;if(j>0){A.push(['tampa',r0.slice(0,j).trim()],[q,c]);r0=r0.slice(j+c.length).replace(/^(,| e) /,'')}});
-    if(r0)A.push(['tampa',r0])}
-  if(m.emb==='ziplock')A.push(['fech',resto]);
+    frTampas(m).forEach(q=>{const c=corTxt(coresDe(m,q),k),j=c?r0.indexOf(c):-1;if(j>0){por('tampa',r0.slice(0,j).trim());por(q,c);r0=r0.slice(j+c.length).replace(/^(,| e) /,'')}});
+    if(r0)por('tampa',r0)}
+  if(m.emb==='ziplock')por('fech',resto);
   if(['trouxa','saco','plast'].includes(m.emb)&&m.fech!=='nenhum'){const f=resto.split(', formando ')[0];
     const fc=m.fech==='linha'?corTxt(coresDe(m,'fechCor'),k>1?2:1,false)||'de cor ___':'',j=fc?f.lastIndexOf(fc):-1;
-    if(j>0)A.push(['fech',f.slice(0,j).trim()],['fechCor',fc]);else if(f)A.push(['fech',f])}
-  const tf=e.indexOf('formando ');if(tf>0&&['trouxa','fita'].includes(m.emb))A.push(['formando',e.slice(tf)]);
+    if(j>0){por('fech',f.slice(0,j).trim());por('fechCor',fc)}else if(f)por('fech',f)}
+  const tf=e.indexOf('formando ');if(tf>0&&['trouxa','fita'].includes(m.emb))por('formando',e.slice(tf));
   return A}
-function frPartes(m){const txt=textoGerado(m),P=[];let pos=0;
-  frTrechos(m,txt).forEach(([k,t])=>{const j=t?txt.indexOf(t,pos):-1;if(j<0)return;if(j>pos)P.push(['',txt.slice(pos,j)]);P.push([k,t]);pos=j+t.length});
+const frPartes=m=>{const txt=textoGerado(m);return frDividir(txt,frTrechos(m,txt))};
+function frDividir(txt,A){const P=[];let pos=0;
+  A.forEach(([k,t])=>{const j=t?txt.indexOf(t,pos):-1;if(j<0)return;if(j>pos)P.push(['',txt.slice(pos,j)]);P.push([k,t]);pos=j+t.length});
   if(pos<txt.length)P.push(['',txt.slice(pos)]);return P}
-function fraseHTML(m,i){const at=frAtual(m),fv=faltaVer(m),P=frPartes(m),b=(k,t)=>`<a role="button" tabindex="0" data-act="frp" data-mi="${i}" data-k="${k}" class="${k===at?'at':fv.includes(k)?'dv':''}">${esc(t)}</a>`;
+function fraseHTML(m,i,P=frPartes(m)){const at=frAtual(m),fv=faltaVer(m),b=(k,t)=>`<a role="button" tabindex="0" data-act="frp" data-mi="${i}" data-k="${k}" class="${k===at?'at':fv.includes(k)?'dv':''}">${esc(t)}</a>`;
   return P.map(([k,t])=>k?b(k,t):esc(t)).join('')}
 // Partes que não saem no texto (ainda não escolhidas ou "não informar"): botões abaixo da frase, para não parecerem parte do laudo
-function frForaHTML(m,i){const at=frAtual(m),fv=faltaVer(m),P=frPartes(m),ne=nEmbUn(m,frN(m));
-  const val={embQtd:ne===1?umaEmb(m)?'todos na mesma':'uma de cada tipo':ne===frN(m)?'um em cada':String(ne),compMarca:'sem marcação',compConteudo:'não descrito',seloEstampa:'sem estampa'};
-  return frPassos(m).filter(k=>!P.some(p=>p[0]===k)).map(k=>`<button class="sm${k===at?' on':fv.includes(k)?' dv':''}" data-act="frp" data-mi="${i}" data-k="${k}">${frTit(m,k)}: ${fv.includes(k)?'escolher':val[k]||(['emb','haxForma','seloCor',...FR_TAMPA_COR].includes(k)?'não informada':['vegNome','seloDim'].includes(k)?'não informadas':'não informado')}</button>`).join('')}
+function frForaHTML(m,i){const at=frAtual(m),fv=faltaVer(m),P=frPartes(m),q=frValor(m,'embQtd');
+  const val={embQtd:q===''?umaEmb(m)?'todos na mesma':'uma de cada tipo':q==='cada'?'um em cada':String(m.embQtd),compMarca:'sem marcação',compConteudo:'não descrito',seloEstampa:'sem estampa'};
+  return frPassos(m).filter(k=>!P.some(p=>p[0]===k)).map(k=>`<button class="sm${k===at?' on':fv.includes(k)?' dv':''}" data-act="frp" data-mi="${i}" data-k="${k}">${frTit(m,k)}: ${fv.includes(k)?'escolher':val[k]||(['emb','haxForma','seloCor',...FR_TAMPA_COR].includes(frE(m,k)[1])?'não informada':['vegNome','seloDim'].includes(k)?'não informadas':'não informado')}</button>`).join('')
+    +(frSup(m)==='emb'&&m.emb&&aceitaEmbs(m)&&!fv.some(k=>frE(m,k)[2]||k==='emb'||(k!=='embQtd'&&FR_DA_EMB.includes(k)))?`<button class="sm" data-act="addemb" data-mi="${i}" title="Adicionar outro tipo de embalagem">+ embalagem</button>`:'')}
+/* Embalagem secundária por toques: frase própria, abaixo da descrição, com o texto que sai no acondicionamento ("…no interior de uma mochila de cor preta…") */
+const e2Origem=m=>{const M=caso?caso.materiais:[],i=M.indexOf(m);if(i<1)return null;let a=i-1;while(a>0&&M[a].emb2Igual)a--;const e=emb2De(M[a]);return e&&{e,L:letra(a)}}; // a do item anterior
+function frPartesE2(m){const e=emb2De(m);if(!e)return [];const t=e.ind,cor=corTxt(coresDe(m,'emb2Cor'),1,false),fc=corTxt(coresDe(m,'emb2FechCor'),1,false),A=[];
+  const nc=t.slice(0,(e.g==='f'?4:3)+e.nc.length),ini=nc.length,q=t.indexOf(', apresentando externamente '),f=t.slice(ini,q<0?undefined:q).replace(/^, /,'');
+  A.push(['emb2',cor?nc.slice(0,-cor.length).trim():nc]);if(cor)A.push(['emb2Cor',cor]);
+  const j=fc&&['linha','fita','fragmento'].includes(m.emb2Fech)?f.lastIndexOf(fc):-1;if(j>0)A.push(['emb2Fech',f.slice(0,j).trim()],['emb2FechCor',fc]);else if(f)A.push(['emb2Fech',f]);
+  if(q>=0)A.push(['emb2Insc',t.slice(q+2)]);return frDividir(t,A)}
+function frForaE2(m,i){const at=frAtual(m),fv=faltaVer(m),P=frPartesE2(m),val={emb2:'não informada',emb2Cor:'não informada',emb2Fech:'não informado',emb2FechCor:'não informada',emb2Insc:'nenhuma',emb2Dev:m.emb2Dev==='nao'?'não':'sim'};
+  return frPassosE2(m).filter(k=>!P.some(p=>p[0]===k)).map(k=>`<button class="sm${k===at?' on':fv.includes(k)?' dv':''}" data-act="frp" data-mi="${i}" data-k="${k}">${k==='emb2Dev'?'Devolvida':FR_TIT[k].replace(/ da embalagem secundária$/,'')}: ${fv.includes(k)?'escolher':val[k]}</button>`).join('')}
+function frE2HTML(m,i){const o=e2Origem(m),at=frAtual(m),pn=FR_E2.test(at)?frPainelHTML(m,i,at,''):'';
+  if(m.emb2Igual&&o)return `<div class="fr-e2"><b>Embalagem secundária</b><div class="fr-fora"><span>A mesma do Material ${o.L}: ${esc(o.e.ind)}.</span><button class="sm danger" data-act="fre2x" data-mi="${i}">Remover</button></div></div>`;
+  if(!m.emb2)return pn?`<div class="fr-e2">${pn}</div>`:`<div class="fr-fora"><button class="sm" data-act="frp" data-mi="${i}" data-k="emb2">+ embalagem secundária (mochila, bolsa…)</button></div>`;
+  return `<div class="fr-e2"><b>Embalagem secundária</b><div class="frase" id="fr2${i}">${fraseHTML(m,i,frPartesE2(m))}</div><div class="fr-fora" id="fr2f${i}">${frForaE2(m,i)}</div>${pn}${emb2FotosHTML(m,i)}</div>`}
 const frAviso=m=>{const n=faltaVer(m).length;return n?`<span class="fr-pend">${n===1?'Falta conferir 1 parte':`Faltam conferir ${n} partes`} da frase.</span>`:m.visto?'<span class="fr-ok">Descrição conferida.</span>':''};
-function atualizarFrase(){if(!fraseOn()||!caso)return;const m=caso.materiais[itemAtivo],f=$('#fra'+itemAtivo);if(!m||!f||!usaFrase(m))return;f.innerHTML=fraseHTML(m,itemAtivo);const o=$('#fraf'+itemAtivo);if(o)o.innerHTML=frForaHTML(m,itemAtivo);const a=$('#frav'+itemAtivo);if(a)a.innerHTML=frAviso(m)}
+function atualizarFrase(){if(!fraseOn()||!caso)return;const m=caso.materiais[itemAtivo],f=$('#fra'+itemAtivo);if(!m||!f||!usaFrase(m))return;f.innerHTML=fraseHTML(m,itemAtivo);const o=$('#fraf'+itemAtivo);if(o)o.innerHTML=frForaHTML(m,itemAtivo);const a=$('#frav'+itemAtivo);if(a)a.innerHTML=frAviso(m);
+  const s=$('#fr2'+itemAtivo),t=$('#fr2f'+itemAtivo);if(s)s.innerHTML=fraseHTML(m,itemAtivo,frPartesE2(m));if(t)t.innerHTML=frForaE2(m,itemAtivo)}
 // Tipo do material vegetal, em botões acima da frase
 const frVegHTML=(m,i)=>m.tipo!=='vegetal'?'':`<div class="fr-ops fr-veg">${VEG_TIPOS.map(([x,t])=>`<button class="sm${x===vegTipo(m)?' on':''}" data-act="frveg" data-mi="${i}" data-v="${x}">${esc(t)}</button>`).join('')}</div>`;
 // Substâncias à vista; as demais ficam em "Outras substâncias…"
 const frSubsDe=m=>resqDesc(m)?['coc','mac']:ehCompr(m)?['mdma','mda','sint']:ehSelo(m)?['lsd','nbome','sint']:m.tipo!=='vegetal'?['coc','mdma','acb']:({hax:['mac'],cog:['psilo'],outra:['mac','coc','psilo'],mescl:['coc','mac']})[vegTipo(m)]||['mac'];
-function frOpcoes(m,k){if(k==='qtd')return (frUn(m)?[1,2,3,4,5,10,20,50,100]:[1,2,3,4,5,6,8,10,15,20]).map(n=>[String(n),String(n)]);
+function frOpcoes(m0,k0){const [m,k,pre]=frE(m0,k0);
+  if(k==='emb2'){const o=e2Origem(m);return [...(o?[['__igual',`A mesma do Material ${o.L}`]]:[]),...EMB2.map(x=>[x[0],x[0].charAt(0).toUpperCase()+x[0].slice(1)])]}
+  if(k==='emb2Fech')return [['ziper','Zíper'],...FECHS.filter(x=>!['nenhum','livre','aberto'].includes(x[0])),['aberto',emb2De(m)?.g==='m'?'Aberto':'Aberta'],NAO_INF];
+  if(k==='emb2FechCor')return [...FR_OPS.fechCor.map(x=>[x,x]),...(m.emb2Fech==='linha'?[]:[NAO_INF])];
+  if(k==='embQtd'&&!umaEmb(m))return [['','Uma de cada tipo'],['cada','Um em cada']];
+  if(k==='qtd')return (frUn(m)?[1,2,3,4,5,10,20,50,100]:[1,2,3,4,5,6,8,10,15,20]).map(n=>[String(n),String(n)]);
   if(k==='tonalidade')return (ehLiq(m)?TONS_LIQ_MAIS:m.tipo==='vegetal'?FR_TON_VEG[vegTipo(m)]||FR_TON_VEG['']:FR_PO).map(x=>[x,x]);
-  if(k==='emb'){const t=ehCompr(m)?'c':ehSelo(m)?'s':ehLiq(m)?'l':'p';
-    return [...FR_EMB.map((x,j)=>[String(j),x[0],x[2]]).filter(x=>x[2].includes(t)),...(resqDesc(m)?[['obj','Em objeto…'],['livre','Texto livre…']]:[])]}
+  if(k==='emb'){const t=ehCompr(m0)?'c':ehSelo(m0)?'s':ehLiq(m0)?'l':'p';
+    return [...FR_EMB.map((x,j)=>[String(j),x[0],x[2]]).filter(x=>x[2].includes(t)),...(!pre&&resqDesc(m)?[['obj','Em objeto…'],['livre','Texto livre…']]:[])]}
   if(k==='fech')return [...fechsOps(m.emb).filter(x=>!['livre','nenhum'].includes(x[0])),['nenhum','(não informar)']];
   if(k==='embCor')return (m.emb==='cigarro'||(m.emb==='trouxa'&&m.envMat==='papel')?['branca','marrom','bege','azul']:m.emb==='fita'?['marrom','transparente','preta','amarela','azul']:EMB_TAMPA.includes(m.emb)?['transparente','branca','preta','azul','verde','marrom','vermelha','amarela']:['transparente','branca','preta','azul','verde','vermelha','amarela','rosa']).map(x=>[x,x]);
   if(FR_TAMPA_COR.includes(k))return [...['branca','preta','azul','vermelha','verde','amarela','laranja','transparente'].map(x=>[x,x]),['','(não informar)']];
   if(k==='formando'){const f=formandoOps(m.emb);return [...f.slice(1),f[0]]}
   if(k==='compMarca')return [['','Sem marcação'],...(frCaps(m)?[]:[['sulco','Só sulco']])];
   return FR_OPS[k].map(x=>Array.isArray(x)?x:[x,x])}
-function frValor(m,k){
-  if(k==='emb')return frSup(m)!=='emb'?frSup(m):String(FR_EMB.findIndex(([,o])=>umaEmb(m)&&o.emb===(m.emb==='ziplock'?'plast':m.emb)&&(!o.envMat||(o.emb==='trouxa'?o.envMat===(m.envMat||'plastico'):(o.envMat==='vidro')===(m.envMat==='vidro')))));
+function frValor(m0,k0){const [m,k,pre]=frE(m0,k0);
+  if(k==='emb')return !pre&&frSup(m)!=='emb'?frSup(m):pre&&!m.emb?'':String(FR_EMB.findIndex(([,o])=>o.emb===(m.emb==='ziplock'?'plast':m.emb)&&(!o.envMat||(o.emb==='trouxa'?o.envMat===(m.envMat||'plastico'):(o.envMat==='vidro')===(m.envMat==='vidro')))));
   if(k==='fech'&&m.emb==='ziplock')return 'ziplock';
   if(k==='formando')return m.formando!==undefined?m.formando:m.trouxa?'trouxa':'';
   if(k==='embCor'&&m.emb==='cigarro'&&m.embCor==='transparente')return 'branca';
   if(k==='compMarca')return String(m.compMarca||'').trim()?'__x':m.compSulco&&!frCaps(m)?'sulco':'';
   if(k==='compConteudo')return m.compConteudo?'sim':'';
   if(k==='compApres')return m.compApres||'comprimido';
-  if(k==='embQtd'){const n=nEmbUn(m,frN(m));return n===1?'':n===frN(m)?'cada':'__x'}
+  if(k==='embQtd'){const n=frN(m),q=umaEmb(m)?nEmbUn(m,n):Math.min(n,parseInt(m.embQtd)||1);return q<=(umaEmb(m)?1:embsDe(m).length)?'':q===n?'cada':'__x'}
+  if(k==='emb2Dev')return m.emb2Dev||'sim';
   if(k==='tampa')return !m.tampaChk?'':tampaAberta(m)?'aberto':nTampas(m)===1&&['rosca','pressao'].includes(m.tampaTipo)&&m.tampaMat==='plastico'?m.tampaTipo:'__x';
   return String(m[k]??'')}
 // Campos da tela comum que abrem em "Outra…" (camposEmb: os de embalagem)
-function frCampos(m,i,k,camposEmb){
+function frCampos(m,i,k0,camposEmb){const [e,k,pre]=frE(m,k0);
   const tx=(q,lab,ph,at='')=>`<div class="c12"><label>${lab}</label><input data-mi="${i}" data-mk="${q}" value="${esc(m[q]||'')}" placeholder='${ph}' ${at}></div>`;
   switch(k){
     case 'qtd':return `<div class="c3"><label>Outro nº</label><input data-mi="${i}" data-mk="qtd" type="number" min="1" inputmode="numeric" value="${esc(m.qtd)}"></div><div class="c3"><label>Alíquotas</label><input id="nal${i}" data-mi="${i}" data-mk="nAliq" type="number" min="1" inputmode="numeric" value="${esc(m.nAliq||'')}" placeholder="${nAliqAuto(m)}" title="Vazio = automático pela tabela hipergeométrica"></div>`;
@@ -2232,52 +2274,68 @@ function frCampos(m,i,k,camposEmb){
     case 'mesTon':return coresHTML(m,i,k,FR_TIT[k],'c6',TONS,TONS_MAIS,'tonalidade');
     case 'forma':return selListaHTML(m,i,k,'Forma','c6',FORMAS,FORMAS_MAIS);
     case 'compCor':return coresHTML(m,i,k,FR_TIT[k],'c6',CORES.filter(c=>c!=='transparente'));
-    case 'embCor':case 'fechCor':case 'seloCor':case 'tampaCor':case 'tampa2Cor':case 'tampa3Cor':return coresHTML(m,i,k,frTit(m,k),'c6');
+    case 'embCor':case 'fechCor':case 'seloCor':case 'tampaCor':case 'tampa2Cor':case 'tampa3Cor':case 'emb2Cor':case 'emb2FechCor':return coresHTML(m,i,k0,frTit(m,k0),'c6');
     case 'haxForma':return tx(k,'Forma (entra depois de "na forma de")','ex.: tablete');
     case 'vegNome':return tx(k,'Entra depois de "com características de"','ex.: folhas de coca');
     case 'seloDim':return tx(k,'Dimensões de cada microselo','ex.: 1,0 cm x 1,0 cm');
     case 'seloEstampa':return tx(k,'Entra depois de "com estampa"','ex.: de “figura de Buda” em uma das faces');
     case 'compMarca':return tx(k,'Marcação (entra depois de "com")','ex.: logotipo em baixo relevo de “caveira” em uma das faces')+(frCaps(m)?'':`<div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="compSulco" ${m.compSulco?'checked':''}> com sulco</label></div>`);
     case 'embQtd':return tx(k,'Nº de embalagens','ex.: 2','type="number" min="1" inputmode="numeric"');
-    case 'emb':case 'fech':case 'tampa':return camposEmb}
+    case 'emb2':return tx('emb2Outro','Nome da embalagem','ex.: caixa de sapato','autocomplete="off"')+`<div class="c6"><label>Gênero</label><select data-mi="${i}" data-mk="emb2Gen">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select></div>`;
+    case 'emb2Fech':return emb2FechHTML(m,i);
+    case 'emb2Insc':return tx(k,'Inscrições externas','várias: separe por vírgula','autocomplete="off"');
+    case 'emb':case 'fech':case 'tampa':return !pre?camposEmb:`<div class="c5"><label>${frTit(m,pre+'emb')}</label><select data-mi="${i}" data-mk="${pre}emb" data-rr>${opt([['','— escolha —'],...embsOps(e.emb).filter(o=>!['diversas','nenhuma'].includes(o[0]))],e.emb)}</select></div>`+embCamposHTML(m,i,e,pre)}
   return ''}
-const FR_OUTRA={qtd:'',estado:'',formando:'',compApres:'',compFormato:'',seloFormato:'',compConteudo:'',forma:'Outra…',haxForma:'Outra…',fech:'Outro…',tampa:'Outro…',vegNome:'Digitar…',seloDim:'Digitar…',seloEstampa:'Digitar…',compMarca:'Digitar…',embQtd:'Outro nº…'}; // vazio = sem o botão
+const FR_OUTRA={qtd:'',emb:'Outra…',estado:'',formando:'',compApres:'',compFormato:'',seloFormato:'',compConteudo:'',forma:'Outra…',haxForma:'Outra…',fech:'Outro…',tampa:'Outro…',vegNome:'Digitar…',seloDim:'Digitar…',seloEstampa:'Digitar…',compMarca:'Digitar…',embQtd:'Outro nº…',emb2:'Outra (digitar)…',emb2Fech:'Outro…',emb2Insc:'Digitar…',emb2Dev:''}; // vazio = sem o botão
 // k: parte aberta
-function frPainelHTML(m,i,k,camposEmb){if(!k)return '';const O=frOpcoes(m,k),v=frValor(m,k),varias=((m[k+'es']||[]).length>0),serve=(v===''||O.some(o=>o[0]===v))&&!varias;
-  const outra=k==='qtd'||frUI(m).outra===k||!serve||(k==='emb'&&frSup(m)!=='emb'),c=outra?frCampos(m,i,k,camposEmb):'',bo=FR_OUTRA[k]??'Outra ou mais de uma…';
-  const semSug=(v===''||['fech','formando'].includes(k))&&(m.visto?!frVisto(m,k):m.esc&&m.esc[k]); // ainda não escolhido: nenhum botão marcado
-  const bt=([x,t])=>{const on=x===v&&!varias&&!semSug&&!(outra&&k!=='qtd'&&v===''),p=(k==='embCor'||FR_TAMPA_COR.includes(k))&&COR_BT[x];
+function frPainelHTML(m,i,k,camposEmb){if(!k)return '';const [e,s,pre]=frE(m,k),O=frOpcoes(m,k),v=frValor(m,k),varias=((e[s+'es']||[]).length>0),serve=(v===''||O.some(o=>o[0]===v))&&!varias;
+  const outra=k==='qtd'||frUI(m).outra===k||!serve||(k==='emb'&&frSup(m)!=='emb'),c=outra?frCampos(m,i,k,camposEmb):'',bo=FR_OUTRA[s]??'Outra ou mais de uma…';
+  const semSug=(v===''||['fech','formando','emb2Dev'].includes(s))&&(m.visto?!frVisto(m,k)||(k==='emb2'&&!m.emb2):(pre&&s==='emb')||(k==='emb2'&&!m.emb2)||e.esc&&e.esc[s]); // ainda não escolhido: nenhum botão marcado
+  const bt=([x,t])=>{const on=x===v&&!varias&&!semSug&&!(outra&&k!=='qtd'&&v===''),p=(['embCor','emb2Cor'].includes(s)||FR_TAMPA_COR.includes(s))&&COR_BT[x];
     return `<button data-act="frv" data-mi="${i}" data-k="${k}" data-v="${esc(x)}" class="${p?'cor-bt':''}${on?' on':''}"${p?` style="background:${p[0]};color:${p[1]}"`:''}>${p&&on?'✓ ':''}${esc(t)}</button>`};
-  return `<div class="fr-p"><b>${k==='qtd'?frUn(m)?'Quantas unidades?':'Quantas porções?':k==='formando'?'Formando embalagem do tipo':k==='emb'&&resqDesc(m)?'Onde está o resquício?':frTit(m,k)}</b><div class="fr-ops">${O.map(bt).join('')}${outra||!bo?'':`<button data-act="froutra" data-mi="${i}" data-k="${k}">${bo}</button>`}</div>${c?`<div class="grid" style="margin-top:10px">${c}</div>`:''}${outra?`<div class="fr-ops" style="margin-top:10px"><button class="pri" data-act="frok" data-mi="${i}" data-k="${k}">${k==='qtd'?'Confirmar':'Próximo ›'}</button></div>`:''}</div>`}
-function frSeguir(m,k){const u=frUI(m);if(m.visto)m.visto[k]=1;if(m.esc)delete m.esc[k];u.outra='';const p=frPassos(m),j=p.indexOf(k),f=faltaVer(m);u.at=p.slice(j+1).concat(p.slice(0,j)).find(x=>f.includes(x))||''}
+  return `<div class="fr-p"><b>${k==='qtd'?frUn(m)?'Quantas unidades?':'Quantas porções?':s==='formando'?'Formando embalagem do tipo'+(umaEmb(m)?'':` (${frTit(m,pre+'emb')})`):k==='emb2Dev'?'Ao final, a embalagem secundária é':k==='emb'&&resqDesc(m)?'Onde está o resquício?':frTit(m,k)}</b><div class="fr-ops">${O.map(bt).join('')}${outra||!bo?'':`<button data-act="froutra" data-mi="${i}" data-k="${k}">${bo}</button>`}</div>${c?`<div class="grid" style="margin-top:10px">${c}</div>`:''}${outra?`<div class="fr-ops" style="margin-top:10px"><button class="pri" data-act="frok" data-mi="${i}" data-k="${k}">${k==='qtd'?'Confirmar':'Próximo ›'}</button></div>`:''}${(pre&&s==='emb')||(k==='emb2'&&m.emb2)?`<div class="fr-ops" style="margin-top:10px"><button class="danger" data-act="${pre?'delemb1':'fre2x'}" data-mi="${i}"${pre?` data-j="${pre.match(/\d+/)[0]}"`:''}>Remover esta embalagem</button></div>`:''}</div>`}
+function frSeguir(m,k){const u=frUI(m),[e,s]=frE(m,k);if(m.visto)m.visto[k]=1;if(e.esc)delete e.esc[s];u.outra='';const p=frTodos(m),j=p.indexOf(k),f=faltaVer(m);u.at=p.slice(j+1).concat(p.slice(0,j)).find(x=>f.includes(x))||''}
 const FR_DA_EMB=['embCor','fech','fechCor','formando','tampa',...FR_TAMPA_COR,'embQtd']; // partes que dependem da embalagem: trocou, confere de novo
-function frEscolher(m,k,v){
+const frTirarOutro=(m,re)=>Object.keys(m).filter(x=>re.test(x)).forEach(x=>delete m[x]);
+function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.visto[x]};
+  if(k==='emb2'){if(v==='__igual'){m.emb2Igual=true;const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';return}
+    if(m.emb2!==v||!m.visto||!m.visto.emb2){frLimparE2(m);m.emb2=v;m.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'}return frSeguir(m,k)} // devolução: a sugestão de sempre, a conferir
+  if(k==='emb2Fech'){if(m[k]!==v){delete m.emb2FechCor;delete m.emb2FechCores;frTirarOutro(m,/^_outro_emb2Fech/);jv('emb2FechCor')}m[k]=v;return frSeguir(m,k)}
+  if(pre&&s==='emb'){if(frValor(m,k)!==v){const j=+pre.match(/\d+/)[0];m.embs[j]={...novaEmb(''),...FR_EMB[+v][1]};frTirarOutro(m,RegExp(`^_outro_embs\\.${j}\\.`));FR_DA_EMB.forEach(x=>{if(x!=='embQtd')jv(pre+x)})}return frSeguir(m,k)}
   if(k==='qtd'){if(m.visto&&m.embQtd&&String(m.qtd)!==v)delete m.visto.embQtd;m.qtd=v}
   else if(k==='emb'){
     if(v==='obj'||v==='livre'){m.resqSup=v;if(v==='obj'){if(!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim())m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
       const u=frUI(m);u.at='emb';u.outra='emb';return} // abre os campos do objeto ou do texto
-    if(frValor(m,k)!==v){['embCores','fechCores','embs','divF','tampaChk'].forEach(x=>delete m[x]);Object.keys(m).filter(x=>/^_outro_(emb|fech|divF|tampa)/.test(x)).forEach(x=>delete m[x]);
+    if(frValor(m,k)!==v){['embCores','fechCores','divF','tampaChk'].forEach(x=>delete m[x]);frTirarOutro(m,/^_outro_(embCor|embLivre|fech|divF|tampa)/); // as outras embalagens ficam
       Object.assign(m,FR_EMB[+v][1]);if(resqDesc(m))m.resqSup='emb';m.esc={fech:1,formando:1};if(m.visto)FR_DA_EMB.forEach(x=>delete m.visto[x])}}
   else if(k==='compMarca'){m.compMarca='';m.compSulco=v==='sulco'}
   else if(k==='compConteudo')m.compConteudo=v==='sim';
   else if(k==='embQtd')m.embQtd=v==='cada'?String(frN(m)):'';
-  else if(k==='tampa'){if(frValor(m,k)===v)return frSeguir(m,k); // mesma opção: mantém a cor
-    if(m.visto)FR_TAMPA_COR.forEach(x=>delete m.visto[x]);Object.keys(m).filter(x=>/^(_outro_)?tampa/.test(x)).forEach(x=>delete m[x]);if(v){m.tampaChk=true;m.tampaTipo=v;if(v!=='aberto')m.tampaMat='plastico'}}
-  else{if(k==='fech')cigParaPapel(m);if(k==='fech'&&m.fech!==v&&m.visto)delete m.visto.fechCor;m[k]=v;delete m[k+'es'];Object.keys(m).filter(x=>x==='_outro_'+k||x.startsWith('_outro_'+k+'es.')).forEach(x=>delete m[x])}
+  else if(s==='tampa'){if(frValor(m,k)===v)return frSeguir(m,k); // mesma opção: mantém a cor
+    FR_TAMPA_COR.forEach(x=>jv(pre+x));frTirarOutro(e,/^tampa/);Object.keys(m).filter(x=>x.startsWith('_outro_'+pre+'tampa')).forEach(x=>delete m[x]);if(v){e.tampaChk=true;e.tampaTipo=v;if(v!=='aberto')e.tampaMat='plastico'}}
+  else{if(s==='fech')cigParaPapel(e);if(s==='fech'&&e.fech!==v)jv(pre+'fechCor');e[s]=v;delete e[s+'es'];Object.keys(m).filter(x=>x==='_outro_'+k||x.startsWith('_outro_'+k+'es.')).forEach(x=>delete m[x])}
   frSeguir(m,k)}
+function frLimparE2(m){['emb2Outro','emb2Gen','emb2Cor','emb2Cores','emb2Fech','emb2FechCor','emb2FechCores','emb2FechLivre','emb2Insc','emb2Dev'].forEach(x=>delete m[x]);frTirarOutro(m,/^_outro_emb2/);if(m.visto)Object.keys(m.visto).filter(x=>FR_E2.test(x)).forEach(x=>delete m.visto[x])}
+function maisUmaEmb(m){const j=(m.embs=m.embs||[]).push(novaEmb(''))-1;
+  if(m.visto){Object.keys(m.visto).filter(x=>x==='embQtd'||x.startsWith(`embs.${j}.`)).forEach(x=>delete m.visto[x])}
+  if(usaFrase(m)){const u=frUI(m);u.at=`embs.${j}.emb`;u.outra=''}}
+function menosUmaEmb(m,j){m.embs.splice(j,1);if(!m.embs.length)delete m.embs;frTirarOutro(m,/^_outro_embs\./);
+  if(m.visto){const v={};Object.keys(m.visto).forEach(k=>{const q=k.match(/^embs\.(\d+)\.(.+)$/);if(!q)v[k]=1;else if(+q[1]!==j)v[`embs.${+q[1]-(+q[1]>j)}.${q[2]}`]=1});m.visto=v}
+  if(fraseServe(m)){const u=frUI(m);u.at=faltaVer(m)[0]||'';u.outra=''}}
 // campo alterado pela tela comum (dentro de "Outra…"): conta como conferido
-function frMarcar(m,k){if(!m.visto)return;const b=k==='compSulco'?'compMarca':/^tampa\d?Cor/.test(k)?k.replace(/es\..*/,''):/^tampa/.test(k)?'tampa':k.replace(/^(tonalidade|embCor|fechCor|compCor|seloCor|mesTon)es\..*/,'$1');
+function frMarcar(m,k0){if(!m.visto)return;const [,k,pre]=frE(m,k0),b=k==='compSulco'?'compMarca':/^emb2(Outro|Gen)$/.test(k)?'emb2':k==='emb2FechLivre'?'emb2Fech':/^tampa\d?Cor/.test(k)?k.replace(/es\..*/,''):/^tampa/.test(k)?'tampa':k.replace(/^(tonalidade|embCor|fechCor|compCor|seloCor|mesTon|emb2Cor|emb2FechCor)es\..*/,'$1');
   if(k==='tipo'||k==='vegTipo'){m.visto=m.visto.qtd?{qtd:1}:{};delete fraseUI[m.id];return}
-  if(k==='emb')FR_DA_EMB.forEach(x=>delete m.visto[x]);
-  if(FR_TIT[b])m.visto[b]=1}
+  if(k==='emb')FR_DA_EMB.forEach(x=>{if(!pre||x!=='embQtd')delete m.visto[pre+x]});
+  if(FR_E2.test(k)&&!usaFrase(m)){Object.keys(FR_TIT).filter(x=>FR_E2.test(x)).forEach(x=>m.visto[x]=1);return} // todos os campos à vista
+  if(FR_TIT[b])m.visto[pre+b]=1}
 /* "Mais usadas": as descrições que mais se repetem nos últimos laudos do próprio perito neste aparelho, em botões acima da frase.
    Só a descrição: quantidade, massas, lacres, fotos e resultado nunca vêm junto. Para não abrir todos os laudos (com fotos) a cada vez,
    os campos já lidos ficam em 'descUsos', por laudo e data de alteração; não vão para o backup nem para o Drive. */
 const USO_CAMPOS=CAMPOS_MODELO.filter(k=>!/^(obj|pl[A-Z])|^(tipo|vegTipo|medida|descLivre|exame|exameLivre|exAdic|exPad|res)$/.test(k)),USO_LAUDOS=80;
 const Usos={l:{},ordem:[],marca:'',lendo:false,memo:{}};
 const usoGrupo=m=>[m.tipo,vegTipo(m),resquicio(m)?'r':''].join('|');
-function usoDoMaterial(m0){if(!['solido','vegetal','comprimido','microselo','liquido'].includes(m0.tipo)||m0.override||Object.keys(m0.esc||{}).length||(m0.visto&&frPassos(m0).some(k=>!frVisto(m0,k)))||(resquicio(m0)&&m0.resqSup==='obj'))return null; // descrição não terminada não conta
-  const m=clone({...m0,fotos:[]});if(m.formando===undefined)m.formando=m.trouxa?'trouxa':'';[m,...(m.embs||[])].forEach(e=>{cigParaPapel(e);e.tuboId=''});
+function usoDoMaterial(m0){if(!['solido','vegetal','comprimido','microselo','liquido'].includes(m0.tipo)||m0.override||faltaEmb(m0).length||(m0.visto&&frPassos(m0).some(k=>!frVisto(m0,k)))||(resquicio(m0)&&m0.resqSup==='obj'))return null; // descrição não terminada não conta
+  const m=clone({...m0,fotos:[]});if(m.formando===undefined)m.formando=m.trouxa?'trouxa':'';[m,...(m.embs||[])].forEach(e=>{cigParaPapel(e);e.tuboId='';delete e.esc});
   const c={};USO_CAMPOS.forEach(k=>{if(m[k]!==undefined)c[k]=m[k]});return{g:usoGrupo(m),c}}
 async function lerUsos(){if(!fraseOn()||Usos.lendo||!DB.db||ehComp())return;
   const L=indice.filter(x=>x.modo!=='complementar'&&x.id!==(caso&&caso.id)&&!deOutroPerito(x)).sort((a,b)=>(b.atualizadoEm||0)-(a.atualizadoEm||0)).slice(0,USO_LAUDOS),marca=L.map(x=>x.id+x.atualizadoEm).join();
@@ -2297,7 +2355,7 @@ function usosDe(m){const g=usoGrupo(m);if(Usos.memo[g])return Usos.memo[g];const
   return Usos.memo[g]=[...M.values()].filter(x=>x.n>1).sort((a,b)=>b.n-a.n).slice(0,3)}
 // resumo do botão: as partes da frase, sem as palavras de ligação
 function usoResumo(m,u){const P=[];
-  frPartes(usoMaterial(m,u)).forEach(([k,t])=>{if(!k||k==='qtd')return;t=t.replace(/^(de tonalidades? |na forma de |em estado |com características de |(envolt|acondicionad|adicionad)[ao]s? em |formando embalagem (do tipo |de formato )|fechad[ao]s? por |de formato |formato |de cor(es)? (predominantes? )?)/,'');
+  frPartes(usoMaterial(m,u)).forEach(([k,t])=>{if(!k||k==='qtd')return;k=k.replace(/^embs\.\d+\./,'');t=t.replace(/^(de tonalidades? |na forma de |em estado |com características de |(envolt|acondicionad|adicionad)[ao]s? em |formando embalagem (do tipo |de formato )|fechad[ao]s? por |de formato |formato |de cor(es)? (predominantes? )?)/,'');
     if(P.length&&/^(emb|fech|tampa\d?)Cor$/.test(k))P[P.length-1]+=/^transp/.test(t)?' '+t:` (${t})`;else P.push(t)});return P.join(' · ')}
 // some quando o perito já começou a conferir a descrição
 function frUsosHTML(m,i){if(!m.visto||Object.keys(m.visto).some(k=>k!=='qtd'))return '';const U=usosDe(m);
@@ -2370,10 +2428,10 @@ function itemHTML(m,i){
   if(rq&&sup==='livre')emb+=`<div class="c12"><label>Suporte (texto livre, entra depois da vírgula)</label><input data-mi="${i}" data-mk="resqSupLivre" value="${esc(m.resqSupLivre)}" placeholder="ex.: aderido às paredes internas de 01 (um) recipiente plástico"></div>`;
   if(!comp&&!ehObj(m)&&!ehResqObj(m)&&!(rq&&sup!=='emb')){
   // "+ embalagem" logo após a última caixa de escolha da embalagem (como o "+ cor")
-  const maisEmb=aceitaEmbs(m),ex=maisEmb?m.embs||[]:[],btEmb=(j,cls)=>maisEmb&&j===ex.length?`<div class="${cls}" style="align-self:end"><button class="sm" data-act="addemb" data-mi="${i}" title="Adicionar outro tipo de embalagem" style="white-space:nowrap">+ embalagem</button></div>`:'';
+  const maisEmb=aceitaEmbs(m)&&!fr,ex=maisEmb?m.embs||[]:[],btEmb=(j,cls)=>maisEmb&&j===ex.length?`<div class="${cls}" style="align-self:end"><button class="sm" data-act="addemb" data-mi="${i}" title="Adicionar outro tipo de embalagem" style="white-space:nowrap">+ embalagem</button></div>`:'';
   emb+=btEmb(0,'c12')+embCamposHTML(m,i,m);
   ex.forEach((x,j)=>{emb+=`<div class="c12" style="border-top:1px dashed var(--line);padding-top:8px;margin-top:4px"><label>${j+2}ª embalagem <button class="sm danger" data-act="delemb1" data-mi="${i}" data-j="${j}" title="Remover esta embalagem" style="padding:0 6px">✕</button></label><select data-mi="${i}" data-mk="embs.${j}.emb" data-rr>${opt([['','— escolha —'],...embsOps(x.emb).filter(o=>!['diversas','nenhuma'].includes(o[0]))],x.emb)}</select></div>`+btEmb(j+1,'c12')+embCamposHTML(m,i,x,`embs.${j}.`)});
-  if((ehCompr(m)||ehSelo(m))&&(EMB_CONTAVEL.includes(m.emb)||ex.length))emb+=mk('embQtd','Nº de embalagens','c3','type="number" min="1" inputmode="numeric" placeholder="'+(ex.length+1)+'"')
+  if((ehCompr(m)||ehSelo(m))&&(EMB_CONTAVEL.includes(m.emb)||ex.length)&&(!fr||umaEmb(m)))emb+=mk('embQtd','Nº de embalagens','c3','type="number" min="1" inputmode="numeric" placeholder="'+(ex.length+1)+'"')
     +`<div class="c12 hint">Nº de embalagens: ${ex.length?'vazio = uma de cada tipo':'vazio ou 1 = todos na mesma embalagem'}; igual à Qtd = um em cada (“individualmente”).</div>`;
   }
   const massaSec=ehObj(m)?'':comp?`<div class="sec">Alíquotas (tubos plásticos cônicos) e massa recebida (g)</div>
@@ -2432,8 +2490,8 @@ function itemHTML(m,i){
          <div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div></div>`;
   const exAdHTML=comp?'':`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${esc(x.id)}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`;
   // "Mais opções" abre sozinho quando alguma delas está em uso
-  const usoMais=fr&&!!(m.emb2||m.emb2Igual||m.semExame||exPad(m).length||m.unid==='kg'||m.tipoMassa==='Líquida'||rq);
-  const descHTML=fr?`<div class="c12">${frVegHTML(m,i)}<div id="frus${i}">${frUsosHTML(m,i)}</div><div class="frase" id="fra${i}">${fraseHTML(m,i)}</div><div class="fr-fora" id="fraf${i}">${frForaHTML(m,i)}</div>${frPainelHTML(m,i,frAtual(m),emb)}
+  const usoMais=fr&&!!(m.semExame||exPad(m).length||m.unid==='kg'||m.tipoMassa==='Líquida'||rq);
+  const descHTML=fr?`<div class="c12">${frVegHTML(m,i)}<div id="frus${i}">${frUsosHTML(m,i)}</div><div class="frase" id="fra${i}">${fraseHTML(m,i)}</div><div class="fr-fora" id="fraf${i}">${frForaHTML(m,i)}</div>${FR_E2.test(frAtual(m))?'':frPainelHTML(m,i,frAtual(m),emb)}${frE2HTML(m,i)}
          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><button class="sm" data-act="frtodos" data-mi="${i}">Ver todos os campos</button><span id="frav${i}">${frAviso(m)}</span></div></div>`
     :`${fraseServe(m)?`<div class="c12"><button class="sm" data-act="frvolta" data-mi="${i}">Voltar à frase</button></div>`:''}${desc}${emb}
        <div class="c12"><div class="gen" id="gen${i}">${esc(textoMaterial(m))}</div>
@@ -2444,7 +2502,7 @@ function itemHTML(m,i){
        <div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="override" data-rr> editar texto manualmente</label></div>
        ${ehSelo(m)||liqVol(m)||rq?'':`<div class="c4"><label>Unidade da massa</label><select data-mi="${i}" data-mk="unid" data-rr>${opt([['g','Gramas (g)'],['kg','Quilogramas (kg)']],m.unid)}</select>${m.unid==='kg'?balKgItemHTML():''}</div>
        ${sel('tipoMassa','Tipo de massa','c4',['Bruta','Líquida','Resquício'])}`}
-       ${emb2HTML(m,i)}${semExHTML}${semEx(m)?semExDados:''}${m.semExame?'':`<div class="c12">${exAdHTML}</div>`}</div></details>`:'';
+       ${semExHTML}${semEx(m)?semExDados:''}${m.semExame?'':`<div class="c12">${exAdHTML}</div>`}</div></details>`:'';
   return `<div class="item ${i===itemAtivo?'active':''}" data-item="${i}">
    <div class="item-h"><span class="letra">${L}</span>
      <select data-mi="${i}" data-mk="tipo" data-rr>${opt([['solido','Pó / pedra / sólido'],['vegetal','Material vegetal'],['mesclado','Mesclado (maconha + cocaína)'],['comprimido','Comprimido / cápsula'],['microselo','Microselo / papel impregnado'],['liquido','Líquido'],['objeto','Objeto (sem exame)'],['resqobj','Resquício em objeto (descrição genérica)'],...(comp&&m.tipo!=='planta'?[]:[['planta','Planta de maconha (in natura)']]),['livre','Descrição livre']],ehMescl(m)?'mesclado':m.tipo)}</select>
@@ -2524,14 +2582,15 @@ function emb2FechHTML(m,i){const sel=(k,lab,cls,arr)=>`<div class="${cls}"><labe
   return h}
 // devolução: último campo da embalagem secundária
 const emb2DevHTML=(m,i)=>`<div class="c6"><label>Ao final, a embalagem secundária é</label><select data-mi="${i}" data-mk="emb2Dev" data-rr>${opt([['sim','devolvida com o laudo'],['nao','não devolvida (não citada no item 8)']],m.emb2Dev||'')}</select></div>`;
+function emb2FotosHTML(m,i){const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
+  return `<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb">${fotoMini(f)}<button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
+    <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`}
 function emb2HTML(m,i){const igual=i>0&&m.emb2Igual,op=m.emb2==='outro';
   const chk=i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="emb2Igual" data-rr ${igual?'checked':''}> mesma embalagem secundária do item anterior</label>`:'';
   if(igual)return`<div class="c12"><label>Embalagem secundária <small style="font-weight:400">(opcional)</small></label>${chk}<div class="hint">Dados e foto da embalagem: ficam no primeiro item dela.</div></div>`;
-  const F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id);
   return`<div class="c6"><label>Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small></label><select data-mi="${i}" data-mk="emb2" data-rr>${opt([['','— nenhuma —'],...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
     ${op?`<input data-mi="${i}" data-mk="emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}</div>
-    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+`<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb">${fotoMini(f)}<button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
-    <div class="drop" data-drop="E${i}" style="min-height:0;padding:8px">🎒 Foto da embalagem secundária${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="E${i}"><input type="file" accept="image/*" capture="environment" hidden data-cam="E${i}"></div></div>`+emb2DevHTML(m,i):''}`}
+    ${m.emb2?coresHTML(m,i,'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m,i)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+emb2FotosHTML(m,i)+emb2DevHTML(m,i):''}`}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
 function fotosLacreHTML(m,i){migrarFotosLacre(caso); // vale para todos os tipos, inclusive "Objeto (sem exame)"
@@ -2562,7 +2621,8 @@ function aplicarModelo(m,mod){if(m.visto){const q=m.visto.qtd;m.visto={};Object.
   const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});['tonalidadees','compCores','tampaChk','embs','divF'].forEach(k=>{if(!(k in c))delete m[k]});(m.embs||[]).forEach(e=>{e.tuboId=''});if(!c.constituicao)m.constituicao=CONSTIT;
   if(!('fech' in c))m.fech='no_plastico';delete m.esc;(m.embs||[]).forEach(e=>delete e.esc);
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';[m,...(m.embs||[])].forEach(cigParaPapel);m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
-  if(ehLiq(m))m.unid=m.medida==='massa'?(['g','kg'].includes(m.unid)?m.unid:'g'):(['mL','L'].includes(m.unid)?m.unid:'mL')}
+  if(ehLiq(m))m.unid=m.medida==='massa'?(['g','kg'].includes(m.unid)?m.unid:'g'):(['mL','L'].includes(m.unid)?m.unid:'mL');
+  if(m.visto&&(m.embs||[]).length)frPassos(m).forEach(k=>{if(k!=='qtd')m.visto[k]=1})}
 const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
 function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não passam de um tipo para outro
   if(!['solido','vegetal','livre'].includes(m.tipo))delete m.embs; // nos outros tipos a embalagem também é trocada abaixo
@@ -2761,9 +2821,11 @@ F.addEventListener('click',async e=>{
     case 'fruso':usarDescricao(M[i],+b.dataset.j);break;
     case 'frv':frEscolher(M[i],b.dataset.k,b.dataset.v);break;
     case 'frok':frSeguir(M[i],b.dataset.k);break;
-    case 'froutra':frUI(M[i]).outra=b.dataset.k;renderItens();return;
+    case 'froutra':{const m=M[i];frUI(m).outra=b.dataset.k;if(b.dataset.k!=='emb2'){renderItens();return}
+      if(m.emb2!=='outro'){frLimparE2(m);m.emb2='outro';m.emb2Dev='sim'}break}
+    case 'fre2x':{const m=M[i];if(m.emb2Igual)m.emb2Igual=false;else{frLimparE2(m);m.emb2=''}const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';break}
     case 'frsubs':frUI(M[i]).subs=true;renderItens();return;
-    case 'frtodos':frUI(M[i]).todos=true;if(M[i].visto)frPassos(M[i]).forEach(k=>{if(k!=='fech'&&k!=='formando')M[i].visto[k]=1});break; // com todos os campos à vista, vale como conferido; o fechamento e o tipo, só ao escolher
+    case 'frtodos':frUI(M[i]).todos=true;if(M[i].visto)frPassos(M[i]).forEach(k=>{if(!/(^|\.)(fech|formando)$/.test(k)&&(!k.startsWith('embs.')||frE(M[i],k)[0].emb))M[i].visto[k]=1});break; // com todos os campos à vista, vale como conferido; o fechamento e o tipo, só ao escolher
     case 'frvolta':frUI(M[i]).todos=false;renderItens();return;
     case 'abriritem':abrirItem(i);atualizarPreview();return;
     case 'add':{const n=novoMaterial();if(ehComp())n.tipoMassa='Líquida';M.push(n)}itemAtivo=M.length-1;break;
@@ -2776,8 +2838,8 @@ F.addEventListener('click',async e=>{
     case 'usarlacre':{const x=M[+b.dataset.j],m=M[i];if(!x||!m)return; // toca de novo no lacre já usado: limpa
       if(chaveLacre(m)===chaveLacre(x)){m.lacre='';m.fitaLacre=''}else{m.lacre=x.lacre;m.fitaLacre=x.fitaLacre||''}break}
     case 'balkg':caso.balancaKg=b.dataset.b;_balSig='';break; // refaz também o campo do início dos itens
-    case 'addemb':{const m=M[i];(m.embs=m.embs||[]).push(novaEmb(''));break}
-    case 'delemb1':{const m=M[i];m.embs.splice(+b.dataset.j,1);Object.keys(m).filter(k=>k.startsWith('_outro_embs.')).forEach(k=>delete m[k]);break}
+    case 'addemb':maisUmaEmb(M[i]);break;
+    case 'delemb1':menosUmaEmb(M[i],+b.dataset.j);break;
     case 'adddivf':M[i].divF.push({t:''});break;
     case 'deldivf':{const m=M[i];m.divF.splice(+b.dataset.j,1);Object.keys(m).filter(k=>k.startsWith('_outro_divF.')).forEach(k=>delete m[k]);break}
     case 'addtampa':{const m=b.dataset.p?valMk(M[i],b.dataset.p):M[i];m.tampaN=Math.min(3,nTampas(m)+1);break}
