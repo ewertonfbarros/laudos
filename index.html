@@ -710,7 +710,7 @@ function ligarFrase(v){_frase=!!v;try{v?localStorage.setItem('laudos.frase','1')
 // Nenhum resultado vem marcado (nem ao escolher o tipo do material): quem marca é o perito, e sem marcação há pendência.
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'no_plastico',fechCor:'',trouxa:true,formando:'trouxa',envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
-  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'',exameLivre:'',res:{},fotos:[],...(fraseOn()?{visto:{}}:{})}}
+  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'',exameLivre:'',res:{},fotos:[],...(fraseOn()?{visto:{},fech:'nenhum',formando:''}:{})}} // teste ligado: fechamento e tipo (trouxa, tablete) começam em branco
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
   investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',lacreEncComp:'',protComp:'',encData:'',encHora:'',
@@ -1801,7 +1801,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
     else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
-    else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)sel.add(`#fra${i}`)}
+    else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[`#fra${i}`]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
     else if((m=w.match(/^Material (\w+): resultados iguais em todas/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .div-al`)}
     else if((m=w.match(/^Material (\w+): descreva o objeto/))){mat(m[1],'objOutro');mat(m[1],'descLivre')}
     else if((m=w.match(/^Alíquota ([A-Z]+)(\d*): massa/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-mi="${i}"][data-ai="${m[2]?+m[2]-1:0}"][data-af="massa"]`)}
@@ -2077,25 +2077,25 @@ function embCamposHTML(M,i,m,pre=''){let h='';
   return h}
 /* ===== Descrição por frase (em teste) =====
    A frase é sempre a que o app gera (textoGerado): aqui ela só é dividida em partes tocáveis, sem mudar o texto. */
-const FR_TIT={qtd:'Quantidade',tonalidade:'Tonalidade',forma:'Forma',estado:'Estado',emb:'Embalagem',embCor:'Cor da embalagem',fech:'Fechamento',fechCor:'Cor da linha'};
+const FR_TIT={qtd:'Quantidade',tonalidade:'Tonalidade',forma:'Forma',estado:'Estado',emb:'Embalagem',embCor:'Cor da embalagem',fech:'Fechamento',fechCor:'Cor da linha',formando:'Tipo (trouxa, tablete)'};
 const FR_COR=['trouxa','fita','ziplock','semtampa','cigarro','frasco','garrafa','pote','recipiente'];
 const FR_EMB=[
-  ['Trouxa plástica',{emb:'trouxa',envMat:'plastico',embCor:'transparente',fech:'no_plastico',formando:'trouxa',trouxa:true}],
-  ['Trouxa de papel',{emb:'trouxa',envMat:'papel',embCor:'branca',fech:'dobradura',formando:'',trouxa:false}],
+  ['Plástico',{emb:'trouxa',envMat:'plastico',embCor:'transparente',fech:'nenhum',formando:'',trouxa:false}],
+  ['Papel',{emb:'trouxa',envMat:'papel',embCor:'branca',fech:'nenhum',formando:'',trouxa:false}],
   ['Ziplock',{emb:'ziplock',embCor:'transparente'}],
-  ['Tablete (fita)',{emb:'fita',embCor:'marrom',formando:'tablete'}],
+  ['Fita adesiva',{emb:'fita',embCor:'marrom',formando:''}],
   ['Cigarro',{emb:'cigarro',embCor:'branca',cigTipo:'cigarro artesanal'}],
   ['Cigarro parcialmente comburido',{emb:'cigarro',embCor:'branca',cigTipo:'cigarro parcialmente comburido'}],
   ['Tubo cônico',{emb:'tubo'}],['Sem envoltório',{emb:'sem'}]];
 const FR_OPS={forma:FORMAS_MAIS,estado:['descompactado','compactado','prensado',['','(não informar)']],
-  fech:FECHS.filter(x=>!['livre','nenhum'].includes(x[0])),fechCor:['branca','vermelha','preta','azul','verde','amarela']};
+  fech:[...FECHS.filter(x=>!['livre','nenhum'].includes(x[0])),['nenhum','(não informar)']],formando:[...FORMANDO.slice(1),FORMANDO[0]],fechCor:['branca','vermelha','preta','azul','verde','amarela']};
 const fraseUI={}; // situação da tela por material (parte aberta, "Mais opções"…); não é gravada
 const frUI=m=>fraseUI[m.id]=fraseUI[m.id]||{};
 const fraseServe=m=>fraseOn()&&!ehComp()&&(m.tipo==='solido'||(m.tipo==='vegetal'&&!vegTipo(m)))&&!resquicio(m)&&!m.override;
 const usaFrase=m=>fraseServe(m)&&!frUI(m).todos;
 const umaEmb=m=>embsDe(m).length<2&&!(aceitaEmbs(m)&&(m.embs||[]).length);
 function frPassos(m){const p=['qtd','tonalidade',m.tipo==='vegetal'?'estado':'forma','emb'];
-  if(umaEmb(m)){if(FR_COR.includes(m.emb))p.push('embCor');if(m.emb==='trouxa'){p.push('fech');if(m.fech==='linha')p.push('fechCor')}}
+  if(umaEmb(m)){if(FR_COR.includes(m.emb))p.push('embCor');if(m.emb==='trouxa'){p.push('fech');if(m.fech==='linha')p.push('fechCor')}if(['trouxa','fita'].includes(m.emb))p.push('formando')}
   return p}
 const faltaVer=m=>fraseServe(m)&&m.visto?frPassos(m).filter(k=>!m.visto[k]):[];
 const frAtual=m=>{const u=frUI(m);if(u.at===undefined)u.at=faltaVer(m)[0]||'';return u.at&&frPassos(m).includes(u.at)?u.at:''};
@@ -2107,7 +2107,8 @@ function frPartes(m){const txt=textoGerado(m),n=Math.max(1,parseInt(m.qtd)||1),A
     else{A.push(['emb',e.slice(0,ic).trim()],['embCor',cor]);
       if(m.emb==='trouxa'&&m.fech!=='nenhum'){const f=e.slice(ic+cor.length).replace(/^, /,'').split(', formando ')[0];
         const fc=m.fech==='linha'?corTxt(coresDe(m,'fechCor'),n>1?2:1,false)||'de cor ___':'',k=fc?f.lastIndexOf(fc):-1;
-        if(k>0)A.push(['fech',f.slice(0,k).trim()],['fechCor',fc]);else if(f)A.push(['fech',f])}}}
+        if(k>0)A.push(['fech',f.slice(0,k).trim()],['fechCor',fc]);else if(f)A.push(['fech',f])}
+      const t=e.indexOf('formando ');if(t>0&&['trouxa','fita'].includes(m.emb))A.push(['formando',e.slice(t)])}}
   const P=[];let pos=0;
   A.forEach(([k,t])=>{const j=t?txt.indexOf(t,pos):-1;if(j<0)return;if(j>pos)P.push(['',txt.slice(pos,j)]);P.push([k,t]);pos=j+t.length});
   if(pos<txt.length)P.push(['',txt.slice(pos)]);return P}
@@ -2120,8 +2121,8 @@ function frOpcoes(m,k){if(k==='qtd')return [1,2,3,4,5,6,8,10,15,20].map(n=>[Stri
   if(k==='emb')return FR_EMB.map((x,j)=>[String(j),x[0]]);
   if(k==='embCor')return (m.emb==='cigarro'||(m.emb==='trouxa'&&m.envMat==='papel')?['branca','marrom','bege','azul']:m.emb==='fita'?['marrom','transparente','preta','amarela','azul']:['transparente','branca','preta','azul','verde','vermelha','amarela','rosa']).map(x=>[x,x]);
   return FR_OPS[k].map(x=>Array.isArray(x)?x:[x,x])}
-const frValor=(m,k)=>k==='emb'?String(FR_EMB.findIndex(([,o])=>umaEmb(m)&&o.emb===m.emb&&(o.emb!=='trouxa'||(o.envMat===(m.envMat||'plastico')&&o.formando===(m.formando!==undefined?m.formando:(m.trouxa?'trouxa':''))))&&(o.emb!=='fita'||o.formando===m.formando)&&(o.emb!=='cigarro'||o.cigTipo===(m.cigTipo||'cigarro artesanal'))))
-  :k==='embCor'&&m.emb==='cigarro'&&m.embCor==='transparente'?'branca':String(m[k]??'');
+const frValor=(m,k)=>k==='emb'?String(FR_EMB.findIndex(([,o])=>umaEmb(m)&&o.emb===m.emb&&(o.emb!=='trouxa'||o.envMat===(m.envMat||'plastico'))&&(o.emb!=='cigarro'||o.cigTipo===(m.cigTipo||'cigarro artesanal'))))
+  :k==='formando'?(m.formando!==undefined?m.formando:m.trouxa?'trouxa':''):k==='embCor'&&m.emb==='cigarro'&&m.embCor==='transparente'?'branca':String(m[k]??'');
 // k: parte aberta · camposEmb: os campos de embalagem da tela comum
 function frPainelHTML(m,i,k,camposEmb){if(!k)return '';const O=frOpcoes(m,k),v=frValor(m,k),varias=((m[k+'es']||[]).length>0),serve=O.some(o=>o[0]===v)&&!varias;
   const outra=k==='qtd'||frUI(m).outra===k||!serve;let c='';
@@ -2130,18 +2131,23 @@ function frPainelHTML(m,i,k,camposEmb){if(!k)return '';const O=frOpcoes(m,k),v=f
     else if(k==='forma')c=selListaHTML(m,i,k,'Forma','c6',FORMAS,FORMAS_MAIS);
     else if(k==='embCor'||k==='fechCor')c=coresHTML(m,i,k,FR_TIT[k],'c6');
     else c=k==='estado'?'':camposEmb}
-  return `<div class="fr-p"><b>${k==='qtd'?'Quantas porções?':FR_TIT[k]}</b><div class="fr-ops">${O.map(([x,t])=>`<button data-act="frv" data-mi="${i}" data-k="${k}" data-v="${esc(x)}" class="${x===v&&!varias?'on':''}">${esc(t)}</button>`).join('')}${outra||k==='estado'?'':`<button data-act="froutra" data-mi="${i}" data-k="${k}">${k==='forma'?'Outra…':k==='fech'?'Outro…':'Outra ou mais de uma…'}</button>`}</div>${c?`<div class="grid" style="margin-top:10px">${c}</div>`:''}${outra?`<div class="fr-ops" style="margin-top:10px"><button class="pri" data-act="frok" data-mi="${i}" data-k="${k}">${k==='qtd'?'Confirmar':'Próximo ›'}</button></div>`:''}</div>`}
+  const semSug=['fech','formando'].includes(k)&&m.visto&&!m.visto[k]; // ainda não escolhido: nenhum botão marcado
+  return `<div class="fr-p"><b>${k==='qtd'?'Quantas porções?':k==='formando'?'Formando embalagem do tipo':FR_TIT[k]}</b><div class="fr-ops">${O.map(([x,t])=>`<button data-act="frv" data-mi="${i}" data-k="${k}" data-v="${esc(x)}" class="${x===v&&!varias&&!semSug?'on':''}">${esc(t)}</button>`).join('')}${outra||k==='estado'||k==='formando'?'':`<button data-act="froutra" data-mi="${i}" data-k="${k}">${k==='forma'?'Outra…':k==='fech'?'Outro…':'Outra ou mais de uma…'}</button>`}</div>${c?`<div class="grid" style="margin-top:10px">${c}</div>`:''}${outra?`<div class="fr-ops" style="margin-top:10px"><button class="pri" data-act="frok" data-mi="${i}" data-k="${k}">${k==='qtd'?'Confirmar':'Próximo ›'}</button></div>`:''}</div>`}
 function frSeguir(m,k){const u=frUI(m);if(m.visto)m.visto[k]=1;u.outra='';const p=frPassos(m),j=p.indexOf(k),f=faltaVer(m);u.at=p.slice(j+1).concat(p.slice(0,j)).find(x=>f.includes(x))||''}
 function frEscolher(m,k,v){if(k==='qtd')m.qtd=v;
   else if(k==='emb'){if(frValor(m,k)!==v){['embCores','fechCores','embs','divF'].forEach(x=>delete m[x]);Object.keys(m).filter(x=>/^_outro_(emb|fech|divF)/.test(x)).forEach(x=>delete m[x]);
-      Object.assign(m,FR_EMB[+v][1]);if(m.visto)['embCor','fech','fechCor'].forEach(x=>delete m.visto[x])}}
+      Object.assign(m,FR_EMB[+v][1]);if(m.visto)['embCor','fech','fechCor','formando'].forEach(x=>delete m.visto[x])}}
   else{if(k==='fech'&&m.fech!==v&&m.visto)delete m.visto.fechCor;m[k]=v;delete m[k+'es'];Object.keys(m).filter(x=>x==='_outro_'+k||x.startsWith('_outro_'+k+'es.')).forEach(x=>delete m[x])}
   frSeguir(m,k)}
 // campo alterado pela tela comum (dentro de "Outra…"): conta como conferido
 function frMarcar(m,k){if(!m.visto)return;const b=k.replace(/^(tonalidade|embCor|fechCor)es\..*/,'$1');
   if(k==='tipo'||k==='vegTipo'){m.visto=m.visto.qtd?{qtd:1}:{};delete fraseUI[m.id];return}
-  if(k==='emb')['embCor','fech','fechCor'].forEach(x=>delete m.visto[x]);
+  if(k==='emb')['embCor','fech','fechCor','formando'].forEach(x=>delete m.visto[x]);
   if(FR_TIT[b])m.visto[b]=1}
+// Fora da frase (haxixe, resquício, texto livre…) o fechamento não escolhido volta ao padrão da tela comum; dentro dela, fica em branco
+function frPadrao(m){if(!m.visto||m.visto.fech||m.visto.formando)return;const f=fraseServe(m);
+  if(f&&m.fech==='no_plastico'&&m.formando==='trouxa'){m.fech='nenhum';m.formando=''}
+  else if(!f&&m.fech==='nenhum'&&!m.formando){m.fech='no_plastico';if(m.emb!=='fita')m.formando='trouxa'}}
 function abrirItem(i){itemAtivo=i;renderItens();const e=F.querySelector(`[data-item="${i}"]`);if(e)F.scrollTop+=e.getBoundingClientRect().top-F.getBoundingClientRect().top-(CELULAR.matches?78:60)}
 const itemRecolhidoHTML=(m,i)=>`<div class="item feito" data-item="${i}"><button data-act="abriritem" data-mi="${i}" title="Abrir este material"><span class="letra">${letra(i)}</span><span class="r"><span class="t">${esc(textoMaterial(m,letra(i)))}</span><small>${esc(matFixoTxt(m))}</small></span></button></div>`;
 function itemHTML(m,i){
@@ -2394,6 +2400,7 @@ const tipoMenu=m=>ehMescl(m)?'mesclado':m.tipo;
 function modelosDoTipo(m){const t=tipoMenu(m);return t==='solido'||t==='vegetal'?cfg.modelos.filter(x=>!x.c.tipo||tipoMenu(x.c)===t):cfg.modelos}
 function aplicarModelo(m,mod){if(m.visto){const q=m.visto.qtd;m.visto={};Object.keys(FR_TIT).forEach(k=>{if(k!=='qtd'||q)m.visto[k]=1});delete fraseUI[m.id]} // modelo escolhido pelo perito: só falta conferir a quantidade
   const c=clone(mod.c);CAMPOS_MODELO.forEach(k=>{if(k in c)m[k]=c[k]});['tonalidadees','compCores','tampaChk','embs','divF'].forEach(k=>{if(!(k in c))delete m[k]});(m.embs||[]).forEach(e=>{e.tuboId=''});if(!c.constituicao)m.constituicao=CONSTIT;
+  if(m.visto&&!('fech' in c))m.fech='no_plastico';
   if(!('formando' in c))m.formando=c.trouxa===false?'':'trouxa';if(!('envMat' in c))m.envMat='plastico';if(!('cigTipo' in c))m.cigTipo='cigarro artesanal';m.override=false;if(ehComp()&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';
   if(ehLiq(m))m.unid=m.medida==='massa'?(['g','kg'].includes(m.unid)?m.unid:'g'):(['mL','L'].includes(m.unid)?m.unid:'mL')}
 const massaPadrao=()=>ehComp()?'Líquida':'Bruta'; // exames complementares: massa líquida por padrão
@@ -2490,7 +2497,7 @@ function onEdit(e){
       const sP=cfg.lacreSigla||'',sC=cfg.lacreSiglaComp||'POLITEC';
       if(v==='complementar'&&(!caso.lacreSigla||caso.lacreSigla===sP))caso.lacreSigla=sC;
       else if(v!=='complementar'&&(!caso.lacreSigla||caso.lacreSigla===sC))caso.lacreSigla=sP;
-      caso.materiais.forEach(m=>{aliqsDe(m);if(v==='complementar'&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida'});renderForm()}
+      caso.materiais.forEach(m=>{aliqsDe(m);if(v==='complementar'&&m.tipoMassa==='Bruta')m.tipoMassa='Líquida';else if(v!=='complementar'&&fraseServe(m)&&m.visto&&m.tipoMassa==='Líquida'&&!m.massa)m.tipoMassa='Bruta'});renderForm()}
     if(el.dataset.k==='orgao'&&caso._orgaoRaw&&e.type==='change'&&v.trim()){cfg.orgaoMap=cfg.orgaoMap||{};cfg.orgaoMap[caso._orgaoRaw]=v.trim();salvarCfg()} // aprende a forma preferida do órgão
     alterado();return}
   if(el.dataset.mk){
@@ -2529,6 +2536,7 @@ function onEdit(e){
     if(k==='tipo'&&e.type==='change'){aoMudarTipo(m);if(virouMescl){m.vegTipo='mescl';aoMudarVegTipo(m)}}
     if(k==='tipo'&&!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint} // NBOMe/droga sintética: só microselos, comprimidos e pó
     if((k==='tipoMassa'||k==='resqChk')&&!aceitaSolv(m)&&m.res)cfg.subs.filter(s=>s.solvente).forEach(s=>{delete m.res[s.id];if(m.prelim)delete m.prelim[s.id]}); // deixou de ser resquício: tira os solventes
+    if(['tipo','vegTipo','resqChk','tipoMassa'].includes(k)&&e.type==='change'){frPadrao(m);if(fraseServe(m)&&m.visto&&!m.tipoMassa)m.tipoMassa='Bruta'}
     if(k==='override'&&v&&!m.textoManual.trim())m.textoManual=ehObj(m)?textoObjeto(m):ehComp()?textoComplementar(m):textoGerado(m);
     if(el.dataset.rr!==undefined&&e.type==='change'){renderItens()}
     else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m);const mx=$('#mx'+i);if(mx)mx.innerHTML=massaHint(m)}
@@ -2587,7 +2595,7 @@ F.addEventListener('click',async e=>{
     case 'frok':frSeguir(M[i],b.dataset.k);break;
     case 'froutra':frUI(M[i]).outra=b.dataset.k;renderItens();return;
     case 'frsubs':frUI(M[i]).subs=true;renderItens();return;
-    case 'frtodos':frUI(M[i]).todos=true;if(M[i].visto)frPassos(M[i]).forEach(k=>M[i].visto[k]=1);break; // com todos os campos à vista, vale como conferido
+    case 'frtodos':frUI(M[i]).todos=true;if(M[i].visto)frPassos(M[i]).forEach(k=>{if(k!=='fech'&&k!=='formando')M[i].visto[k]=1});break; // com todos os campos à vista, vale como conferido; o fechamento e o tipo, só ao escolher
     case 'frvolta':frUI(M[i]).todos=false;renderItens();return;
     case 'abriritem':abrirItem(i);atualizarPreview();return;
     case 'add':{const n=novoMaterial();if(ehComp())n.tipoMassa='Líquida';M.push(n)}itemAtivo=M.length-1;break;
