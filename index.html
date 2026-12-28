@@ -1982,7 +1982,7 @@ function identMontar(){const G=$('#idC'),L=document.createElement('div');L.id='i
 function identSeguir(g){const j=IDENT.findIndex(x=>x[0]===g),n=IDENT.slice(j+1).find(x=>x[4]()&&$(`#idR [data-hg="${x[0]}"]`));histAt=n?n[0]:'';histVer();atualizarPreviewAgora();identFoco()}
 const identFoco=()=>{const e=$(`#idR .hist-g:not([hidden]) input`);if(e)e.focus({preventScroll:true})};
 function identTexto(){IDENT.forEach(([g,,t,v])=>{const b=$(`#idR .hist-l[data-hg="${g}"]`);if(b)b.innerHTML=`<b>${t}: </b>${esc(v())}`})}
-function histMontar(){const G=$('#histC');if(!fraseOn()||!G)return;if(histId!==caso.id){histId=caso.id;histAt=caso.numero?'':'num';histTodos=![caso.autoridade,caso.orgao,caso.docNumero].some(x=>String(x||'').trim())} // histórico em branco: campos de sempre
+function histMontar(){const G=$('#histC');if(!fraseOn()||!G)return;if(histId!==caso.id){histId=caso.id;histAt=caso.numero?'':'num';histTodos=false} // começa sempre no resumo, mesmo em branco
   const bt=document.createElement('div');bt.className='fr-fora';bt.innerHTML=`<button class="sm" data-act="histTodos">${histTodos?'Voltar ao resumo':'Ver todos os campos'}</button>`;G.after(bt);identMontar();if(histTodos){histVer();identTexto();return}
   const L=document.createElement('div');L.id='histR';G.before(L);
   HIST.forEach(([g,,ks])=>histLinha(L,g,g==='info'?[G.querySelector('[data-act="addinfo"]').parentElement]:ks.map(k=>G.querySelector(`[data-k="${k}"]`).closest('#histC>div'))));
