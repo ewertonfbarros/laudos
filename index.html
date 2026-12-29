@@ -162,7 +162,9 @@ dialog::backdrop{background:#0006}
 .doc p.hang{padding-left:1.27cm;text-indent:-.63cm}
 .doc p.center{text-align:center}
 .doc p.left{text-align:left}
+.doc p.simples{line-height:1.15;margin-bottom:6pt}.doc p.ref{margin-bottom:12pt}
 .doc h2{font-size:12pt;margin:12pt 0 0;font-weight:700}
+.doc h2.center{text-align:center}
 .doc h2 u{text-decoration:underline}
 .doc .cap{font-size:9pt;line-height:1.2;margin-top:4pt;text-align:left}
 .doc .nota{font-size:9pt;line-height:1.2;margin:2pt 0 4pt;text-align:justify}
@@ -1302,6 +1304,7 @@ function conferenciasCoerencia(c,mats,L,W){
   splitLacres(c.lacreDevolucao).forEach(l=>{const k=norm(l);if(!k)return;const its=[...new Set(ent.filter(e=>e[0]===k).map(e=>e[1]))];
     if(its.length)W.push(`O lacre de devolução ${l} é igual ao lacre de entrada ${its.length>1?'dos Materiais':'do Material'} ${its.length>1?its.slice(0,-1).join(', ')+' e '+its[its.length-1]:its[0]}. Confira.`)});
 }
+const ordemAlfa=(a,b)=>{const t=r=>r.map(x=>x.text).join('');return t(a).localeCompare(t(b),'pt-BR',{ignorePunctuation:true})}; // Referências e Glossário
 // Testes colorimétricos explicados no Glossário (composição dos reagentes), só quando citados no item 4 do laudo
 const COLORIM=[
   {re:/Scott|Tiocianato de Cobalto/i,runs:[Bd('TESTE DE SCOTT MODIFICADO:'),T(' Teste colorimétrico para cocaína, realizado em três etapas, com os reagentes tiocianato de cobalto II a 2%, ácido clorídrico a 10% e clorofórmio. Em presença de cocaína, forma-se inicialmente precipitado e solução de coloração azul; com a adição do ácido clorídrico, a solução passa a rosa; após a adição do clorofórmio, a fase inferior (clorofórmica) adquire coloração azul intensa, enquanto a superior permanece rosa. O resultado é considerado positivo somente quando há resposta positiva em todas as etapas (UNODC, 2012).')]},
@@ -1309,7 +1312,7 @@ const COLORIM=[
   {re:/Marquis/i,runs:[Bd('REAGENTE DE MARQUIS:'),T(' Solução de formaldeído em ácido sulfúrico concentrado. Em presença de MDMA ou MDA, desenvolve coloração escura, de violeta-escura a preta (NIJ, 2000).')]},
   {re:/Simon/i,runs:[Bd('REAGENTE DE SIMON:'),T(' Composto por duas soluções: nitroprussiato de sódio e acetaldeído em água, e carbonato de sódio a 2%. Reage com aminas secundárias, como o MDMA, produzindo coloração azul-escura; aminas primárias, como o MDA, não produzem essa coloração, o que permite diferenciá-las (NIJ, 2000).')]},
   {re:/Ehrlich/i,runs:[Bd('REAGENTE DE EHRLICH:'),T(' Solução de p-dimetilaminobenzaldeído (p-DMAB) em etanol e ácido clorídrico concentrado. Em presença de LSD e de outros derivados indólicos, desenvolve coloração púrpura/violeta (NIJ, 2000).')]},
-  {re:/Lugol/i,runs:[Bd('REAGENTE DE LUGOL:'),T(' Solução de iodo e iodeto de potássio em água. Em presença de amido, forma-se coloração azul-escura a preta, resultante do complexo formado entre o iodo/iodeto e o amido (PESEK; SILAGHI-DUMITRESCU, 2024).')]}];
+  {re:/Lugol/i,runs:[Bd('REAGENTE DE LUGOL:'),T(' Solução de iodo e iodeto de potássio em água. Em presença de amido, forma-se coloração azul-escura a preta, resultante do complexo formado entre o iodo/iodeto e o amido (Pesek; Silaghi-Dumitrescu, 2024).')]}];
 /* Fotos que o Drive não encontrou: não saem no laudo (nem contam como figura) e viram pendência. */
 function semFotosAusentes(c){
   const M=c.materiais||[],falta={},ok=f=>!!imgSrc(f.src);
@@ -1817,34 +1820,34 @@ function montarLaudo0(c){
   B.push({t:'gap'});
   if(!c.encData||!c.encHora)W.push('Informe data e hora de encerramento (botão "Agora").');
   conferenciasCoerencia(c,mats,L,W);
-  P(`Nada mais havendo a lavrar, é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'}, que, relatado ${peritoFem()?'pela signatária, vai por ela assinado digitalmente':'pelo signatário, vai por ele assinado digitalmente'}.`,{ind:'first'});
-  B.push({t:'gap'});
+  P(`Nada mais havendo a lavrar, é encerrado o presente Laudo Pericial às ${fmtHora(c.encHora)||'__h__min'} do dia ${dataExtensa(c.encData)||'__ de ______ de ____'}, que, relatado ${peritoFem()?'pela signatária, vai por ela assinado digitalmente':'pelo signatário, vai por ele assinado digitalmente'}.`,{ind:'first',junto:true}); // junto: não se separa da assinatura (a última página nunca sai só com ela)
+  B.push({t:'gap',junto:true});
   B.push({t:'sig',nome:cfg.perito,cargo:cargoPerito(),mat:cfg.matricula});
 
-  // 9. Referências
+  // Referências: título centralizado e sem número, ordem alfabética, sem marcador nem recuo (ABNT NBR 6023 e 6024)
   const txEx=gE.map(g=>g.t).join(' '); // texto dos exames do item 4 (decide referências e testes do Glossário)
-  H(9,'REFERÊNCIAS BIBLIOGRÁFICAS',{pageBreak:true});
-  [[T('SENASP (Secretaria Nacional de Segurança Pública), '),Bd('Procedimento Operacional Padrão: Perícia Criminal.'),T(' Brasília, 2025.')],
-   [T('MOFFAT, A. C.; OSSELTON, M. D.; WIDDOP, B.; WATTS, J. (ed.). '),Bd('Clarke’s Analysis of Drugs and Poisons'),T('. 4. ed. Londres: Pharmaceutical Press, 2011.')],
+  H(0,'REFERÊNCIAS BIBLIOGRÁFICAS',{pageBreak:true});
+  [[T('SENASP (Secretaria Nacional de Segurança Pública). '),Bd('Procedimento Operacional Padrão: Perícia Criminal.'),T(' Brasília, 2025.')],
+   [T('MOFFAT, A. C.; OSSELTON, M. D.; WIDDOP, B.; WATTS, J. (ed.). '),Bd('Clarke’s Analysis of Drugs and Poisons'),T('. 4. ed. London: Pharmaceutical Press, 2011.')],
    ...(/Marquis|Simon|Ehrlich/i.test(txEx)?[[T('NIJ (National Institute of Justice). '),Bd('Color Test Reagents/Kits for Preliminary Identification of Drugs of Abuse.'),T(' NIJ Standard-0604.01. Washington: U.S. Department of Justice, 2000.')]]:[]),
    ...(/Lugol/i.test(txEx)?[[T('PESEK, S.; SILAGHI-DUMITRESCU, R. '),Bd('The Iodine/Iodide/Starch Supramolecular Complex.'),T(' Molecules, v. 29, n. 3, 641, 2024. DOI: 10.3390/molecules29030641.')]]:[]),
-   [T('SWGDRUG (Scientific Working Group for the Analysis of Seized Drugs) '),Bd('Recommendations.'),T(' Version 8.3, 01 set. 2026. Disponível em: <https://www.swgdrug.org/Documents/Recommendations/SWGDRUG%20Recommendations%20Version%208.3%20Sept012026_Final.pdf>. Acesso em: 16 dez. 2026.')],
-   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section; ENFSI (European Network of Forensic Science Institutes). Drugs Working Group. '),Bd('Guidelines on Representative Drug Sampling.'),T(' Nova York: United Nations, 2009. (ST/NAR/38).')],
-   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Rapid Testing Methods of Drugs of Abuse.'),T(' Nova York: United Nations, 1994. (ST/NAR/13/Rev.1).')],
-   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Rev. 1. Viena: UNODC, 2022. (ST/NAR/40/Rev.1).')],
-   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cocaine in seized materials.'),T(' Nova York: United Nations, 2012. (ST/NAR/7/Rev.1).')],
+   [T('SWGDRUG (Scientific Working Group for the Analysis of Seized Drugs). '),Bd('Recommendations.'),T(' Version 8.3, 01 set. 2026. Disponível em: <https://www.swgdrug.org/Documents/Recommendations/SWGDRUG%20Recommendations%20Version%208.3%20Sept012026_Final.pdf>. Acesso em: 16 dez. 2026.')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section; ENFSI (European Network of Forensic Science Institutes). Drugs Working Group. '),Bd('Guidelines on Representative Drug Sampling.'),T(' New York: United Nations, 2009. (ST/NAR/38).')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Rapid Testing Methods of Drugs of Abuse.'),T(' New York: United Nations, 1994. (ST/NAR/13/Rev.1).')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Rev. 1. Vienna: UNODC, 2022. (ST/NAR/40/Rev.1).')],
+   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cocaine in seized materials.'),T(' New York: United Nations, 2012. (ST/NAR/7/Rev.1).')],
    [T('SKOOG, D. A.; HOLLER, F. J.; CROUCH, S. R. '),Bd('Princípios de Análise Instrumental'),T('. 6. ed. Porto Alegre: Bookman, 2009.')]
-  ].forEach(r=>P([T('•  '),...r],{ind:'hang'}));
+  ].sort(ordemAlfa).forEach(r=>P(r,{simples:true,ref:true,align:'left'})); // simples: letra 12 com espaço simples; ref: uma linha em branco entre as referências
 
-  // 10. Glossário (cada teste colorimétrico só aparece se for citado no item 4 deste laudo)
-  H(10,'GLOSSÁRIO',{pageBreak:true});
+  // Glossário, em ordem alfabética (cada teste colorimétrico só aparece se for citado no item 4 deste laudo)
+  H(0,'GLOSSÁRIO'); // logo depois das Referências, sem página nova
   const usaSolv=mats.some(m=>Object.keys(m.res||{}).some(id=>(m.res[id]==='P'||m.res[id]==='N')&&(cfg.subs.find(x=>x.id===id)||{}).solvente)); // solvente em resquício também usa o teste de solubilidade
   [[Bd('MASSA:'),T(' Para efeito de medida de massas, considera-se massa bruta como sendo a massa do material sob análise, acrescida da massa do recipiente que o acondicione ou o envolva (embalagem); massa líquida, como sendo somente a massa do material sob análise; resquício, como sendo resíduo de massa ínfima, desprezível e de difícil manuseio.')],
    [Bd('BALANÇA SEMIANALÍTICA:'),T(' Instrumento de medição de massa com resolução de 1 mg (0,001 g), utilizado em condições ambientais controladas. Os valores são expressos em centigramas (0,01 g).')],
    ...(temLiq?[[Bd('PROVETA:'),T(' Instrumento volumétrico de forma cilíndrica e graduada, de vidro ou de plástico, utilizado para a medição de volumes de líquidos.')]]:[]),
    ...(temLiq||usaSolv?[[Bd('TESTE DE SOLUBILIDADE:'),T(' Ensaio que avalia a capacidade de uma substância de se dissolver, ou de se misturar, em determinado solvente, como a água, auxiliando na caracterização de solventes orgânicos.')]]:[]),
    ...(/nitrato de prata/i.test(txEx)?[[Bd('TESTE COM NITRATO DE PRATA:'),T(' Ensaio no qual o nitrato de prata reage com íons cloreto livres em solução, formando precipitado branco de cloreto de prata.')]]:[]),
-   [Bd('ESPECTROSCOPIA NO INFRAVERMELHO COM TRANSFORMADA DE FOURIER (FTIR):'),T(' Técnica que mede a absorção de radiação infravermelha pelas ligações químicas da molécula, gerando um espectro característico da substância, que permite a sua identificação. É classificada pelo SWGDRUG como técnica de Categoria “A” (SKOOG; HOLLER; CROUCH, 2009).')],
+   [Bd('ESPECTROSCOPIA NO INFRAVERMELHO COM TRANSFORMADA DE FOURIER (FTIR):'),T(' Técnica que mede a absorção de radiação infravermelha pelas ligações químicas da molécula, gerando um espectro característico da substância, que permite a sua identificação. É classificada pelo SWGDRUG como técnica de Categoria “A” (Skoog; Holler; Crouch, 2009).')],
    ...(usaExAdic(c,'ccd')?[[Bd('CROMATOGRAFIA EM CAMADA DELGADA (CCD):'),T(' Técnica de separação na qual os componentes da amostra migram sobre uma placa recoberta por uma fase estacionária, arrastados por uma fase móvel, sendo comparados com material de referência por meio do fator de retenção (Rf) e da coloração após a revelação. É classificada como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'gcms')?[[Bd('CROMATOGRAFIA GASOSA ACOPLADA À ESPECTROMETRIA DE MASSAS (GC-MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia gasosa e, em seguida, ionizados e detectados no espectrômetro de massas, sendo identificados pelo tempo de retenção e pelo espectro de massas, por comparação com material de referência ou com biblioteca de espectros. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia gasosa como técnica de Categoria “B” (SWGDRUG).')]]:[]),
    ...(usaExAdic(c,'lcms')?[[Bd('CROMATOGRAFIA LÍQUIDA DE ALTA EFICIÊNCIA ACOPLADA À ESPECTROMETRIA DE MASSAS SEQUENCIAL (LC-MS/MS):'),T(' Técnica hifenada na qual os componentes da amostra são separados por cromatografia líquida e, em seguida, ionizados e analisados em espectrômetro de massas do tipo triplo quadrupolo, no qual íons precursores selecionados são fragmentados e os íons-produto resultantes são monitorados, sendo as substâncias identificadas pelo tempo de retenção e pelas transições de massas (íon precursor/íons-produto), por comparação com material de referência. A espectrometria de massas é classificada como técnica de Categoria “A” e a cromatografia líquida como técnica de Categoria “B” (SWGDRUG).')]]:[]),
@@ -1852,7 +1855,7 @@ function montarLaudo0(c){
    ...COLORIM.filter(x=>x.re.test(txEx)).map(x=>x.runs),
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2025).')],
    [Bd('AMOSTRAGEM:'),T(' Realizada conforme a abordagem hipergeométrica descrita no guia '),It('Guidelines on Representative Drug Sampling'),T(' (UNODC, 2009).')]
-  ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first'})); // só líquidos: sem massa/balança
+  ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).sort(ordemAlfa).forEach(r=>P([T('•  '),...r],{ind:'first',simples:true})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
   return{blocks:B,warnings:W,numero:c.numero||'',protocolo:c.protocolo||''};
 }
@@ -1874,8 +1877,8 @@ function linhasRodape(){
 function footerHTML(pg='1',tot='N'){const[a,...r]=linhasRodape();return `<div class="ftr"><span class="pg">Página <b>${pg}</b> de <b>${tot}</b></span>${[a||'',...r].map(esc).join('<br>')}</div>`}
 function blockHTML(b){
   switch(b.t){
-    case 'p':return `<p class="${b.ind} ${b.align||''}">${runsHTML(b.runs)}</p>`;
-    case 'h':return `${b.pageBreak?'<div class="pb"></div>':''}<h2>${b.n}.&nbsp; <u>${esc(b.title)}</u></h2>`;
+    case 'p':return `<p class="${b.ind} ${b.align||''}${b.simples?' simples':''}${b.ref?' ref':''}">${runsHTML(b.runs)}</p>`;
+    case 'h':return `${b.pageBreak?'<div class="pb"></div>':''}<h2${b.n?'':' class="center"'}>${b.n?b.n+'&nbsp; ':''}<u>${esc(b.title)}</u></h2>`;
     case 'gap':return '<p>&nbsp;</p>';
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
     case 'nota':return `<p class="nota">${runsHTML(b.runs)}</p>`;
@@ -1968,10 +1971,10 @@ function atualizarPreviewAgora(){
   nova();
   d.blocks.forEach(b=>{
     if(b.pageBreak&&corpo.children.length)nova();
-    const el=document.createElement('div');el.className='blk';el.dataset.t=b.t;el.innerHTML=blockHTML({...b,pageBreak:false});corpo.appendChild(el);
+    const el=document.createElement('div');el.className='blk';el.dataset.t=b.junto?'junto':b.t;el.innerHTML=blockHTML({...b,pageBreak:false});corpo.appendChild(el);
     if(estoura()&&corpo.children.length>1){
-      const levar=[el];let ant=el.previousElementSibling; // título/legenda não ficam sozinhos no fim da folha
-      while(ant&&(ant.dataset.t==='h'||ant.dataset.t==='caption')&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
+      const levar=[el];let ant=el.previousElementSibling; // título/legenda não ficam sozinhos no fim da folha, nem a assinatura sozinha na seguinte
+      while(ant&&['h','caption','junto'].includes(ant.dataset.t)&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
       nova();levar.forEach(x=>corpo.appendChild(x))}});
   paginas.forEach((f,i)=>{f.querySelector('.ftr').outerHTML=footerHTML(i+1,paginas.length)});
   ajustarZoom();
@@ -4489,9 +4492,9 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   // Corpo
   const body=d.blocks.map(b=>{
     switch(b.t){
-      case 'p':return xp(b.runs,b);
-      case 'h':return xp([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{keepNext:true,before:240,pageBreak:b.pageBreak,align:'left'});
-      case 'gap':return xp([],{});
+      case 'p':return xp(b.runs,b.simples?{...b,line:240,after:b.ref?240:120}:b.junto?{...b,keepNext:true,keepLines:true}:b);
+      case 'h':return xp([...(b.n?[Bd(b.n+'  ')]:[]),{text:b.title,b:true,u:true}],{keepNext:true,before:240,pageBreak:b.pageBreak,align:b.n?'left':'center'});
+      case 'gap':return xp([],{keepNext:b.junto});
       case 'caption':return xp(b.runs,{sz:18,line:240,keepNext:true,align:'left',before:80});
       case 'nota':return xp(b.runs,{sz:18,line:240,align:'both',before:60,after:b.ultima?240:0});
       case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
@@ -4650,14 +4653,16 @@ async function montarPdf(d){
     const L=linhasDe(runs,sz,larg,ind1);if(o.before)y+=o.before;
     if(o.keep)cabe(L.length*lh+(o.keepExtra||0));
     L.forEach((l,i)=>{cabe(lh);escreverLinha(l,x0+(i===0?ind1:0),y+sz*0.8+(lh-sz)/2,sz,o.align||'justify');y+=lh});if(o.after)y+=o.after}
+  // altura do cabeçalho e da 1ª linha da tabela, que ficam na mesma página do nome dela
+  const iniTab=t=>t?.t==='table'?Math.max(40,[t.header.map(h=>[T(h)]),t.rows[0]].reduce((a,l)=>a+Math.max(...l.map((c,j)=>linhasDe(c,11,t.cols[j]/20-8,0).length))*12.65+4,0)):40;
   novaPagina();
   for(let bi=0;bi<d.blocks.length;bi++){const b=d.blocks[bi];
     if(b.pageBreak&&y>corpoTopo+1)novaPagina();
     switch(b.t){
-      case 'p':paragrafo(b.runs,{ind:b.ind,align:b.align||'justify'});break;
-      case 'h':y+=12;paragrafo([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{align:'left',keep:true,keepExtra:36});break;
+      case 'p':paragrafo(b.runs,{ind:b.ind,align:b.align||'justify',...(b.simples?{lh:1.15,after:b.ref?12:6}:b.junto?{keep:true,keepExtra:18+24+4*12*1.2}:{})});break;
+      case 'h':y+=12;paragrafo([...(b.n?[Bd(b.n+'  ')]:[]),{text:b.title,b:true,u:true}],{align:b.n?'left':'center',keep:true,keepExtra:d.blocks[bi+1]?.t==='caption'?17+iniTab(d.blocks[bi+2]):36});break; // título, nome da tabela e 1ª linha dela na mesma página
       case 'gap':cabe(18);y+=18;break;
-      case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:40});break;
+      case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:iniTab(d.blocks[bi+1])});break;
       case 'nota':paragrafo(b.runs,{sz:9,lh:1.2,before:2,align:'justify'});if(b.ultima)y+=8;break;
       case 'table':{const sz=11,lh=sz*1.15,cols=b.cols.map(c=>c/20),tw=cols.reduce((a,c)=>a+c,0),x0=ML+(CW-tw)/2;
         const celulas=row=>row.map((runs,j)=>linhasDe(runs,sz,cols[j]-8,0));
