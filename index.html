@@ -3288,7 +3288,7 @@ async function gerarVarios(tipo,acao){
   const files=[];
   const eds=contarEdicoes(docs.map(x=>x.id));
   for(const [k,x] of docs.entries()){setStatus(`Gerando ${TIPO} ${k+1} de ${docs.length}…`);
-    const blob=tipo==='pdf'?await montarPdf(x.d):docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
+    const blob=tipo==='pdf'?await montarPdf(x.d):await docxBlob(x.d);files.push(new File([blob],x.nome,{type:blob.type}))}
   if(acao==='drive'){ // só para o Drive da instituição: vai para a fila de envio, nada é salvo em pasta do aparelho
     for(const f of files)await Nuvem.documento(f,f.name);
     await marcarGerado(docs.map(x=>x.id),eds);sairSelecao();
@@ -4486,10 +4486,18 @@ async function gerarDocx(acao='salvar'){
   if(bloqueioAutor()||bloqueioMassa())return;
   atualizarPreviewAgora();const d=ultimoDoc,c=caso,eds=contarEdicoes([c.id]);
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
-  const blob=docxBlob(d);
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}
+  const nome=nomeArquivo('docx');setStatus('Gerando Word…');const blob=await docxBlob(d);
+  if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}
 }
-function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
+/* Foto do Word com 400 pontos por polegada no tamanho em que sai no laudo (Ewerton achou 300 pouco nítido): o arquivo fica menor.
+   A foto do laudo não muda. Se ela já for pequena, se não diminuir ou se der erro, vai a original. */
+async function fotoLeve(src,cm){
+  try{const im=new Image();im.src=src;await im.decode();const w=Math.round(cm/2.54*400);if(im.naturalWidth<=w)return src;
+    const cv=document.createElement('canvas');cv.width=w;cv.height=Math.round(w*im.naturalHeight/im.naturalWidth);const g=cv.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.imageSmoothingQuality='high';g.drawImage(im,0,0,cv.width,cv.height);
+    const o=cv.toDataURL('image/jpeg',0.85);return o.startsWith('data:image/jpeg')&&o.length<src.length?o:src}catch(e){return src}}
+async function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
+  const leves=new Map();for(const b of d.blocks)if(b.t==='img')for(const x of layoutFig(b).flat())leves.set(x.f,await fotoLeve(x.f.src,x.w)); // uma por vez: menos memória no celular
   drawId=1;const enc=new TextEncoder(),files=[],add=(n,s)=>files.push({name:n,data:typeof s==='string'?enc.encode(s):s});
   const docRels=[],media=[];let rn=10;
   const color=cfg.cor.replace('#','').toUpperCase();
@@ -4504,7 +4512,7 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
       case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
         const row=(cells,hdr,fim)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:!hdr&&b.align&&b.align[j]||'center',line:240,sz:22,keepNext:hdr||fim})}</w:tc>`).join('')}</w:tr>`;
         return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map((r,k)=>row(r,false,k===b.rows.length-1)).join('')}</w:tbl>${b.nota?'':xp([],{line:240})}`}
-      case 'img':{const foto=x=>{const src=x.f.src,ext=src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
+      case 'img':{const foto=x=>{const src=leves.get(x.f)||x.f.src,ext=src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
           return{raw:xdrawing(rid,Math.round(x.w*360000),Math.round(x.h*360000),'Foto')}};
         // fotos da mesma figura lado a lado: na mesma linha, separadas por dois espaços largos
         return xp([T(b.caption)],{align:'center',line:240,sz:20,before:120,keepNext:true})+layoutFig(b).map((lin,k)=>xp(lin.flatMap((x,j)=>j?[{text:'\u2003\u2003'},foto(x)]:[foto(x)]),{align:'center',line:240,before:k?60:120,keepNext:true})).join('')+xp([T(FONTE)],{align:'center',line:240,sz:20,after:240})} // 12 pt após a fonte
