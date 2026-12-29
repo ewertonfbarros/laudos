@@ -140,6 +140,7 @@ dialog::backdrop{background:#0006}
 .falta{background:#fff7d6!important;border-color:#e0a800!important}
 .balb{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.balb button{flex:1 1 auto;padding:4px 6px}.balb.falta{background:none!important}.balb.falta button{background:#fff7d6;border-color:#e0a800}
 .chips.falta{border:1px solid #e0a800;border-radius:8px;padding:4px}
+.duv{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 2px;font-size:12px;color:#7a5b00}.duv span{flex:0 1 auto}.duv-r{background:#fff7d6;border:1px solid #e0a800;border-radius:6px;padding:0 5px;color:#7a5b00;font-size:12px}
 .massa-erro{background:#fdecec!important;border-color:#c0262d!important}
 .foto-bts{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 .fim-bts{display:flex;gap:8px;flex-wrap:wrap}.fim-bts button{flex:1 1 140px}
@@ -1366,6 +1367,7 @@ function montarLaudo0(c){
   if(!String(c.autoridade||'').trim())W.push('Autoridade requisitante não informada.');
   if(!String(c.orgao||'').trim())W.push('Órgão solicitante não informado.');
   if((c.autoridade||'').trim()&&!pareceNome(String(c.autoridade).trim().replace(/\.$/,'')))W.push('Autoridade requisitante: informe somente o nome da pessoa (o cargo vai no campo Cargo).');
+  {const l=duvidasDe(c).map(d=>d[0]);if(l.length)W.push(ponto(`Requisição lida com dúvida em: ${juntar(l)}`)+' Confira.')}
   if(!mats.length)W.push('Adicione ao menos um item.');
 
   // nº do laudo e protocolo: só no cabeçalho, em todas as páginas (linha abaixo da linha azul)
@@ -1901,6 +1903,7 @@ function marcarPendencias(d){try{
   const mat=(l,k)=>{const i=idx(l);if(i>=0)sel.add(`[data-mi="${i}"][data-mk="${k}"]`)};
   pendSel=[];
   (d.warnings||[]).forEach((w,wi)=>{let m;sel=new Set();pendSel[wi]=sel;
+    if(/^Requisição lida com dúvida/.test(w)){duvidasDe(caso).forEach(d=>{sel.add(d[1]);todos.add(d[1])});return}
     if(/^Datas:/.test(w)){ // conferências de datas: destaca os campos citados
       if(/hora de encerramento/.test(w))sel.add('[data-k="encHora"]');else if(/encerramento/.test(w))sel.add('[data-k="encData"]');
       if(/hora de recebimento/.test(w))sel.add('[data-k="recebHora"]');else if(/recebimento/.test(w))sel.add('[data-k="recebData"]');
@@ -1933,7 +1936,7 @@ function marcarPendencias(d){try{
     else if(/encerramento/.test(w)){if(!caso.encData)sel.add('[data-k="encData"]');if(!caso.encHora)sel.add('[data-k="encHora"]')}
     if(fraseOn()&&(m=w.match(/^(?:Material|Alíquota) ([A-Z]+)/))){const i=idx(m[1]);if(i>=0)sel.add(`.feito[data-item="${i}"]`)} // material recolhido: destaca a linha dele
     sel.forEach(q=>todos.add(q))});
-  sel=todos;
+  mostrarDuvidas();sel=todos;
   sel.forEach(q=>F.querySelectorAll(q).forEach(e=>{if(e.disabled)return;e.classList.add('falta');e.dataset.pf='1'}));
   histTexto(d);
 }catch(e){}finally{atualizarBotaoPend()}}
@@ -3641,7 +3644,7 @@ function melhorarFoto(cv){
   for(let i=0;i<d.length;i+=4)for(let j=0;j<3;j++)d[i+j]=lut[Math.min(255,Math.round(d[i+j]/Math.max(40,f[i+j])*255))];
   g.putImageData(img,0,0);return c}
 const qualidadeOCR=d=>{const pal=(d.text||'').match(/[A-Za-zÀ-ú]{4,}/g)||[];return(d.confidence||0)*Math.min(1,pal.length/25)};
-async function ocrFoto(file){
+async function ocrFoto(file,pal=[]){
   const prog=$('#reqProg');let cv=await abrirFoto(file);
   // 1) lê a página como está (o caso comum); só testa rotações se a leitura sair ruim
   prog.textContent='Lendo a página…';let d=await ocrDados(cv,true);
@@ -3653,7 +3656,7 @@ async function ocrFoto(file){
   if(qualidadeOCR(d)<55&&!emPe){const peq=reduzir(cv,1400);let melhor={ang:0,q:qualidadeOCR(await ocrDados(peq))};
     for(const ang of [90,270,180]){prog.textContent=`Foto parece girada: testando ${ang}°…`;const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}
     if(melhor.ang){cv=girar(cv,melhor.ang);prog.textContent='Lendo a página…';d=await ocrDados(cv,true)}}
-  let txt=limparOCR(d.text||'');
+  let txt=limparOCR(d.text||'');pal.push(...palavrasOCR(d));
   // 2) 2ª leitura do bloco de assinatura (ampliada, sem a tinta da assinatura/carimbo) — só quando necessária
   try{const linhas=[];(d.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>linhas.push(l))));
     const cargo=linhas.filter(l=>ehCargo(l.text||'')).pop();
@@ -3662,20 +3665,63 @@ async function ocrFoto(file){
     if((!autOk||ehRequisicaoBO(txt))&&(cargo||temData)){ // página com assinatura e autoridade ainda não identificada (na requisição do sistema de BO a assinatura cobre o nome: relê sempre)
       let faixa;if(cargo){const h=Math.max(20,cargo.bbox.y1-cargo.bbox.y0);faixa=recortarFaixa(semTinta(cv),cargo.bbox.y0-h*5,cargo.bbox.y1+h*1.5)}
       else faixa=recortarFaixa(semTinta(cv),cv.height*0.45,cv.height);
-      prog.textContent='Relendo o bloco da assinatura…';const rod=limparOCR((await ocrDados(faixa)).text||'');if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}}catch(e){console.warn(e)}
+      prog.textContent='Relendo o bloco da assinatura…';const df=await ocrDados(faixa,true),rod=limparOCR(df.text||'');pal.push(...palavrasOCR(df));if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}}catch(e){console.warn(e)}
   return txt}
 const RODAPE='[assinatura ampliada]';
+const palavrasOCR=d=>(d.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>(l.words||[]).map(w=>({t:w.text,c:d.confidence<70?Math.min(w.confidence,CERTEZA_OCR-1):w.confidence}))))); // folha toda mal lida: nenhuma palavra vale como certa
+/* ---- Leitura com dúvida: compara o valor de cada campo com a certeza (0 a 100) que o OCR deu às palavras de onde ele saiu ----
+   Texto digitado, colado ou de PDF com texto não tem dúvida. Devolve {campo: valor}; o destaque vale enquanto o campo tiver esse valor. */
+const CERTEZA_OCR=80;
+function duvidasReq(r,txt){
+  if(!reqPags.some(p=>p.pal&&p.pal.length))return{};
+  const lidas=new Set(),nw=x=>semAcento(x).replace(/[^a-z0-9]/g,''),W=[];
+  reqPags.forEach(p=>{(p.pal||[]).forEach(w=>{const k=nw(w.t);if(k)W.push({k,c:w.c})});W.push({k:'|',c:0});p.txt.split(/\s+/).forEach(x=>lidas.add(nw(x)))});
+  txt.split(/\s+/).forEach(x=>{const k=nw(x);if(k&&(!lidas.has(k)||reqPags.some(p=>!(p.pal||[]).length&&p.txt.includes(x))))W.push({k,c:100})}); // digitado pelo perito ou vindo de PDF com texto
+  const seq=(toks,igual)=>{let best=-1;for(let i=0;i+toks.length<=W.length;i++){let c=100;for(let j=0;j<toks.length&&c>=0;j++)c=igual(W[i+j].k,toks[j])?Math.min(c,W[i+j].c):-1;if(c>best)best=c}return best};
+  const nome=v=>seq(nw2(v),(a,b)=>a===b||(b.length>3&&a.includes(b))),nw2=v=>v.split(/\s+/).map(nw).filter(Boolean);
+  const numero=v=>{const alvo=v.replace(/\D/g,'');if(!alvo||/^20\d\d$/.test(alvo))return-1;let best=-1; // só o ano: o resto do número se perdeu
+    for(let i=0;i<W.length;i++){let s='',c=100;for(let j=i;j<Math.min(W.length,i+4);j++){const d=W[j].k.replace(/\D/g,'');if(!d&&j===i)break;s+=d;c=Math.min(c,d?W[j].c:100);if(s===alvo){best=Math.max(best,c);break}if(!alvo.startsWith(s))break}}
+    if(best<0&&/[A-Z]{2}/.test(v)){const n=v.match(/^\d+/);if(n)W.forEach(w=>{if(w.k.match(/^\d*/)[0]===n[0])best=Math.max(best,w.c)})} // TCO da PM ("405/1ºBPM/…"): o "º" sai diferente no OCR; vale o número principal
+    return best};
+  const data=v=>{const[a,m,d]=v.split('-'),mes=MESES_OCR[+m-1],P=W.filter(w=>w.k!=='de');let best=Math.max(numero(d+m+a),numero(+d+m+a),numero(+d+''+ +m+a));
+    for(let i=0;i+2<P.length;i++)if(parseInt(P[i].k)===+d&&P[i+1].k.startsWith(mes)&&P[i+2].k.startsWith(a))best=Math.max(best,Math.min(P[i].c,P[i+1].c,P[i+2].c));return best};
+  // unidade e destino mudam de forma ao entrar no campo (abreviaturas, "Judiciária"…): vale a pior das palavras encontradas; número de batalhão tem de aparecer
+  const partes=v=>nw2(v).filter(t=>t.length>3||/\d/.test(t)).reduce((p,t)=>{const num=/^\d/.test(t),c=Math.max(-1,...W.filter(w=>num?parseInt(w.k)===parseInt(t)&&w.k.length<=t.length+1:w.k.includes(t)).map(w=>w.c));return c<0&&!num?p:Math.min(p,c)},100);
+  const D={},conhecido=(v,l)=>!/\d/.test(v)&&(l||[]).some(x=>semAcento(x)===semAcento(v)),por=(k,c)=>{if(c<CERTEZA_OCR)D[k]=r[k]};
+  if(r.autoridade&&!(conhecido(r.autoridade,cfg.delegados)&&nome(r.autoridade)>=0))por('autoridade',nome(r.autoridade));
+  if(r.delegaciaTipo&&!conhecido(r.delegaciaTipo,cfg.delegacias))por('delegaciaTipo',partes(r._orgaoRaw||r.delegaciaTipo));
+  if(r.municipio&&!(conhecido(r.municipio,cfg.municipios)&&nome(r.municipio)>=0))por('municipio',nome(r.municipio));
+  if(r.docNumero)por('docNumero',numero(r.docNumero));
+  ['docData','recebData'].forEach(k=>{if(r[k])por(k,data(r[k]))});
+  ['investigados','vitimas'].forEach(k=>{if(r[k])por(k,Math.min(...r[k].split(/,\s+|\s+e\s+/).filter(Boolean).map(n=>/\s/.test(n)?nome(n):-1)))}); // uma palavra só: nome cortado ou palavras grudadas
+  if(r.destino)por('destino',partes(r.destino));
+  const inf=(r.infos||[]).map(x=>x.numero).filter(n=>n&&(numero(n)<CERTEZA_OCR||(r._avisos||[]).some(a=>a.includes(n))));if(inf.length)D.infos=inf;
+  return D}
+const MESES_OCR=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const NOME_DUV={autoridade:'Autoridade',delegaciaTipo:'Delegacia/Batalhão',municipio:'Município',docNumero:'Nº do documento',docData:'Data da requisição',recebData:'Data do recebimento',investigados:'Investigado(s)',vitimas:'Vítima(s)',destino:'Destino do laudo'};
+// dúvidas ainda abertas no laudo: [nome do campo, seletor, chave, valor]; some quando o perito muda o valor ou toca em "Está certo"
+function duvidasDe(c){const D=c.duvReq;if(!D)return[];
+  const l=Object.keys(NOME_DUV).filter(k=>D[k]&&c[k]===D[k]).map(k=>[NOME_DUV[k],`[data-k="${k}"]`,k,D[k]]);
+  infosDe(c).forEach((x,i)=>{if((D.infos||[]).includes(x.numero))l.push([x.tipo||'Informação complementar',`[data-ii="${i}"][data-ik="numero"]`,'infos',x.numero])});
+  return l}
+function mostrarDuvidas(){
+  const F=$('#form'),l=duvidasDe(caso);F.querySelectorAll('.duv').forEach(e=>{if(!l.some(d=>d[2]===e.dataset.dk&&d[3]===e.dataset.dv))e.remove()});
+  l.forEach(d=>{const e=F.querySelector(d[1]);if(!e)return;const linha=e.closest('.info-row'),cx=linha||e.parentElement;
+    if(linha?linha.nextElementSibling?.matches('.duv'):cx.querySelector('.duv'))return;
+    const n=document.createElement('div');n.className='duv';n.dataset.dk=d[2];n.dataset.dv=d[3];n.innerHTML='<span title="Confira com a requisição">Leitura com dúvida</span><button type="button" class="sm">Está certo</button>';
+    n.querySelector('button').onclick=()=>{if(d[2]==='infos')caso.duvReq.infos=caso.duvReq.infos.filter(x=>x!==d[3]);else delete caso.duvReq[d[2]];alterado();atualizarPreviewAgora()};
+    if(linha)linha.after(n);else e.after(n)})}
 async function ocrDados(imagem,blocos){
   if(!window.Tesseract)await carregarScript(libURL('tesseract/tesseract.min.js'));
   if(!_tess)_tess=await Tesseract.createWorker('por',1,{workerPath:libURL('tesseract/worker.min.js'),corePath:libURL('tesseract/tesseract-core-simd-lstm.wasm.js'),langPath:libURL('tessdata'),
     logger:m=>{if(m.status&&m.status!=='recognizing text')$('#reqProg').textContent=`OCR: ${m.status}${m.progress?` (${Math.round(m.progress*100)}%)`:''}`}});
   const {data}=await _tess.recognize(imagem,{},blocos?{text:true,blocks:true}:{text:true});return data}
-async function ocr(imagem){return limparOCR((await ocrDados(imagem)).text||'')}
+async function ocr(imagem,pal){const d=await ocrDados(imagem,true);pal.push(...palavrasOCR(d));return limparOCR(d.text||'')}
 function extrairPdf(bytes){
   if(bytes[0]===0x25&&bytes[1]===0x50&&bytes[2]===0x44&&bytes[3]===0x46)return bytes;
   const s=new TextDecoder('latin1').decode(bytes);const i=s.indexOf('%PDF-');let e=s.lastIndexOf('%%EOF');
   if(i<0||e<i)return null;e+=5;while(e<s.length&&(s[e]==='\r'||s[e]==='\n'))e++;return bytes.slice(i,e)}
-async function textoDoPdf(bytes){
+async function textoDoPdf(bytes,pal=[]){
   const lib=await pdfjs();const doc=await lib.getDocument({data:bytes.slice()}).promise;const out=[];
   for(let p=1;p<=doc.numPages;p++){
     const pg=await doc.getPage(p);const tc=await pg.getTextContent();const linhas=[];
@@ -3687,7 +3733,7 @@ async function textoDoPdf(bytes){
   if(txt.replace(/\s/g,'').length<60){ // PDF escaneado: OCR página a página
     txt='';for(let p=1;p<=doc.numPages;p++){$('#reqProg').textContent=`PDF sem texto: fazendo OCR da página ${p}/${doc.numPages}…`;
       const pg=await doc.getPage(p);const vp=pg.getViewport({scale:2.2});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
-      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;txt+=await ocr(cv)+'\n'}}
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;txt+=await ocr(cv,pal)+'\n'}}
   return txt}
 let reqFila=Promise.resolve();
 function renderReqPags(){
@@ -3701,8 +3747,8 @@ function lerArquivosRequisicao(files){
     const pag={nome:file.name||'foto',txt:'',lendo:true,thumb:file.type.startsWith('image/')?URL.createObjectURL(file):''};reqPags.push(pag);renderReqPags();
     reqFila=reqFila.then(async()=>{const prog=$('#reqProg');prog.textContent=`Lendo página ${reqPags.indexOf(pag)+1}: ${pag.nome}…`;
       try{
-        if(file.type.startsWith('image/'))pag.txt=await ocrFoto(file);
-        else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');pag.txt=await textoDoPdf(pdf)}
+        if(file.type.startsWith('image/'))pag.txt=await ocrFoto(file,pag.pal=[]);
+        else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');pag.txt=await textoDoPdf(pdf,pag.pal=[])}
         prog.textContent=`${reqPags.length} página(s) lida(s). Se a requisição tiver mais páginas, clique em "Adicionar página". Depois confira o resumo e clique em "Preencher campos".`;
       }catch(err){prog.innerHTML=`<span style="color:var(--warn)">Erro ao ler "${esc(pag.nome)}": ${esc(err.message)}</span>`}
       pag.lendo=false;renderReqPags();juntarPaginas()})}
@@ -4249,13 +4295,15 @@ function parseRequisicao(txt){
   return r}
 function mostrarResumoReq(){
   const txt=$('#reqTxt').value;if(!txt.trim()){$('#reqOut').textContent='';return}
-  const r=parseRequisicao(txt);const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}`);
-  (r.infos||[]).forEach(x=>linhas.push(`<b>${esc(x.tipo)}:</b> ${esc(x.numero)}`));if(r.delegaciaTipo&&!r.orgao)linhas.push(`<b>Unidade:</b> ${esc(r.delegaciaTipo)}`);
+  const r=parseRequisicao(txt),D=duvidasReq(r,txt),cf=' <b class="duv-r">confira</b>';const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}${D[k]||(k==='orgao'&&(D.delegaciaTipo||D.municipio))||(['bo','procNumero'].includes(k)&&(D.infos||[]).includes(r[k]))?cf:''}`);
+  (r.infos||[]).forEach(x=>linhas.push(`<b>${esc(x.tipo)}:</b> ${esc(x.numero)}${(D.infos||[]).includes(x.numero)?cf:''}`));if(r.delegaciaTipo&&!r.orgao)linhas.push(`<b>Unidade:</b> ${esc(r.delegaciaTipo)}`);
   $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}${r.docData?'':'<br><b style="color:var(--warn)">Data da requisição não encontrada — você poderá digitar no formulário.</b>'}${(r._avisos||[]).map(a=>'<br><b style="color:var(--warn)">Atenção: '+esc(a)+'.</b>').join('')}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
 $('#reqGo').onclick=()=>{
   const r=parseRequisicao($('#reqTxt').value);const ok=[];
   Object.keys(NOMES).forEach(k=>{if(r[k]&&!['bo','procTipo','procNumero'].includes(k)){caso[k]=r[k];ok.push(NOMES[k])}});
   if(r.delegaciaTipo)caso.delegaciaTipo=r.delegaciaTipo;if(r.municipio)caso.municipio=canonico(r.municipio,cfg.municipios);
+  const duv=duvidasReq(r,$('#reqTxt').value); // antes de as listas aprenderem os nomes novos
+  {const D=caso.duvReq||{};Object.keys(NOME_DUV).forEach(k=>{if(r[k])delete D[k]});const ant=(D.infos||[]).filter(n=>!(r.infos||[]).some(x=>x.numero===n)).concat(duv.infos||[]);Object.assign(D,duv);if(ant.length)D.infos=ant;else delete D.infos;if(duv.municipio)D.municipio=caso.municipio;if(Object.keys(D).length)caso.duvReq=D;else delete caso.duvReq}
   if(r.infos){const atuais=infosDe(caso).filter(x=>(x.tipo||'').trim()||(x.numero||'').trim());
     r.infos.forEach(n=>{if(!atuais.some(a=>(a.numero||'').trim()===n.numero))atuais.push(n)});caso.infos=atuais;ok.push('Informações complementares')}
   if(r._orgaoRaw)caso._orgaoRaw=r._orgaoRaw;
