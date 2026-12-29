@@ -162,7 +162,7 @@ dialog::backdrop{background:#0006}
 .doc p.hang{padding-left:1.27cm;text-indent:-.63cm}
 .doc p.center{text-align:center}
 .doc p.left{text-align:left}
-.doc p.peq{font-size:9pt;line-height:1.2;margin-bottom:2.5pt}
+.doc p.simples{line-height:1.15;margin-bottom:6pt}.doc p.hang.simples{margin-bottom:12pt}
 .doc h2{font-size:12pt;margin:12pt 0 0;font-weight:700}
 .doc h2 u{text-decoration:underline}
 .doc .cap{font-size:9pt;line-height:1.2;margin-top:4pt;text-align:left}
@@ -1835,7 +1835,7 @@ function montarLaudo0(c){
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Rev. 1. Viena: UNODC, 2022. (ST/NAR/40/Rev.1).')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cocaine in seized materials.'),T(' Nova York: United Nations, 2012. (ST/NAR/7/Rev.1).')],
    [T('SKOOG, D. A.; HOLLER, F. J.; CROUCH, S. R. '),Bd('Princípios de Análise Instrumental'),T('. 6. ed. Porto Alegre: Bookman, 2009.')]
-  ].forEach(r=>P([T('•  '),...r],{ind:'hang',peq:true,align:'left'})); // peq: letra 9 e entrelinha menor (Referências e Glossário); à esquerda para o endereço longo não esticar a linha
+  ].forEach(r=>P([T('•  '),...r],{ind:'hang',simples:true,align:'left'})); // simples: letra 12 com espaço simples; referências à esquerda e separadas por uma linha em branco (ABNT NBR 6023 e 14724)
 
   // 10. Glossário (cada teste colorimétrico só aparece se for citado no item 4 deste laudo)
   H(10,'GLOSSÁRIO'); // logo depois das Referências, sem página nova
@@ -1853,7 +1853,7 @@ function montarLaudo0(c){
    ...COLORIM.filter(x=>x.re.test(txEx)).map(x=>x.runs),
    [Bd('MATERIAL DE REFERÊNCIA:'),T(' Material estável e homogêneo, contendo o analito de interesse devidamente caracterizado (SENASP, 2025).')],
    [Bd('AMOSTRAGEM:'),T(' Realizada conforme a abordagem hipergeométrica descrita no guia '),It('Guidelines on Representative Drug Sampling'),T(' (UNODC, 2009).')]
-  ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first',peq:true})); // só líquidos: sem massa/balança
+  ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).forEach(r=>P([T('•  '),...r],{ind:'first',simples:true})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
   return{blocks:B,warnings:W,numero:c.numero||'',protocolo:c.protocolo||''};
 }
@@ -1875,7 +1875,7 @@ function linhasRodape(){
 function footerHTML(pg='1',tot='N'){const[a,...r]=linhasRodape();return `<div class="ftr"><span class="pg">Página <b>${pg}</b> de <b>${tot}</b></span>${[a||'',...r].map(esc).join('<br>')}</div>`}
 function blockHTML(b){
   switch(b.t){
-    case 'p':return `<p class="${b.ind} ${b.align||''}${b.peq?' peq':''}">${runsHTML(b.runs)}</p>`;
+    case 'p':return `<p class="${b.ind} ${b.align||''}${b.simples?' simples':''}">${runsHTML(b.runs)}</p>`;
     case 'h':return `${b.pageBreak?'<div class="pb"></div>':''}<h2>${b.n}.&nbsp; <u>${esc(b.title)}</u></h2>`;
     case 'gap':return '<p>&nbsp;</p>';
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
@@ -4490,7 +4490,7 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
   // Corpo
   const body=d.blocks.map(b=>{
     switch(b.t){
-      case 'p':return xp(b.runs,b.peq?{...b,sz:18,line:264,after:50}:b.junto?{...b,keepNext:true,keepLines:true}:b);
+      case 'p':return xp(b.runs,b.simples?{...b,line:240,after:b.ind==='hang'?240:120}:b.junto?{...b,keepNext:true,keepLines:true}:b);
       case 'h':return xp([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{keepNext:true,before:240,pageBreak:b.pageBreak,align:'left'});
       case 'gap':return xp([],{keepNext:b.junto});
       case 'caption':return xp(b.runs,{sz:18,line:240,keepNext:true,align:'left',before:80});
@@ -4655,7 +4655,7 @@ async function montarPdf(d){
   for(let bi=0;bi<d.blocks.length;bi++){const b=d.blocks[bi];
     if(b.pageBreak&&y>corpoTopo+1)novaPagina();
     switch(b.t){
-      case 'p':paragrafo(b.runs,{ind:b.ind,align:b.align||'justify',...(b.peq?{sz:9,lh:1.2,after:2.5}:b.junto?{keep:true,keepExtra:18+24+4*12*1.2}:{})});break;
+      case 'p':paragrafo(b.runs,{ind:b.ind,align:b.align||'justify',...(b.simples?{lh:1.15,after:b.ind==='hang'?12:6}:b.junto?{keep:true,keepExtra:18+24+4*12*1.2}:{})});break;
       case 'h':y+=12;paragrafo([Bd(b.n+'.  '),{text:b.title,b:true,u:true}],{align:'left',keep:true,keepExtra:36});break;
       case 'gap':cabe(18);y+=18;break;
       case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:40});break;
