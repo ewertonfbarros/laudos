@@ -1267,7 +1267,13 @@ function layoutFig(b){const fs=(b.fotos||[b]).map(f=>({f,r:(f.w&&f.h)?f.w/f.h:4/
   if(fs.length===1){const{f,r}=fs[0],h=Math.min(7.5,10/r);return[[{f,w:h*r,h}]]}
   const R=[];for(let i=0;i<fs.length;i+=2){const lin=fs.slice(i,i+2),sr=lin.reduce((a,x)=>a+x.r,0),h=Math.min(7.5,7.8*lin.length/sr);R.push(lin.map(({f,r})=>({f,w:h*r,h})))}
   return R}
-const capRuns=c=>{const m=String(c||'').match(/^(Figuras? [^:]*:)([\s\S]*)$/);return m?[Bd(m[1]),T(m[2])]:[T(c||'')]};
+/* ABNT (redação aprovada em 29/12/2026): título em cima da foto, "Fonte" embaixo de fotos e tabelas e sigla por extenso na primeira vez */
+const FONTE='Fonte: elaboração própria.',SIGLA_EXT={PJC:'Polícia Judiciária Civil',PM:'Polícia Militar',SENASP:'Secretaria Nacional de Segurança Pública',POLITEC:'Perícia Oficial e Identificação Técnica'};
+function fontesESiglas(B){
+  const primeira=(re,por)=>{for(const b of B)for(const r of b.runs||[])if(re.test(r.text||'')){r.text=r.text.replace(re,por);return}};
+  for(const s in SIGLA_EXT)primeira(new RegExp(`(segurança da )${s}(?![\\wÀ-ÿ])`),`$1${SIGLA_EXT[s]} (${s})`);
+  primeira(/(infravermelho[^.;]*?transformada de Fourier)( \(FTIR\))?/,'$1 (FTIR)');
+  return B.flatMap((b,i)=>b.t==='table'?[{...b,nota:true},{t:'nota',ultima:B[i+1]?.t!=='nota',runs:[T(FONTE)]}]:b.t==='img'?[{...b,caption:b.caption.replace(/^(Figuras? [^:]*):/,'$1 –').replace(/\.$/,'')}]:[b])}
 // Embalagem secundária (mochila, bolsa…) em que o item estava dentro do lacre: [nome, gênero]
 const EMB2=[['mochila','f'],['bolsa','f'],['sacola plástica','f'],['saco plástico','m'],['caixa de papelão','f'],['pochete','f']];
 function emb2De(m){if(!m)return null;const nome=(m.emb2==='outro'?String(m.emb2Outro||''):String(m.emb2||'')).trim();if(!nome)return null;
@@ -1655,7 +1661,7 @@ function montarLaudo0(c){
   // 6. Discussão
   H(6,'DISCUSSÃO E CONSIDERAÇÕES');
   if(!exm.length)P('Não se aplica, uma vez que não foram realizados exames.',{ind:'first'});else{ // só objetos sem exame: sem discussão
-  P('A identificação inequívoca de uma droga depende de uma rotina analítica que combine métodos validados e não correlacionados, escolhidos por analista competente de acordo com a natureza do material, de modo a afastar resultados incertos (SWGDRUG, 2026).',{ind:'first'});
+  P('A identificação inequívoca de uma droga depende de uma rotina analítica que combine métodos validados e não correlacionados, escolhidos por analista competente de acordo com a natureza do material, de modo a afastar resultados incertos, conforme as recomendações do Scientific Working Group for the Analysis of Seized Drugs (SWGDRUG, 2026).',{ind:'first'});
   P('As técnicas para a análise de drogas estão classificadas em três categorias “A”, “B” e “C”, com base no seu potencial de discriminação em relação à amostra questionada. Quando uma técnica de Categoria “A” é incorporada à rotina analítica, pelo menos uma outra técnica, de qualquer categoria, deve ser utilizada. Na ausência de uma análise de Categoria “A”, a rotina analítica adotará ao menos 03 (três) análises diferentes, sendo que duas destas técnicas deverão ser obrigatoriamente de Categoria “B” não correlacionadas, garantindo assim a capacidade discriminatória necessária para identificar inequivocamente a amostra questionada.',{ind:'first'});
   // SWGDRUG aplicado ao caso: técnicas usadas e suas categorias (A, B, C)
   {const tecs=i=>{const m=mats[i],ad=[...exPad(m,c),...(comp?aliqsDe(m).flatMap((_,k)=>exAliq(m,k,c)):[])],t=(textoExame(m)+' '+ad.join(' ')).toLowerCase();
@@ -1723,13 +1729,13 @@ function montarLaudo0(c){
   }
 
   // 7. Quesitos
-  H(7,'DOS QUESITOS OFICIAIS');
+  H(7,'QUESITOS OFICIAIS');
   [['1º Quesito: Qual a natureza e características das substâncias enviadas a exame?','Resposta: Vide os itens 2 (Descrição do Material Recebido) e 5 (Resultados Obtidos).'],
    ['2º Quesito: Podem as mesmas causar dependência física ou psíquica?','Resposta: Vide o item 6 (Discussão e Considerações).'],
    ['3º Quesito: Qual a massa das substâncias enviadas a exame?','Resposta: Vide o item 3 ('+tit3.toLowerCase().replace(/(^|\s)([a-zà-ú])(?=[a-zà-ú]{2,})/g,(_,a,b)=>a+b.toUpperCase()).replace(/ Dos /g,' dos ').replace(/ E /g,' e ')+').']].forEach(([q,r])=>{P(q,{align:'left'});P(r,{align:'left'})});
 
   // 8. Considerações finais
-  H(8,'DAS CONSIDERAÇÕES FINAIS');
+  H(8,'CONSIDERAÇÕES FINAIS');
   const nEx=exq.length;
   const nAlEx=exq.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
   if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nAlEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
@@ -1828,12 +1834,10 @@ function montarLaudo0(c){
   const txEx=gE.map(g=>g.t).join(' '); // texto dos exames do item 4 (decide referências e testes do Glossário)
   H(0,'REFERÊNCIAS BIBLIOGRÁFICAS',{pageBreak:true});
   [[T('SENASP (Secretaria Nacional de Segurança Pública). '),Bd('Procedimento Operacional Padrão: Perícia Criminal.'),T(' Brasília, 2025.')],
-   [T('MOFFAT, A. C.; OSSELTON, M. D.; WIDDOP, B.; WATTS, J. (ed.). '),Bd('Clarke’s Analysis of Drugs and Poisons'),T('. 4. ed. London: Pharmaceutical Press, 2011.')],
    ...(/Marquis|Simon|Ehrlich/i.test(txEx)?[[T('NIJ (National Institute of Justice). '),Bd('Color Test Reagents/Kits for Preliminary Identification of Drugs of Abuse.'),T(' NIJ Standard-0604.01. Washington: U.S. Department of Justice, 2000.')]]:[]),
    ...(/Lugol/i.test(txEx)?[[T('PESEK, S.; SILAGHI-DUMITRESCU, R. '),Bd('The Iodine/Iodide/Starch Supramolecular Complex.'),T(' Molecules, v. 29, n. 3, 641, 2024. DOI: 10.3390/molecules29030641.')]]:[]),
    [T('SWGDRUG (Scientific Working Group for the Analysis of Seized Drugs). '),Bd('Recommendations.'),T(' Version 8.3, 01 set. 2026. Disponível em: <https://www.swgdrug.org/Documents/Recommendations/SWGDRUG%20Recommendations%20Version%208.3%20Sept012026_Final.pdf>. Acesso em: 16 dez. 2026.')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section; ENFSI (European Network of Forensic Science Institutes). Drugs Working Group. '),Bd('Guidelines on Representative Drug Sampling.'),T(' New York: United Nations, 2009. (ST/NAR/38).')],
-   [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Rapid Testing Methods of Drugs of Abuse.'),T(' New York: United Nations, 1994. (ST/NAR/13/Rev.1).')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cannabis and cannabis products.'),T(' Rev. 1. Vienna: UNODC, 2022. (ST/NAR/40/Rev.1).')],
    [T('UNODC (United Nations Office on Drugs and Crime). Laboratory and Scientific Section. '),Bd('Recommended methods for the identification and analysis of cocaine in seized materials.'),T(' New York: United Nations, 2012. (ST/NAR/7/Rev.1).')],
    [T('SKOOG, D. A.; HOLLER, F. J.; CROUCH, S. R. '),Bd('Princípios de Análise Instrumental'),T('. 6. ed. Porto Alegre: Bookman, 2009.')]
@@ -1857,7 +1861,7 @@ function montarLaudo0(c){
    [Bd('AMOSTRAGEM:'),T(' Realizada conforme a abordagem hipergeométrica descrita no guia '),It('Guidelines on Representative Drug Sampling'),T(' (UNODC, 2009).')]
   ].filter(r=>temSol||!/^(MASSA|BALANÇA)/.test((r[0]&&r[0].text)||'')).sort(ordemAlfa).forEach(r=>P([T('•  '),...r],{ind:'first',simples:true})); // só líquidos: sem massa/balança
   corrigirGrafia(B);
-  return{blocks:B,warnings:W,numero:c.numero||'',protocolo:c.protocolo||''};
+  return{blocks:fontesESiglas(B),warnings:W,numero:c.numero||'',protocolo:c.protocolo||''};
 }
 
 /* ================= Renderização HTML ================= */
@@ -1883,7 +1887,7 @@ function blockHTML(b){
     case 'caption':return `<p class="cap">${runsHTML(b.runs)}</p>`;
     case 'nota':return `<p class="nota">${runsHTML(b.runs)}</p>`;
     case 'table':return `<table class="mass"><thead><tr>${b.header.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r=>`<tr>${r.map((c,j)=>`<td${b.align&&b.align[j]==='left'?' class="l"':''}>${runsHTML(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    case 'img':return `<figure>${layoutFig(b).map(lin=>`<div class="fig-lin">${lin.map(x=>`<img src="${imgSrc(x.f.src)}" alt="" style="width:${x.w.toFixed(2)}cm;height:${x.h.toFixed(2)}cm">`).join('')}</div>`).join('')}<figcaption>${runsHTML(capRuns(b.caption))}</figcaption></figure>`; // tamanho fixo: a prévia mede a página antes de a foto carregar
+    case 'img':return`<figure><figcaption>${esc(b.caption)}</figcaption>${layoutFig(b).map(lin=>`<div class="fig-lin">${lin.map(x=>`<img src="${imgSrc(x.f.src)}" alt="" style="width:${x.w.toFixed(2)}cm;height:${x.h.toFixed(2)}cm">`).join('')}</div>`).join('')}<figcaption>${FONTE}</figcaption></figure>`; // tamanho fixo: a prévia mede a página antes de a foto carregar
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null,previaPendente=false;
@@ -1974,7 +1978,7 @@ function atualizarPreviewAgora(){
     const el=document.createElement('div');el.className='blk';el.dataset.t=b.junto?'junto':b.t;el.innerHTML=blockHTML({...b,pageBreak:false});corpo.appendChild(el);
     if(estoura()&&corpo.children.length>1){
       const levar=[el];let ant=el.previousElementSibling; // título/legenda não ficam sozinhos no fim da folha, nem a assinatura sozinha na seguinte
-      while(ant&&['h','caption','junto'].includes(ant.dataset.t)&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
+      while(ant&&(['h','caption','junto'].includes(ant.dataset.t)||el.dataset.t==='nota'&&['nota','table'].includes(ant.dataset.t))&&corpo.children.length>levar.length+1){levar.unshift(ant);ant=ant.previousElementSibling}
       nova();levar.forEach(x=>corpo.appendChild(x))}});
   paginas.forEach((f,i)=>{f.querySelector('.ftr').outerHTML=footerHTML(i+1,paginas.length)});
   ajustarZoom();
@@ -4498,12 +4502,12 @@ function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaudo)
       case 'caption':return xp(b.runs,{sz:18,line:240,keepNext:true,align:'left',before:80});
       case 'nota':return xp(b.runs,{sz:18,line:240,align:'both',before:60,after:b.ultima?240:0});
       case 'table':{const tw=b.cols.reduce((a,c)=>a+c,0);
-        const row=(cells,hdr)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:!hdr&&b.align&&b.align[j]||'center',line:240,sz:22})}</w:tc>`).join('')}</w:tr>`;
-        return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map(r=>row(r)).join('')}</w:tbl>${b.nota?'':xp([],{line:240})}`}
+        const row=(cells,hdr,fim)=>`<w:tr><w:trPr><w:cantSplit/>${hdr?'<w:tblHeader/>':''}</w:trPr>${cells.map((runs,j)=>`<w:tc><w:tcPr><w:tcW w:w="${b.cols[j]}" w:type="dxa"/>${hdr?'<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tcBorders>':''}<w:vAlign w:val="center"/></w:tcPr>${xp(runs,{align:!hdr&&b.align&&b.align[j]||'center',line:240,sz:22,keepNext:hdr||fim})}</w:tc>`).join('')}</w:tr>`;
+        return`<w:tbl><w:tblPr><w:tblW w:w="${tw}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${b.cols.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${row(b.header.map(h=>[T(h)]),true)}${b.rows.map((r,k)=>row(r,false,k===b.rows.length-1)).join('')}</w:tbl>${b.nota?'':xp([],{line:240})}`}
       case 'img':{const foto=x=>{const src=x.f.src,ext=src.startsWith('data:image/png')?'png':'jpeg';const name=`media/foto${media.length+1}.${ext}`;media.push({name:'word/'+name,data:dataURLBytes(src)});const rid='rId'+(rn++);docRels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${name}"/>`);
           return{raw:xdrawing(rid,Math.round(x.w*360000),Math.round(x.h*360000),'Foto')}};
         // fotos da mesma figura lado a lado: na mesma linha, separadas por dois espaços largos
-        return layoutFig(b).map((lin,k)=>xp(lin.flatMap((x,j)=>j?[{text:'\u2003\u2003'},foto(x)]:[foto(x)]),{align:'center',line:240,before:k?60:120,keepNext:true})).join('')+xp(capRuns(b.caption),{align:'center',line:240,sz:20,after:240})} // 12 pt após a legenda
+        return xp([T(b.caption)],{align:'center',line:240,sz:20,before:120,keepNext:true})+layoutFig(b).map((lin,k)=>xp(lin.flatMap((x,j)=>j?[{text:'\u2003\u2003'},foto(x)]:[foto(x)]),{align:'center',line:240,before:k?60:120,keepNext:true})).join('')+xp([T(FONTE)],{align:'center',line:240,sz:20,after:240})} // 12 pt após a fonte
       case 'sig':{const cell=(inner,bd)=>`<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3700" w:type="dxa"/>${bd?'<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/></w:tcBorders>':''}</w:tcPr>${inner}</w:tc></w:tr>`;
         return xp([],{keepNext:true})+`<w:tbl><w:tblPr><w:tblW w:w="3700" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3700"/></w:tblGrid>${cell(xp([It('Assinado Digitalmente')],{align:'center',line:240,keepNext:true}),true)}${cell(xp([Bd(b.nome)],{align:'center',line:240,keepNext:true})+xp([T(b.cargo)],{align:'center',line:240,keepNext:true})+xp([T('Matrícula '+b.mat)],{align:'center',line:240}))}</w:tbl>`}
     }return''}).join('');
@@ -4598,7 +4602,7 @@ const pdfNorm=t=>String(t??'').normalize('NFC').replace(/[\u03bc\u2212\u2010\u20
 function pdfTrechos(txt){const out=[];for(const ch of pdfNorm(txt)){const x=PDF_IND.get(ch),d=x?x[1]:0,c=x?x[0]:ch,u=out[out.length-1];if(u&&u.d===d)u.t+=c;else out.push({t:c,d})}return out} // d: 0 normal, 1 abaixo da linha, -1 acima
 // Caracteres do laudo que não existem na fonte do PDF (sairiam como "?")
 function pdfSemFonte(d){const f=new Set(),ver=t=>{for(const ch of pdfNorm(t))if(!PDF_IND.has(ch)&&pdfCode(ch)===63&&ch!=='?'&&!/\s/.test(ch))f.add(ch)},runs=rs=>(rs||[]).forEach(r=>ver(r.text));
-  d.blocks.forEach(b=>{runs(b.runs);(b.header||[]).forEach(ver);(b.rows||[]).forEach(r=>r.forEach(runs));if(b.t==='h')ver(b.title);if(b.caption)runs(capRuns(b.caption));if(b.t==='sig')[b.nome,b.cargo,b.mat].forEach(ver)});
+  d.blocks.forEach(b=>{runs(b.runs);(b.header||[]).forEach(ver);(b.rows||[]).forEach(r=>r.forEach(runs));if(b.t==='h')ver(b.title);if(b.caption)ver(b.caption);if(b.t==='sig')[b.nome,b.cargo,b.mat].forEach(ver)});
   [d.numero,d.protocolo,cfg.orgLinhas,cfg.endLinhas,...linhasRodape()].forEach(ver);return[...f]}
 const avisoSemFonte=d=>{const f=pdfSemFonte(d);return f.length?[`O PDF não consegue mostrar ${f.length>1?'estes caracteres':'este caractere'}: ${f.join(' ')} (sairia "?" no lugar). Troque no texto ou gere o Word.`]:[]};
 function pdfLarg(txt,neg,sz){const t=PDF_W[neg?'Helvetica-Bold':'Helvetica'];let w=0;for(const x of pdfTrechos(txt))for(const ch of x.t)w+=(t[pdfCode(ch)-32]||556)*(x.d?PDF_IND_K:1);return w*sz/1000}
@@ -4653,8 +4657,8 @@ async function montarPdf(d){
     const L=linhasDe(runs,sz,larg,ind1);if(o.before)y+=o.before;
     if(o.keep)cabe(L.length*lh+(o.keepExtra||0));
     L.forEach((l,i)=>{cabe(lh);escreverLinha(l,x0+(i===0?ind1:0),y+sz*0.8+(lh-sz)/2,sz,o.align||'justify');y+=lh});if(o.after)y+=o.after}
-  // altura do cabeçalho e da 1ª linha da tabela, que ficam na mesma página do nome dela
-  const iniTab=t=>t?.t==='table'?Math.max(40,[t.header.map(h=>[T(h)]),t.rows[0]].reduce((a,l)=>a+Math.max(...l.map((c,j)=>linhasDe(c,11,t.cols[j]/20-8,0).length))*12.65+4,0)):40;
+  // altura do cabeçalho e da 1ª linha da tabela (com a fonte, se for a única), que ficam na mesma página do nome dela
+  const iniTab=t=>t?.t==='table'?Math.max(40,[t.header.map(h=>[T(h)]),t.rows[0]].reduce((a,l)=>a+Math.max(...l.map((c,j)=>linhasDe(c,11,t.cols[j]/20-8,0).length))*12.65+4,t.rows.length===1?15:0)):40;
   novaPagina();
   for(let bi=0;bi<d.blocks.length;bi++){const b=d.blocks[bi];
     if(b.pageBreak&&y>corpoTopo+1)novaPagina();
@@ -4670,14 +4674,14 @@ async function montarPdf(d){
         const desenharLinha=(cs,top,bottom)=>{const h=altura(cs);cabe(h);let x=x0;if(top)linha(x0,y,x0+tw,y,1.2);
           cs.forEach((ls,j)=>{let yy=y+2+(h-4-ls.length*lh)/2;ls.forEach(l=>{escreverLinha(l,x+4,yy+sz*0.8+(lh-sz)/2,sz,cs.hdr||!b.align?'center':b.align[j]||'center');yy+=lh});x+=cols[j]});y+=h;linha(x0,y,x0+tw,y,bottom)};
         const hdr=celulas(b.header.map(h=>[T(h)]));hdr.hdr=true;cabe(altura(hdr)+lh*2);desenharLinha(hdr,true,1.2);
-        b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
+        b.rows.forEach((r,k)=>{const cs=celulas(r);if(y+altura(cs)+(k===b.rows.length-1?15:0)>corpoFim){novaPagina();desenharLinha(hdr,true,1.2)}desenharLinha(cs,false,k===b.rows.length-1?1.2:0.6)});y+=2;break}
       case 'img':{const CM=10*MM,lins=layoutFig(b),hs=lins.map(l=>l[0].h*CM),G=FIG_GAP*CM,hT=hs.reduce((a,h)=>a+h,0)+(lins.length-1)*0.3*CM; // fotos da figura lado a lado
-        const capL=linhasDe(capRuns(b.caption),10,CW,0);cabe(6+hT+2+capL.length*12);y+=6;
+        const capL=linhasDe([T(b.caption)],10,CW,0),capo=ls=>ls.forEach(l=>{escreverLinha(l,ML,y+8,10,'center');y+=12});cabe(6+capL.length*12+2+hT+4+12);y+=6;capo(capL);y+=2; // título, fotos e fonte na mesma página
         for(const[li,lin] of lins.entries()){const h=hs[li],lw=lin.reduce((a,x)=>a+x.w*CM,0)+G*(lin.length-1);let x=ML+(CW-lw)/2;
           for(const fo of lin){const k=await img(fo.f.src),w=fo.w*CM;
             ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} cm /Im${k} Do Q`);ops.push(`q 0.6 0.6 0.6 RG 0.75 w ${x.toFixed(2)} ${(PH-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);x+=w+G}
           y+=h+(li<lins.length-1?0.3*CM:0)}
-        y+=2;capL.forEach(l=>{escreverLinha(l,ML,y+8+2,10,'center');y+=12});y+=12;break} // 12 pt após a legenda
+        y+=4;capo(linhasDe([T(FONTE)],10,CW,0));y+=12;break} // 12 pt após a fonte
       case 'sig':{const sz=12,lh=sz*1.2;cabe(24+lh*4);y+=24;const l1='Assinado Digitalmente',w1=pdfLarg(l1,false,sz)+36;
         txt(ML+(CW-pdfLarg(l1,false,sz))/2,y+sz*0.85,l1,false,true,sz);linha(ML+(CW-w1)/2,y+lh,ML+(CW+w1)/2,y+lh,0.75);y+=lh;
         [[b.nome,true],[b.cargo,false],['Matrícula '+b.mat,false]].forEach(([t,n])=>{t=String(t||'');txt(ML+(CW-pdfLarg(t,n,sz))/2,y+sz*0.85,t,n,false,sz);y+=lh});break}
