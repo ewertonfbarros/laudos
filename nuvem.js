@@ -1318,6 +1318,7 @@ window.Nuvem = (() => {
       : `<div class="hint" style="margin-bottom:6px">Desligada. Ao ligar, entre com o e-mail funcional (@politec.mt.gov.br): os laudos deste aparelho são copiados para o Drive da instituição, cada laudo salvo passa a ser enviado e os laudos que você salvar em outros aparelhos aparecem aqui. Nada é apagado do aparelho, o app continua funcionando sem internet e o Backup continua valendo.</div>
          ${htmlSemAcesso()}
          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="sm pri" data-nv="ligar">Ligar e entrar</button>${semAcessoInfo && semAcessoInfo.situacao !== 'pedido' ? '<button class="sm pri" data-nv="pedir">Pedir acesso</button>' : ''}<button class="sm" data-nv="janela" hidden>Entrar pela janela do Google</button><span class="hint" data-nv-st></span></div>`;
+    if (typeof cfgTrocouGestor === 'function') cfgTrocouGestor(); // perito e gestor veem partes diferentes das Configurações
   }
   // conta do domínio que o gestor ainda não liberou (resposta de "quem" ao tentar ligar)
   let semAcessoInfo = null;
