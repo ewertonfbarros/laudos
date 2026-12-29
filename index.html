@@ -592,7 +592,7 @@ const DEFAULT_CFG={
   perito:'', cargo:'Perito Oficial Criminal', matricula:'', peritoGenero:'', // peritoGenero: '' = pelo nome; 'M' ou 'F'
   diretoriaIntro:'Diretoria de Laboratório Forense', diretoriaGuarda:'Diretoria de Laboratório Forense',
   balanca:'Marte AL 500', espectrometro:'modelo SpectrumTwo da marca PerkinElmer', lacreSigla:'', lacreSiglaComp:'POLITEC', // lacreSigla vazio: o perito escolhe a sigla em cada laudo
-  natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Para o Órgão Solicitante',
+  natureza:'Pesquisa de Droga de Abuso em Amostra Bruta.', destino:'Órgão Solicitante',
   incluirFotos:true, orgaoMap:{}, uf:'MT',
   delegados:[],
   delegacias:(window.LISTAS_DOCM||{}).delegacias||['Delegacia de Polícia Judiciária Civil','Delegacia de Polícia Judiciária Civil - Central de Flagrantes'],
@@ -652,9 +652,12 @@ const DEFAULT_CFG={
   ]
 };
 if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados do perito/órgão, só no computador
+// Destino do laudo: só o nome do órgão, sem "Para a/o" (vale também para laudos e configurações salvos antes)
+function semPara(v){const s=String(v||''),n=s.replace(/^\s*para\s+(?:(?:as?|os?|à|ao)\s+)?(?=\S)/i,'');return n===s?s:n.charAt(0).toUpperCase()+n.slice(1)}
 // Novas substâncias e exames do padrão entram também nas configurações já salvas no aparelho (uma vez só,
 // para não trazer de volta o que o perito tiver excluído).
 function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
+  c.destino=semPara(c.destino);
   c.exames=c.exames||[];c.subs=c.subs||[];
   if(v<3){
     c.exames=c.exames.filter(e=>e.id!=='ftir'); // retira o exame Somente FTIR
@@ -789,7 +792,7 @@ function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranqu
   emb:'trouxa',embCor:'transparente',fech:'nenhum',fechCor:'',trouxa:false,formando:'',esc:{fech:1,formando:1},envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
   override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'',exameLivre:'',res:{},fotos:[],...(fraseOn()?{visto:{}}:{})}} // m.esc: fechamento e tipo (trouxa, tablete) que o perito ainda não escolheu; até lá não entram no texto e há pendência
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
-  recebData:'',recebHora:'',natureza:cfg.natureza,destino:cfg.destino,bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
+  recebData:'',recebHora:'',natureza:cfg.natureza,destino:semPara(cfg.destino),bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
   investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',lacreEncComp:'',protComp:'',encData:'',encHora:'',
   docTipo:'Requisição',delegaciaTipo:'',municipio:'',balanca:cfg.balanca,espectrometro:cfg.espectrometro,devTipo:'um',modo:'padrao'}}
 
@@ -1369,7 +1372,7 @@ function montarLaudo0(c){
   if(c.recebData&&!c.recebHora)lab('Data do Recebimento',fmtData(c.recebData)+'.'); // sem hora: só a data
   else lab('Data e Hora do Recebimento',(fmtData(c.recebData)||'__/__/____')+' – '+(fmtHora(c.recebHora)||'__h__min')+'.');
   lab('Natureza da Perícia',c.natureza);
-  lab('Destino do Laudo',c.destino);
+  lab('Destino do Laudo',semPara(c.destino));
   const infos=infosDe(c).map(textoInfo).filter(Boolean);
   lab(infos.length>1?'Informações Complementares':'Informação Complementar',infos.length?ponto(juntar(infos)):'Não consta no documento.');
   lab('Nome(s) do(s) Investigado(s)',ponto(c.investigados)||'Não consta no documento.');
@@ -2083,6 +2086,7 @@ function histTexto(d){if(!$('#idR'))return;identTexto();const L=$('#histR');
   // campo pendente numa linha fechada: o destaque passa para a linha
   $$('.hist-g').forEach(c=>{const b=c.previousElementSibling,f=[...c.querySelectorAll('.falta')];if(!c.hidden||!f.length)return;f.forEach(x=>x.classList.remove('falta'));b.classList.add('falta');b.dataset.pf='1'})}
 function renderForm(){
+  if(caso&&caso.destino)caso.destino=semPara(caso.destino); // laudo salvo antes: o campo já mostra só o órgão
   const c=caso;
   const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
   $('#form').innerHTML=`
@@ -4134,7 +4138,6 @@ function parseReqBO(t){
   return r}
 /* ---- Destino do laudo indicado na requisição (ex.: "Destino do laudo: Delegacia …", "o laudo deverá ser encaminhado à …").
    Sem indicação, ou quando indica o próprio solicitante, fica o destino padrão das Configurações. */
-const FEM_UNIDADE=/^(\d+\s*ª\s+)?(Delegacia|Central|Vara|Promotoria|Pol[íi]cia|Companhia|Diretoria|Ger[êe]ncia|Superintend[êe]ncia|Coordenadoria|Secretaria|Corregedoria|Unidade|Base|Divis[ãa]o|Se[çc][ãa]o|Assessoria|Comarca|Defensoria|Procuradoria|Ag[êe]ncia|For[çc]a)\b/i;
 function destinoDe(t,orgaoOrigem,uf){
   const L=t.split('\n').map(l=>l.trim()).filter(Boolean),um=L.join(' ');let v='',m;
   v=valorRotulo(L,/^.{0,4}?(?:Destino(?:\s+do\s+(?:laudo|resultado|documento))?|Destinat[áa]rio(?:\s+do\s+laudo)?|(?:Encaminhar|Remeter|Enviar)\s+(?:o\s+)?(?:laudo|resultado)(?:\s+(?:para|[àa]o?))?)\s*[:\-–]\s*(.+)$/i,true);
@@ -4151,9 +4154,10 @@ function destinoDe(t,orgaoOrigem,uf){
     .replace(/^(?:para\s+)?(?:a|o|à|ao)\s+/i,'').replace(/[.:\-–]+$/,'').trim();
   if(v.length<4||/solicitante|requisitante|de origem|esta (?:autoridade|unidade|delegacia)|este [óo]rg[ãa]o|signat[áa]ri|subscrit/i.test(v))return'';
   if(/POLITEC|PER\S{0,2}CIA\s+OFICIAL|IDENTIFICA\S{0,3}\s+T\S{0,2}CNICA|CRIMINAL[ÍI]STICA/i.test(v))return''; // "remetido para a Perícia Oficial (POLITEC)": é o próprio destinatário da requisição, não um destino
+  v=semPara(v);
   let org=/DELEGACIA|CENTRAL\s+DE/i.test(v)?orgaoDe(v.toUpperCase(),uf):v===v.toUpperCase()?tituloPM(v).replace(/\s+,/g,','):v;
   if(orgaoOrigem&&semAcento(org)===semAcento(orgaoOrigem))return''; // é o próprio solicitante: mantém o padrão
-  return`Para ${FEM_UNIDADE.test(org)?'a':'o'} ${org}`}
+  return semPara(org)}
 function parseRequisicao(txt){
   const r=parseGenerico(txt);
   const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
