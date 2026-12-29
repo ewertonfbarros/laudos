@@ -120,6 +120,8 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #warn{margin:0 0 8px;padding:0 0 0 18px;color:var(--warn);font-size:12px}
 #warn li.ir{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}#warn li.ir:hover{color:#7a2e00}
 .pisca{animation:pisca 1.2s ease-out 1}@keyframes pisca{0%,40%{box-shadow:0 0 0 4px #e0a800}100%{box-shadow:0 0 0 0 transparent}}
+#falhaGravar{position:fixed;top:calc(var(--tb,52px) + 6px);left:50%;transform:translateX(-50%);z-index:90;width:max-content;max-width:min(94vw,640px);padding:10px 14px;border-radius:8px;background:#b42318;color:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 10px #0005}
+#falhaGravar[hidden]{display:none}
 #bPend{display:none}
 #previewWrap{overflow:auto;background:#e6e9ef;padding:14px;border-left:1px solid var(--line);min-height:0}
 .pv-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
@@ -154,7 +156,7 @@ dialog::backdrop{background:#0006}
 
 /* ===== Documento (prévia e impressão) ===== */
 .doc{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.5;color:#000}
-.doc p{margin:0;text-align:justify}
+.doc p{margin:0;text-align:justify;overflow-wrap:break-word}
 .doc p.first{text-indent:1.25cm}
 .doc p.mat{padding-left:.75cm}
 .doc p.hang{padding-left:1.27cm;text-indent:-.63cm}
@@ -403,6 +405,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
     <div id="pvScale"><div id="preview" class="doc"></div></div>
   </section>
 </div>
+<div id="falhaGravar" role="alert" hidden></div>
 <nav id="mnav"><button data-view="lista" class="on">📁 Laudos</button><button data-view="form">✏️ Editar</button><button data-view="preview">📄 Prévia</button></nav>
 <div id="print-root"></div>
 
@@ -762,17 +765,24 @@ function carimbarCaso(c,conf){
   if(Object.keys(info).length)c.subsInfo=info;
   return c;
 }
-async function gravarCaso(){
-  if(!caso||caso._vazio)return; // laudo novo em branco só entra na lista quando for editado
-  salvarCaso.cancelar(); // esta gravação já leva o que estava esperando
-  const c=caso; // o laudo aberto pode ser trocado enquanto grava
+/* Gravação que falhou (ex.: aparelho sem espaço): aviso vermelho fixo, também no celular, até a gravação voltar.
+   O laudo fica na memória e o app tenta gravar de novo a cada 10 segundos, mesmo que outro laudo seja aberto. */
+const semGravar=new Map();let tentarGravar=0; // id → laudo que ainda não foi gravado
+function renderFalhaGravar(err){
+  clearTimeout(tentarGravar);const el=$('#falhaGravar'),n=semGravar.size;el.hidden=!n;if(!n)return;
+  if(err!==undefined){const cheio=/quota|space|espaço/i.test(`${err&&err.name} ${err&&err.message||err}`);
+    el.textContent=`⚠ ${n>1?`${n} laudos NÃO estão sendo gravados`:'O laudo NÃO está sendo gravado'} neste aparelho. Não feche o app. ${cheio?'O aparelho está sem espaço: libere espaço, e o app grava sozinho.':'O app está tentando de novo.'}`}
+  tentarGravar=setTimeout(async()=>{if(!DB.db)return;for(const c of [...semGravar.values()])await gravarCaso(caso&&caso.id===c.id?caso:c)},10000)}
+async function gravarCaso(c=caso){ // c: o laudo aberto pode ser trocado enquanto grava
+  if(!c||c._vazio)return; // laudo novo em branco só entra na lista quando for editado
+  if(c===caso)salvarCaso.cancelar(); // esta gravação já leva o que estava esperando
   c.atualizadoEm=Date.now();carimbarCaso(c,cfg);
   const e=entradaIndice(c),i=indice.findIndex(x=>x.id===c.id),ant=indice[i]; if(i>=0)indice[i]=e; else indice.unshift(e);
-  try{const p=DB.setVarios({['caso:'+c.id]:c,indice,atual:c.id}); // numa gravação só, pedida na hora: vale mesmo se o app for fechado em seguida
+  try{const p=DB.setVarios({['caso:'+c.id]:c,indice,atual:caso?caso.id:c.id}); // numa gravação só, pedida na hora: vale mesmo se o app for fechado em seguida
     if(window.Nuvem)Nuvem.salvo(c); // conta institucional ligada: envia uma cópia ao Drive da instituição
-    await p;
+    await p;semGravar.delete(c.id);renderFalhaGravar();
     setStatus('Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})); renderLista();return true;
-  }catch(err){const k=indice.indexOf(e);if(k>=0){if(ant)indice[k]=ant;else indice.splice(k,1)}setStatus('Erro ao salvar: '+(err&&err.message||err))}
+  }catch(err){const k=indice.indexOf(e);if(k>=0){if(ant)indice[k]=ant;else indice.splice(k,1)}semGravar.set(c.id,c);setStatus('Erro ao salvar: '+(err&&err.message||err));renderFalhaGravar(err||'')}
 }
 /* Grava meio segundo depois da última alteração. Antes de trocar de laudo, restaurar backup ou sair do app,
    gravarPendente() grava na hora o que ainda estava esperando. */
@@ -1262,6 +1272,14 @@ function montarLaudoSint(c){
 const discCompleto=s=>{const d=DEFAULT_CFG.subs.find(x=>x.id===s.id);return s.id==='acb'&&!!d&&String(s.disc||'').trim()===d.disc}
 // nomes científicos (gênero e espécie) em itálico: "a Erythroxylum coca Lam.", "a Cannabis sativa L."
 const italCient=t=>String(t).split(/(Erythroxylum coca|Cannabis sativa)/).filter(Boolean).map(x=>/^(Erythroxylum coca|Cannabis sativa)$/.test(x)?It(x):T(x));
+/* Nº do laudo (ou protocolo, entre laudos do mesmo tipo) já usado em outro laudo deste aparelho: só pendência. */
+function avisosRepetidos(c){
+  const norm=v=>String(v||'').trim().toLowerCase().replace(/(^|\D)0+(?=\d)/g,'$1'),R=[];
+  const outro=f=>indice.find(x=>x.id!==c.id&&f(x)),tipo=x=>x.modo==='complementar';
+  const n=norm(c.numero),p=norm(c.protocolo),a=n&&outro(x=>norm(x.numero)===n),b=p&&outro(x=>norm(x.protocolo)===p&&tipo(x)===tipo(c));
+  if(a)R.push(`O nº do laudo já foi usado em outro laudo deste aparelho (${rotuloLaudo(a)}). Confira.`);
+  if(b)R.push(`O protocolo já foi usado em outro laudo do mesmo tipo neste aparelho (${b.numero?'Laudo '+b.numero:'sem nº de laudo'}). Confira.`);
+  return R}
 function montarLaudo0(c){
   const B=[],W=[];
   const P=(runs,o={})=>B.push({t:'p',runs:typeof runs==='string'?[T(runs)]:runs,ind:'none',...o});
@@ -1269,6 +1287,7 @@ function montarLaudo0(c){
   const mats=c.materiais, L=mats.map((_,i)=>letra(i));
   if(!cfg.perito)W.push('Configure o nome e a matrícula do perito em Configurações — o Backup não traz esses dados.');
   if(!c.numero)W.push('Informe o nº do laudo.');
+  avisosRepetidos(c).forEach(x=>W.push(x));
   if(!String(c.protocolo||'').trim())W.push('Protocolo não informado.');
   if(!String(c.autoridade||'').trim())W.push('Autoridade requisitante não informada.');
   if(!String(c.orgao||'').trim())W.push('Órgão solicitante não informado.');
@@ -1533,6 +1552,8 @@ function montarLaudo0(c){
       if(fe.length)W.push(`Material ${L[i]}: escolha ${[f1?'o fechamento':'',f2?'o tipo':''].filter(Boolean).join(' e ')} da embalagem.`)}
     {const fv=faltaVer(m);if(fv.length)W.push(`Material ${L[i]}: confira a descrição sugerida (${fv.map(k=>frTit(m,k).toLowerCase()).join(', ')}).`)}
     if(ehObj(m)||semEx(m))return;
+    if(!comp&&!ehResqObj(m)){const q=Math.max(1,parseInt(m.qtd)||1),n=nAliqDe(m); // só pendência: pode haver mais de uma alíquota da mesma porção
+      if(n>q)W.push(`Material ${L[i]}: ${n} alíquotas para ${q} ${q>1?'unidades':'unidade'}. Confira o nº de alíquotas.`)}
     if(!cfg.subs.some(s=>m.res&&m.res[s.id]))W.push(`Material ${L[i]}: marque o resultado (positivo/negativo).`);
     if(divAl(m,c)){ // resultados divergentes: alíquotas com o mesmo resultado são agrupadas, sem juntar com outros materiais
       const A=aliqsDe(m),gs=[];
@@ -1814,7 +1835,7 @@ function marcarPendencias(d){try{
       sel.forEach(q=>todos.add(q));return}
     if((m=w.match(/^O lacre de devolução .* (?:do Material|dos Materiais) (.+)\. Confira\.$/))){sel.add('[data-k="lacreDevolucao"]');m[1].split(/, | e /).forEach(l=>mat(l,'lacre'));sel.forEach(q=>todos.add(q));return}
     if(/nº do laudo/.test(w))sel.add('[data-num="seq"]');
-    else if(/^Protocolo não informado/.test(w))sel.add('[data-prot="num"]');
+    else if(/^Protocolo não informado|^O protocolo já foi usado/.test(w))sel.add('[data-prot="num"]');
     else if(/^Autoridade requisitante/.test(w))sel.add('[data-k="autoridade"]');
     else if(/^Órgão solicitante/.test(w))['delegaciaTipo','municipio','orgao'].forEach(k=>{if(!String(caso[k]||'').trim())sel.add(`[data-k="${k}"]`)});
     else if(/^Data do documento solicitante/.test(w))sel.add('[data-k="docData"]');
@@ -1825,6 +1846,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): lacre de entrada/)))mat(m[1],'lacre');
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
+    else if((m=w.match(/^Material (\w+): \d+ alíquotas para/))){mat(m[1],'nAliq');const i=idx(m[1]);if(i>=0&&usaFrase(M[i]))sel.add(`#fra${i}`)}
     else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
     else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[...new Set(faltaVer(caso.materiais[i]).map(k=>(FR_E2.test(k)?'#fr2':'#fra')+i))]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
     else if((m=w.match(/^Material (\w+): escolha /))){const i=idx(m[1]);if(i>=0){faltaEmb(M[i]).forEach(k=>mat(m[1],k));if(usaFrase(M[i]))sel.add(`#fra${i}`)}}
@@ -3228,7 +3250,7 @@ function escolhaIOS(files){
   d.querySelector('#iosZip').onclick=async()=>{ocupado=true;const f=new File([await zipDeArquivos(files)],`laudos-${hoje}.zip`,{type:'application/zip'});
     try{await navigator.share({files:[f]});fim(`${n} laudos compartilhados em "${f.name}".`,true)}catch(e){if(e.name==='NotAllowedError'){d.close();res(botaoCompartilhar(f))}else fim(falhou(e))}}})}
 async function baixarVarios(files){for(const [i,f] of files.entries()){if(i)await new Promise(r=>setTimeout(r,400));baixar(f,f.name)}}
-async function abrirCaso(id){await gravarPendente();const c=await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
+async function abrirCaso(id){await gravarPendente();const c=semGravar.get(id)||await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
 $('#bNovo').onclick=()=>{gravarPendente();limparReq();caso=novoCaso();caso._vazio=true;itemAtivo=0;renderForm();renderLista();atualizarPreviewAgora();setStatus('Laudo novo: será salvo quando você preencher algo.');if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
 /* A cópia do laudo serve de modelo: fica com os materiais (tipo, descrição, exames e resultados), a autoridade e a delegacia.
    Fotos, lacres, massas, identificação dos tubos e texto editado à mão saem sempre; investigados, vítimas, documento, BO,
@@ -3255,7 +3277,7 @@ async function excluirLaudoAberto(){
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
   await excluirLaudos([caso.id])}
 /* Exclui um ou vários laudos; se o laudo aberto for excluído, abre o mais recente que sobrou (ou um em branco) */
-async function excluirLaudos(ids){const del=new Set(ids);
+async function excluirLaudos(ids){const del=new Set(ids);ids.forEach(id=>semGravar.delete(id));renderFalhaGravar();
   if(caso&&del.has(caso.id))salvarCaso.cancelar(); // o laudo excluído não pode ser gravado de novo
   for(const id of del)await DB.del('caso:'+id);
   indice=indice.filter(x=>!del.has(x.id));await DB.set('indice',indice);
@@ -4536,9 +4558,15 @@ async function montarPdf(d){
   function linhasDe(runs,sz,larg,ind1){
     const pal=[];runs.forEach(r=>{String(r.text||'').split(/(\s+)/).forEach(p=>{if(p==='')return;if(/^\s+$/.test(p)){if(pal.length)pal[pal.length-1].esp=true;return}
       const ult=pal[pal.length-1];if(ult&&!ult.esp)ult.partes.push({t:p,r});else pal.push({partes:[{t:p,r}],esp:false})})});
-    pal.forEach(w=>{w.w=w.partes.reduce((a,p)=>a+pdfLarg(p.t,p.r.b,sz),0)});
+    const largP=w=>w.partes.reduce((a,p)=>a+pdfLarg(p.t,p.r.b,sz),0);
+    for(let k=0;k<pal.length;k++){const w=pal[k];w.w=largP(w); // palavra maior que a linha (endereço de site): continua na linha de baixo
+      if(w.w<=larg||w.partes.length>1&&w.partes.some(p=>p.r!==w.partes[0].r))continue;
+      const t=w.partes.map(p=>p.t).join(''),r=w.partes[0].r;let n=1;while(n<t.length&&pdfLarg(t.slice(0,n+1),r.b,sz)<=larg)n++;
+      const b=Math.max(t.lastIndexOf('/',n-1)+1,t.lastIndexOf('%',n));if(b>n/2)n=b; // de preferência depois de "/" ou antes de "%"
+      if(n>=t.length)continue;
+      w.partes=[{t:t.slice(0,n),r}];w.w=largP(w);w.quebra=true;pal.splice(k+1,0,{partes:[{t:t.slice(n),r}],esp:w.esp});w.esp=false}
     const L=[];let cur=[],cw=0,lim=larg-ind1;const esp=pdfLarg(' ',false,sz);
-    pal.forEach(w=>{const add=(cur.length?esp:0)+w.w;if(cur.length&&cw+add>lim){L.push({ws:cur,w:cw,lim});cur=[];cw=0;lim=larg}cw+=(cur.length?esp:0)+w.w;cur.push(w)});
+    pal.forEach(w=>{const add=(cur.length?esp:0)+w.w;if(cur.length&&cw+add>lim){L.push({ws:cur,w:cw,lim});cur=[];cw=0;lim=larg}cw+=(cur.length?esp:0)+w.w;cur.push(w);if(w.quebra){L.push({ws:cur,w:cw,lim,ult:true});cur=[];cw=0;lim=larg}});
     if(cur.length||!L.length)L.push({ws:cur,w:cw,lim,ult:true});L[L.length-1].ult=true;return L}
   function escreverLinha(l,x0,yy,sz,align){
     const esp=pdfLarg(' ',false,sz);let gap=esp,x=x0;
