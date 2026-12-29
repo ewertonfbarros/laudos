@@ -168,6 +168,14 @@ o guarda por 30 dias antes de apagar de vez (dá para restaurar por lá nesse pe
 - O índice continua dizendo que o laudo foi excluído, para os aparelhos não o trazerem de volta.
 - Se um laudo excluído voltar a ser salvo depois (editado em outro aparelho), o servidor cria um arquivo novo.
 
+## Cópias antigas: uma por dia
+
+Cada envio guarda em `versoes/<perito>` o laudo como estava antes. A mesma limpeza da madrugada (`limparLixeira`, sem gatilho
+novo) deixa, dos dias que já passaram, só a última cópia de cada dia de cada laudo; as outras vão para a lixeira do Google.
+- Não saem: as cópias do dia, as `-recebida` (alteração que não valeu, em conflito entre aparelhos) e o Word/PDF substituído.
+- O total por perito fica na aba `registro`. O que não der tempo numa noite continua na seguinte.
+- Basta salvar o código no editor: o gatilho usa o código salvo, sem publicar versão nova.
+
 ## iPhone: chave por aparelho, só envia (Versão 12)
 
 O iPhone não mantém a conexão com o Google. Com a chave, o perito entra uma vez e depois os laudos, fotos e Word/PDF sobem

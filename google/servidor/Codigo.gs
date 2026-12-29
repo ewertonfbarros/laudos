@@ -8,7 +8,8 @@
  * Quem grava é sempre este script. Cada perito só lê, no Drive, as próprias pastas de Word/PDF e de fotos (Pastas.gs).
  * A versão substituída vai para "versoes" e o laudo excluído vai para "lixeira". Passados DIAS_LIXEIRA dias da exclusão,
  * a limpeza diária (gatilho instalado por "instalarLimpeza") manda o arquivo, as versões antigas e as fotos só dele para a
- * lixeira do Google, que os guarda por mais 30 dias antes de apagar de vez.
+ * lixeira do Google, que os guarda por mais 30 dias antes de apagar de vez. A mesma limpeza deixa em "versoes" só a última
+ * cópia de cada dia de cada laudo.
  *
  * Passo a passo em google/LEIA.md (seção "Etapa 1").
  */
@@ -313,6 +314,48 @@ function limparLixeira() {
     });
   });
   Logger.log('Limpeza: ' + enviados + ' laudo(s) enviados à lixeira do Google' + (falhas ? ', ' + falhas + ' falha(s)' : '') + '.');
+  reduzirVersoes_(inicio + 5 * 60000); // fora da trava: só mexe em cópias de dias que já passaram
+}
+
+/* Cópias antigas: cada envio guarda em "versoes" o laudo como estava antes. Durante o dia ficam todas; à noite, dos dias que
+   já passaram, fica só a última cópia de cada dia de cada laudo, e as outras vão para a lixeira do Google (30 dias).
+   Não entram: as "-recebida" (alteração que não valeu e não está em outro lugar) e o Word/PDF substituído.
+   As fotos citadas na cópia que sai são antes somadas na aba "usoFotos", para a limpeza do laudo excluído ainda achá-las. */
+const FUSO = 'America/Cuiaba';
+function diaDe_(ms) { return Utilities.formatDate(new Date(ms), FUSO, 'yyyy-MM-dd'); }
+function copiasSobrando_(arquivos, hoje) {
+  const ultima = {}, out = {};
+  arquivos.map(function (f) {
+    const m = /^(.+)-(\d+)\.json$/.exec(f.name);
+    return m && { fileId: f.id, id: m[1], quando: Number(m[2]), dia: diaDe_(Number(m[2])) };
+  }).filter(function (c) { return c && c.dia < hoje; })
+    .sort(function (a, b) { return b.quando - a.quando; }) // da mais nova para a mais antiga: a primeira de cada dia fica
+    .forEach(function (c) {
+      const k = c.id + '|' + c.dia;
+      if (!ultima[k]) { ultima[k] = true; return; }
+      (out[c.id] = out[c.id] || []).push(c.fileId);
+    });
+  return out; // { id do laudo: [arquivos que saem] }
+}
+function reduzirVersoes_(fim) {
+  const hoje = diaDe_(Date.now()), uso = linhasUso_(), donos = {};
+  linhasIndice_().forEach(function (l) { donos[l.dono] = true; });
+  Object.keys(donos).forEach(function (dono) {
+    if (Date.now() > fim) return; // o resto fica para a próxima noite
+    let n = 0, erro = '';
+    try {
+      const sobra = copiasSobrando_(listarVersoes_(dono, ''), hoje);
+      Object.keys(sobra).forEach(function (id) {
+        for (let i = 0; i < sobra[id].length && Date.now() < fim; i += 20) {
+          const lote = sobra[id].slice(i, i + 20), fotos = [];
+          const saem = lote.filter(function (f) { if (Date.now() > fim) return false; fotosDoArquivo_(f).forEach(function (h) { fotos.push(h); }); return true; });
+          somarUso_(dono, id, fotos, uso);
+          saem.forEach(function (f) { lixeiraGoogle_(f); n++; });
+        }
+      });
+    } catch (e) { erro = String(e && e.message || e).slice(0, 100); Logger.log(dono + ': ' + e); } // tenta de novo amanhã
+    if (n || erro) registrar_('limpeza automática', 'versoes', '', dono, n + ' cópia(s) antiga(s) para a lixeira do Google (fica a última de cada dia)' + (erro ? '; erro: ' + erro : ''), '');
+  });
 }
 function naoExiste_(e) { return /not found|não encontrad|no item|nenhum item/i.test(String(e)); }
 function lixeiraGoogle_(id) {
@@ -333,13 +376,16 @@ function apagarLigados_(l, indice, uso) {
 }
 // Em versoes/<perito>: "<id>-<data>.json" e "<id>-<data>-recebida.json". O Word/PDF substituído tem outro nome e não entra.
 function versoesDoLaudo_(l) {
-  const out = []; let pagina;
+  return listarVersoes_(l.dono, " and name contains '" + idValido_(l.id) + "'").filter(function (f) {
+    return f.name.indexOf(l.id + '-') === 0 && /^\d+(-recebida)?\.json$/.test(f.name.slice(l.id.length + 1));
+  });
+}
+function listarVersoes_(dono, filtro) {
+  const out = [], pasta = pastaDoDono_('versoes', dono).getId(); let pagina;
   do {
-    const r = Drive.Files.list({ q: "'" + pastaDoDono_('versoes', l.dono).getId() + "' in parents and trashed = false and name contains '" + idValido_(l.id) + "'",
+    const r = Drive.Files.list({ q: "'" + pasta + "' in parents and trashed = false" + filtro,
       pageSize: 1000, pageToken: pagina, supportsAllDrives: true, includeItemsFromAllDrives: true, fields: 'nextPageToken,files(id,name)' });
-    (r.files || []).forEach(function (f) {
-      if (f.name.indexOf(l.id + '-') === 0 && /^\d+(-recebida)?\.json$/.test(f.name.slice(l.id.length + 1))) out.push(f);
-    });
+    (r.files || []).forEach(function (f) { out.push(f); });
     pagina = r.nextPageToken;
   } while (pagina);
   return out;
@@ -363,6 +409,15 @@ function linhasUso_() {
   return out;
 }
 function usoDe_(l, uso) { return uso[l.dono + '|' + l.id] || { marca: '', fotos: [] }; }
+function somarUso_(dono, id, fotos, uso) {
+  const k = dono + '|' + id, u = uso[k] || { marca: '', fotos: [] }, soma = u.fotos.slice();
+  fotos.forEach(function (h) { if (soma.indexOf(h) < 0) soma.push(h); });
+  if (soma.length === u.fotos.length) return;
+  const aba = abaUso_(), vals = [dono, id, u.marca, soma.join(' ')];
+  if (vals[3].length > 45000) throw new Error('laudo com fotos demais');
+  if (u.linha) aba.getRange(u.linha, 1, 1, vals.length).setValues([vals]); else { aba.appendRow(vals); u.linha = aba.getLastRow(); }
+  u.fotos = soma; uso[k] = u;
+}
 function marcaUso_(l) { return l.arquivoId + ' ' + l.atualizadoEm; }
 function usoEmDia_(dono, indice, uso) {
   return indice.every(function (l) { return l.dono !== dono || !l.arquivoId || usoDe_(l, uso).marca === marcaUso_(l); });
