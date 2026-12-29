@@ -4489,10 +4489,10 @@ async function gerarDocx(acao='salvar'){
   const nome=nomeArquivo('docx');setStatus('Gerando Word…');const blob=await docxBlob(d);
   if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}
 }
-/* Foto do Word com a nitidez da impressão (300 pontos por polegada no tamanho em que sai no laudo): o arquivo fica menor.
+/* Foto do Word com 400 pontos por polegada no tamanho em que sai no laudo (Ewerton achou 300 pouco nítido): o arquivo fica menor.
    A foto do laudo não muda. Se ela já for pequena, se não diminuir ou se der erro, vai a original. */
 async function fotoLeve(src,cm){
-  try{const im=new Image();im.src=src;await im.decode();const w=Math.round(cm/2.54*300);if(im.naturalWidth<=w)return src;
+  try{const im=new Image();im.src=src;await im.decode();const w=Math.round(cm/2.54*400);if(im.naturalWidth<=w)return src;
     const cv=document.createElement('canvas');cv.width=w;cv.height=Math.round(w*im.naturalHeight/im.naturalWidth);const g=cv.getContext('2d');
     g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.imageSmoothingQuality='high';g.drawImage(im,0,0,cv.width,cv.height);
     const o=cv.toDataURL('image/jpeg',0.85);return o.startsWith('data:image/jpeg')&&o.length<src.length?o:src}catch(e){return src}}
