@@ -356,6 +356,64 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
   body[data-view="form"] #form{padding-bottom:70px} /* espaço para o botão de pendências não cobrir o último campo */
   body[data-view="form"] #bPend:not([hidden]){display:block;position:fixed;right:12px;bottom:66px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;font-weight:600;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
 }
+/* ===== Em teste: botões maiores no celular e mais espaço no PC (só com a descrição por frase ligada) ===== */
+.rec{display:none}
+@media (max-width:860px){
+  /* topo em uma linha: a importação da requisição já está no Histórico, e Configurações vira a engrenagem */
+  .modo-frase .topbar{gap:8px;padding:6px 8px}
+  .modo-frase #marca{flex:1 1 0;min-width:0;padding:0}.modo-frase[data-view="lista"] #marca small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.modo-frase #marca span{min-width:0}
+  .modo-frase:not([data-view="lista"]) #marca{flex:0 0 auto}.modo-frase:not([data-view="lista"]) #marca span,.modo-frase #bReq{display:none}
+  .modo-frase .topbar button{font-size:14px;padding:7px 8px;white-space:nowrap}
+  .modo-frase .topbar #bCfg{flex:0 0 44px;padding:0;font-size:0}.modo-frase .topbar #bCfg::before{content:'⚙️';font-size:20px}
+  .modo-frase .topbar #bCfg~button,.modo-frase .topbar .sp~button:not(#bCfg){order:9;flex:1 1 100%} /* Entrar no Google: linha própria, só quando aparece */
+  /* tamanho para o dedo */
+  .modo-frase button,.modo-frase button.sm{min-height:44px;font-size:14px}
+  .modo-frase button.sm{padding:6px 11px;min-width:44px}
+  .modo-frase button.chip,.modo-frase .chip-par button{padding:6px 13px;font-size:14px}
+  .modo-frase input:not([type=checkbox]):not([type=radio]):not([type=color]),.modo-frase select{min-height:44px}
+  .modo-frase label{font-size:14px;margin-bottom:3px}.modo-frase label small{font-size:13px}
+  .modo-frase .hint,.modo-frase .fr-pend,.modo-frase .fr-ok,.modo-frase .bal-auto small{font-size:13px}.modo-frase .sec{font-size:12.5px}
+  .modo-frase .chk{font-size:15px;min-height:44px}.modo-frase .chk input{flex:none;width:22px;height:22px;margin:0 4px 0 0}
+  .modo-frase .frase{font-size:16px;line-height:2.5}.modo-frase .frase a{padding:7px 1px}.modo-frase .frase a.at{padding:6px 5px}
+  .modo-frase .hist-l,.modo-frase .cf-l{font-size:15px;min-height:44px}
+  .modo-frase summary{font-size:15px;padding:11px 0}
+  .modo-frase .feito .t{font-size:14px}.modo-frase .feito small{font-size:13px}
+  .modo-frase #lista .it{padding-top:11px;padding-bottom:11px}.modo-frase #lista .it b{font-size:15px}.modo-frase #lista .it span{font-size:13px}
+  .modo-frase .thumb button,.modo-frase .thumb button.girar,.modo-frase .thumb button.cortar{min-height:36px;min-width:36px;padding:0}
+  .modo-frase .fotos .thumb{width:140px}
+  .modo-frase .item-h{padding:8px 6px}.modo-frase .item-h select[data-mk="tipo"]{flex:1 1 0;max-width:none;padding-left:4px;padding-right:0}.modo-frase .item-h:has([data-mk="qtd"],.hint) select[data-mk="tipo"]{flex-basis:calc(100% - 50px)}
+  .modo-frase .item-h .bts button{padding:6px 5px;min-width:38px;flex:1 1 auto}.modo-frase .item-h .bts{display:flex;flex:1 1 100%;margin:0}.modo-frase .item-h .bts::before{content:none}
+  /* janelas dentro da tela no celular pequeno */
+  .modo-frase dialog{width:96vw;max-width:96vw}.modo-frase .dlg-b{padding:12px}.modo-frase .dlg-f{flex-wrap:wrap;padding:8px 12px}.modo-frase .dlg-f button{flex:1 1 auto}
+  .modo-frase #estBody .est-t{font-size:12.5px}.modo-frase #estBody .est-t th,.modo-frase #estBody .est-t td{padding:7px 3px}
+  /* tabela de substâncias (6 colunas): o nome fica na linha de cima e os números embaixo */
+  .modo-frase #estBody .est-t:has(th:nth-child(7)){display:block}.modo-frase #estBody .est-t:has(th:nth-child(7)) :is(thead,tbody){display:block}
+  .modo-frase #estBody .est-t:has(th:nth-child(7)) tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.3fr);border-bottom:1px solid var(--line)}
+  .modo-frase #estBody .est-t:has(th:nth-child(7)) :is(th,td){border:0;text-align:right;font-size:12px}.modo-frase #estBody .est-t:has(th:nth-child(7)) td:first-child{grid-column:1/-1;text-align:left;font-weight:600;font-size:14px;padding-bottom:0}
+  .modo-frase #estBody .est-t:has(th:nth-child(7)) :is(th:first-child,th:nth-child(7),td:nth-child(7)){display:none}
+  .modo-frase .est-filtro>div:not(.est-pre){flex:1 1 40%;min-width:0}.modo-frase .est-filtro input[type=date]{width:100%;min-width:0}.modo-frase .est-pre{width:100%}.modo-frase .est-pre button{flex:1 1 auto}
+  .modo-frase .eq-filtros,.modo-frase .eq-linha>*{min-width:0}.modo-frase .eq-filtros{grid-template-columns:minmax(0,1fr)}.modo-frase .eq-per{flex-wrap:wrap}.modo-frase .eq-per button{font-size:13px;padding:5px 7px}
+}
+@media (min-width:861px){
+  .modo-frase .rec{display:block;width:100%;padding:3px 8px;font-size:12px;text-align:left}
+  .modo-frase aside>.rec{margin:10px 10px 0;width:auto}.modo-frase #previewWrap>.rec{width:auto;margin:0 0 8px auto}
+  .modo-frase.sem-lista .layout{grid-template-columns:44px minmax(480px,1fr) minmax(420px,46%)}
+  .modo-frase.sem-previa .layout{grid-template-columns:230px minmax(480px,1fr) 44px}
+  .modo-frase.sem-lista.sem-previa .layout{grid-template-columns:44px minmax(480px,1fr) 44px}
+  .modo-frase.sem-lista aside>:not(.rec),.modo-frase.sem-previa #previewWrap>:not(.rec){display:none}
+  .modo-frase.sem-previa #previewWrap{padding:0;overflow:hidden}
+  .modo-frase.sem-lista aside>.rec,.modo-frase.sem-previa #previewWrap>.rec{flex:none;width:32px;height:auto;margin:10px auto;padding:12px 0;writing-mode:vertical-rl;text-align:center;font-size:13px}
+  .modo-frase.sem-previa .card{max-width:1000px;margin-left:auto;margin-right:auto}
+  .modo-frase.sem-previa #bPend:not([hidden]){display:block;position:fixed;right:60px;bottom:16px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
+  .modo-frase.sem-previa #form{padding-bottom:64px}
+  /* área de edição estreita: menos campos por linha, para a opção escolhida aparecer inteira */
+  .modo-frase #form>.card{container-type:inline-size}
+  .modo-frase .item-h select[data-mk="tipo"]{flex-basis:312px}
+  @container (max-width:600px){
+    .grid>.c2,.grid>.c3{grid-column:span 4}.grid>.c4,.grid>.c5,.grid>.c7{grid-column:span 6}.grid>.c8{grid-column:span 12}
+    .modo-frase .grid>.c5:has([data-k="espectrometro"]){grid-column:span 12;order:1}
+  }
+}
 @media print{
   body>*:not(#print-root){display:none!important}
   html,body{background:#fff;height:auto}
@@ -384,6 +442,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
 </div>
 <div class="layout">
   <aside>
+    <button id="bRecLista" class="rec" type="button"></button>
     <div class="tools">
       <button id="bNovo" class="pri">+ Novo laudo</button>
       <input id="busca" placeholder="Buscar: nº, protocolo, nome, lacre, data (09/12/2026)…" title="Procura por nº do laudo, protocolo, investigado, autoridade, órgão, nº da requisição/TCO/BO, lacres e datas (requisição, recebimento, encerramento). Vários termos: todos precisam bater.">
@@ -400,6 +459,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
   </aside>
   <main id="form"></main>
   <section id="previewWrap">
+    <button id="bRecPrevia" class="rec" type="button"></button>
     <div class="pv-top"><span>Prévia do laudo</span><span id="pvInfo"></span></div>
     <ul id="warn"></ul>
     <div id="pvScale"><div id="preview" class="doc"></div></div>
@@ -1820,7 +1880,8 @@ function blockHTML(b){
   }return''}
 let ultimoDoc=null,previaPendente=false;
 const CELULAR=matchMedia('(max-width:860px)');
-CELULAR.addEventListener('change',()=>{if(!CELULAR.matches&&previaPendente)atualizarPreviewAgora()}); // celular girado/janela alargada: a prévia volta a aparecer
+const previaRecolhida=()=>fraseOn()&&!CELULAR.matches&&document.body.classList.contains('sem-previa'); // só em teste, no PC
+CELULAR.addEventListener('change',()=>{if(!CELULAR.matches&&previaPendente&&!previaRecolhida())atualizarPreviewAgora()}); // celular girado/janela alargada: a prévia volta a aparecer
 /* Destaca em amarelo (classe "falta") os campos pendentes, a partir das pendências do laudo e dos campos que sairiam em branco */
 function marcarPendencias(d){try{
   const F=$('#form');if(!F)return;F.querySelectorAll('[data-pf]').forEach(e=>{e.classList.remove('falta');delete e.dataset.pf});
@@ -1888,7 +1949,7 @@ function atualizarPreviewAgora(){
   $('#warn').innerHTML=d.warnings.map((w,i)=>campoPend(i)?`<li data-w="${i}" class="ir" title="Ir até o campo">${esc(w)}</li>`:`<li>${esc(w)}</li>`).join('');
   $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
   // No celular a prévia fica escondida enquanto se edita: as folhas só são montadas quando a aba Prévia é aberta
-  if(CELULAR.matches&&document.body.dataset.view!=='preview'){previaPendente=true;return}
+  if((CELULAR.matches&&document.body.dataset.view!=='preview')||previaRecolhida()){previaPendente=true;return}
   previaPendente=false;
   const pv=$('#preview');pv.style.setProperty('--hc',cfg.cor);
   // Prévia paginada em folhas A4, com cabeçalho e rodapé em cada folha (aproximação; o Word/PDF fazem a paginação final)
@@ -4655,6 +4716,17 @@ function mudarVista(v){document.body.dataset.view=v;requestAnimationFrame(medirT
 $('#mnav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)mudarVista(b.dataset.view)});
 function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topbar').offsetHeight+'px')}
 window.addEventListener('resize',debounce(medirTopo,100));
+/* Em teste, no PC: a lista de laudos e a prévia podem ser recolhidas; a escolha fica guardada neste aparelho */
+function recolher(lado,v){document.body.classList.toggle('sem-'+lado,v);try{v?localStorage.setItem('laudos.sem-'+lado,'1'):localStorage.removeItem('laudos.sem-'+lado)}catch(e){}
+  const b=$(lado==='lista'?'#bRecLista':'#bRecPrevia'),n=lado==='lista'?'lista de laudos':'prévia';
+  b.textContent=lado==='lista'?(v?'Laudos »':'« Recolher lista'):(v?'« Prévia':'Recolher prévia »');b.title=(v?'Mostrar a ':'Recolher a ')+n;b.setAttribute('aria-expanded',!v)}
+[['lista','#bRecLista'],['previa','#bRecPrevia']].forEach(([l,q])=>{let v=false;try{v=localStorage.getItem('laudos.sem-'+l)==='1'}catch(e){}recolher(l,v);
+  $(q).onclick=()=>{recolher(l,!document.body.classList.contains('sem-'+l));if(!previaRecolhida())previaPendente?atualizarPreviewAgora():ajustarZoom()}});
+// Em teste: tocar no nome do campo abre o campo (os rótulos do formulário não são ligados aos campos)
+document.addEventListener('click',e=>{const l=fraseOn()&&e.target.closest('label');if(!l||l.control||e.target.closest('button,a,input,select'))return;
+  let n=l.nextElementSibling;while(n&&n.matches('datalist'))n=n.nextElementSibling;if(!n||n.matches('label'))return;
+  const Q='input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not(:disabled),textarea',c=n.matches(Q+',select')?n:n.querySelector(Q)||n.querySelector('select:not(:disabled)');if(!c)return;
+  c.focus();if(c.matches('select,[type=date],[type=time]'))try{c.showPicker()}catch(x){}});
 document.body.dataset.view='lista'; // no celular o app abre na lista de laudos
 
 /* ================= Uma aba por vez =================
