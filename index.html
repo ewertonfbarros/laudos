@@ -4653,14 +4653,16 @@ async function montarPdf(d){
     const L=linhasDe(runs,sz,larg,ind1);if(o.before)y+=o.before;
     if(o.keep)cabe(L.length*lh+(o.keepExtra||0));
     L.forEach((l,i)=>{cabe(lh);escreverLinha(l,x0+(i===0?ind1:0),y+sz*0.8+(lh-sz)/2,sz,o.align||'justify');y+=lh});if(o.after)y+=o.after}
+  // altura do cabeçalho e da 1ª linha da tabela, que ficam na mesma página do nome dela
+  const iniTab=t=>t?.t==='table'?Math.max(40,[t.header.map(h=>[T(h)]),t.rows[0]].reduce((a,l)=>a+Math.max(...l.map((c,j)=>linhasDe(c,11,t.cols[j]/20-8,0).length))*12.65+4,0)):40;
   novaPagina();
   for(let bi=0;bi<d.blocks.length;bi++){const b=d.blocks[bi];
     if(b.pageBreak&&y>corpoTopo+1)novaPagina();
     switch(b.t){
       case 'p':paragrafo(b.runs,{ind:b.ind,align:b.align||'justify',...(b.simples?{lh:1.15,after:b.ref?12:6}:b.junto?{keep:true,keepExtra:18+24+4*12*1.2}:{})});break;
-      case 'h':y+=12;paragrafo([...(b.n?[Bd(b.n+'  ')]:[]),{text:b.title,b:true,u:true}],{align:b.n?'left':'center',keep:true,keepExtra:36});break;
+      case 'h':y+=12;paragrafo([...(b.n?[Bd(b.n+'  ')]:[]),{text:b.title,b:true,u:true}],{align:b.n?'left':'center',keep:true,keepExtra:d.blocks[bi+1]?.t==='caption'?17+iniTab(d.blocks[bi+2]):36});break; // título, nome da tabela e 1ª linha dela na mesma página
       case 'gap':cabe(18);y+=18;break;
-      case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:40});break;
+      case 'caption':paragrafo(b.runs,{sz:9,lh:1.2,before:4,align:'left',keep:true,keepExtra:iniTab(d.blocks[bi+1])});break;
       case 'nota':paragrafo(b.runs,{sz:9,lh:1.2,before:2,align:'justify'});if(b.ultima)y+=8;break;
       case 'table':{const sz=11,lh=sz*1.15,cols=b.cols.map(c=>c/20),tw=cols.reduce((a,c)=>a+c,0),x0=ML+(CW-tw)/2;
         const celulas=row=>row.map((runs,j)=>linhasDe(runs,sz,cols[j]-8,0));
