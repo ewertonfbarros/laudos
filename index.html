@@ -1729,13 +1729,13 @@ function montarLaudo0(c){
   }
 
   // 7. Quesitos
-  H(7,'DOS QUESITOS OFICIAIS');
+  H(7,'QUESITOS OFICIAIS');
   [['1º Quesito: Qual a natureza e características das substâncias enviadas a exame?','Resposta: Vide os itens 2 (Descrição do Material Recebido) e 5 (Resultados Obtidos).'],
    ['2º Quesito: Podem as mesmas causar dependência física ou psíquica?','Resposta: Vide o item 6 (Discussão e Considerações).'],
    ['3º Quesito: Qual a massa das substâncias enviadas a exame?','Resposta: Vide o item 3 ('+tit3.toLowerCase().replace(/(^|\s)([a-zà-ú])(?=[a-zà-ú]{2,})/g,(_,a,b)=>a+b.toUpperCase()).replace(/ Dos /g,' dos ').replace(/ E /g,' e ')+').']].forEach(([q,r])=>{P(q,{align:'left'});P(r,{align:'left'})});
 
   // 8. Considerações finais
-  H(8,'DAS CONSIDERAÇÕES FINAIS');
+  H(8,'CONSIDERAÇÕES FINAIS');
   const nEx=exq.length;
   const nAlEx=exq.reduce((a,i)=>a+nAliqDe(mats[i]),0); // modo padrão: total de alíquotas (amostragem hipergeométrica)
   if(nEx)P(comp?(nEx>1?'As porções utilizadas nos exames foram consumidas.':'A porção utilizada nos exames foi consumida.'):nAlEx>1?'As alíquotas utilizadas nos exames foram consumidas.':'A alíquota utilizada nos exames foi consumida.',{ind:'first'});
