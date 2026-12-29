@@ -661,6 +661,9 @@ if(window.CONFIG_LOCAL)Object.assign(DEFAULT_CFG,window.CONFIG_LOCAL); // dados 
 function semPara(v){const s=String(v||''),n=s.replace(/^\s*para\s+(?:(?:as?|os?|à|ao)\s+)?(?=\S)/i,'');return n===s?s:n.charAt(0).toUpperCase()+n.slice(1)}
 // Novas substâncias e exames do padrão entram também nas configurações já salvas no aparelho (uma vez só,
 // para não trazer de volta o que o perito tiver excluído).
+// A marca "sintetica" não aparece em Configurações, e por isso se perdia ao salvar: sem ela, o item 6 trata a droga sintética fora das listas
+// como adulterante. Volta aqui ao salvar, ao abrir o app e ao receber o catálogo da equipe ou um arquivo de configurações.
+function marcarSint(c){(c.subs||[]).forEach(s=>{if(DEFAULT_CFG.subs.some(d=>d.sintetica&&d.id===s.id))s.sintetica=true})}
 function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
   c.destino=semPara(c.destino);
   c.exames=c.exames||[];c.subs=c.subs||[];
@@ -717,7 +720,7 @@ function atualizarCatalogo(c,vSalvo){const v=vSalvo||1;
     if(a&&d&&String(a.disc||'').trim()===ANT)a.disc=d.disc}
   if(v<19){ // FTIR: "espectroscopia no infravermelho" (igual ao Glossário)
     (c.exames||[]).forEach(e=>{if(typeof e.texto==='string')e.texto=e.texto.split('exame de espectrometria no infravermelho').join('exame de espectroscopia no infravermelho')})}
-  c.catalogoV=19;return c}
+  marcarSint(c);c.catalogoV=19;return c}
 // Portaria 344/98: em que lista está cada substância controlada (a = artigo, n = nome, l = lista)
 const LISTAS_344={
   coc:[{a:'a',n:'COCAÍNA',l:'F1'},{a:'a',n:'Erythroxylum coca Lam.',l:'E'}],
@@ -4505,7 +4508,7 @@ function coletarCfg(){
   $$('[data-cfg]').forEach(el=>{cfg[el.dataset.cfg]=el.type==='checkbox'?el.checked:el.value});
   $$('[data-lista]').forEach(el=>{cfg[el.dataset.lista]=[...new Set(el.value.split('\n').map(s=>s.trim()).filter(Boolean))]});
   const rd=(sel,attr,keys)=>$$(sel).map(r=>{const o={id:r.dataset[attr]};keys.forEach(k=>{const el=$(`[data-f="${k}"]`,r);o[k]=el.type==='checkbox'?el.checked:el.value});return o});
-  cfg.subs=rd('#cfgSubs [data-sub]','sub',['rotulo','pos','neg','disc','controlada','solvente']);
+  cfg.subs=rd('#cfgSubs [data-sub]','sub',['rotulo','pos','neg','disc','controlada','solvente']);marcarSint(cfg);
   cfg.exames=rd('#cfgEx [data-ex]','ex',['rotulo','texto']);
   const mods=Object.fromEntries(cfg.modelos.map(m=>[m.id,m]));
   cfg.modelos=$$('#cfgMod [data-mod]').map(r=>({...mods[r.dataset.mod],nome:$('[data-f="nome"]',r).value}));
