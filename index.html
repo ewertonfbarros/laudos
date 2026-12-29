@@ -404,8 +404,10 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
   .modo-frase.sem-previa #previewWrap{padding:0;overflow:hidden}
   .modo-frase.sem-lista aside>.rec,.modo-frase.sem-previa #previewWrap>.rec{flex:none;width:32px;height:auto;margin:10px auto;padding:12px 0;writing-mode:vertical-rl;text-align:center;font-size:13px}
   .modo-frase.sem-previa .card{max-width:1000px;margin-left:auto;margin-right:auto}
-  .modo-frase.sem-previa #bPend:not([hidden]){display:block;position:fixed;right:60px;bottom:16px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
-  .modo-frase.sem-previa #form{padding-bottom:64px}
+  /* pendências: botão no canto da edição, com a prévia aberta (mesma conta das colunas do .layout) ou recolhida */
+  .modo-frase{--col-previa:clamp(420px,100vw - 710px,46vw)}.modo-frase.sem-lista{--col-previa:clamp(420px,100vw - 524px,46vw)}.modo-frase.sem-previa{--col-previa:44px}
+  .modo-frase #bPend:not([hidden]){display:block;position:fixed;right:calc(var(--col-previa) + 24px);bottom:16px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
+  .modo-frase #form{padding-bottom:64px}
   /* área de edição estreita: menos campos por linha, para a opção escolhida aparecer inteira */
   .modo-frase #form>.card{container-type:inline-size}
   .modo-frase .item-h select[data-mk="tipo"]{flex-basis:312px}
@@ -1911,7 +1913,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
     else if((m=w.match(/^Material (\w+): \d+ alíquotas para/))){mat(m[1],'nAliq');const i=idx(m[1]);if(i>=0&&usaFrase(M[i]))sel.add(`#fra${i}`)}
-    else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips`)}
+    else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips${fraseOn()?':not(.div-al .chips)':''}`)} // no teste, sem contar os exames adicionais
     else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[...new Set(faltaVer(caso.materiais[i]).map(k=>(FR_E2.test(k)?'#fr2':'#fra')+i))]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
     else if((m=w.match(/^Material (\w+): escolha /))){const i=idx(m[1]);if(i>=0){faltaEmb(M[i]).forEach(k=>mat(m[1],k));if(usaFrase(M[i]))sel.add(`#fra${i}`)}}
     else if((m=w.match(/^Material (\w+): resultados iguais em todas/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .div-al`)}
@@ -1931,8 +1933,10 @@ function marcarPendencias(d){try{
 /* ---- Ir até a pendência: toque na lista da Prévia ou no botão "Próxima pendência" (celular) ---- */
 let pendSel=[]; // seletores dos campos de cada pendência da lista (mesma ordem de d.warnings)
 const campoPend=w=>{const s=pendSel[w];if(!s)return null;for(const q of s){const e=[...F.querySelectorAll(q)].find(x=>!x.disabled);if(e)return e}return null};
+let pendUlt=null; // último campo a que o app levou: o botão segue a partir dele
 function irAoCampo(e){
   if(!e)return;if(e.matches('.hist-l')){const c=e.nextElementSibling;histAbrir(c);marcarPendencias(ultimoDoc);e=c.querySelector('.falta')||e}else if(histAbrir(e))marcarPendencias(ultimoDoc);if(e.matches('.feito')){const i=+e.dataset.item;abrirItem(i);atualizarPreviewAgora();e=F.querySelector(`[data-item="${i}"] .falta`)||F.querySelector(`[data-item="${i}"]`)}
+  pendUlt=e;const dt=e.closest('details:not([open])');if(dt)dt.open=true; // campo dentro de "Mais opções" fechado
   const celular=matchMedia('(max-width:860px)').matches;
   if(celular&&document.body.dataset.view!=='form')mudarVista('form');
   requestAnimationFrame(()=>{e.scrollIntoView({block:'center',behavior:'smooth'});
@@ -1943,8 +1947,10 @@ $('#warn').addEventListener('click',ev=>{const li=ev.target.closest('li[data-w]'
 function atualizarBotaoPend(){
   let b=$('#bPend');const n=F.querySelectorAll('.falta').length;
   if(!b){b=document.createElement('button');b.id='bPend';b.type='button';b.title='Ir para o próximo campo pendente (em amarelo)';
-    b.onclick=()=>{const fs=[...F.querySelectorAll('.falta')];if(!fs.length)return;const topo=F.getBoundingClientRect().top+F.clientHeight*0.5+5;
-      irAoCampo(fs.find(x=>x.getBoundingClientRect().top>topo)||fs[0])};document.body.appendChild(b)}
+    b.onclick=()=>{const fs=[...F.querySelectorAll('.falta')];if(!fs.length)return;const q=F.getBoundingClientRect(),r=pendUlt&&pendUlt.isConnected&&pendUlt.getBoundingClientRect();
+      // o último campo ainda está na tela: segue para o próximo depois dele; senão, o primeiro pendente a partir do que se vê
+      const segue=r&&r.height&&r.bottom>q.top&&r.top<q.bottom;
+      irAoCampo(fs.find(x=>segue?pendUlt.compareDocumentPosition(x)&4&&!pendUlt.contains(x):x.getBoundingClientRect().bottom>q.top+56)||fs[0])};document.body.appendChild(b)}
   b.hidden=!n;b.textContent=`⚠ ${n} pendente${n>1?'s':''} ›`}
 function atualizarPreviewAgora(){
   if(!caso)return;
