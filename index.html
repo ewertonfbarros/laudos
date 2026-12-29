@@ -4486,8 +4486,8 @@ async function gerarDocx(acao='salvar'){
   if(bloqueioAutor()||bloqueioMassa())return;
   atualizarPreviewAgora();const d=ultimoDoc,c=caso,eds=contarEdicoes([c.id]);
   if(d.warnings.length&&!confirm(`Há ${d.warnings.length} pendência(s):\n\n• ${d.warnings.join('\n• ')}\n\nGerar o Word mesmo assim?`))return;
-  setStatus('Gerando Word…');const blob=await docxBlob(d);
-  const nome=nomeArquivo('docx');if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}
+  const nome=nomeArquivo('docx');setStatus('Gerando Word…');const blob=await docxBlob(d);
+  if(await entregar(blob,nome,acao)){await concluirLaudo(nome,c,eds);copiaNoDrive(blob,nome)}
 }
 /* Foto do Word com a nitidez da impressão (300 pontos por polegada no tamanho em que sai no laudo): o arquivo fica menor.
    A foto do laudo não muda. Se ela já for pequena, se não diminuir ou se der erro, vai a original. */
