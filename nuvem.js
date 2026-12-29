@@ -974,7 +974,7 @@ window.Nuvem = (() => {
     const linhas = xs => xs.flatMap(x => x.linhas.filter(materialPassa).map(r => Object.assign({}, r, { data: x[base].data })));
     const todos = filtrarEquipe(), xs = todos.filter(entra);
     return { L: linhas(xs), todas: linhas(filtrarEquipe(true).filter(entra)), fora: todos.length - xs.length,
-      laudos: xs.map(x => ({ id: x.k, perito: x.perito, data: x[base].data, modo: x.modo, municipio: x.mun })) };
+      laudos: xs.map(x => ({ id: x.k, perito: x.perito, data: x[base].data, prazo: estPrazo(x.c), modo: x.modo, municipio: x.mun })) };
   }
   const EQ_PERIODOS = [['tudo', 'Tudo'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['ano', 'Este ano'], ['12m', '12 meses']];
   function periodoEquipe(p) {
@@ -1096,12 +1096,13 @@ window.Nuvem = (() => {
     const R = estResumo(L, laudos, todas, eqFiltro.de);
     const kpi = (v, t) => `<div class="est-kpi"><b>${v}</b><span>${t}</span></div>`, det = (v, t) => `<span><b>${v}</b> ${t}</span>`;
     // barras horizontais: nome, barra e valor na mesma linha
-    const barras = (itens, tit) => { const max = Math.max(1, ...itens.map(i => i[1])); return `<div class="eq-barras">${itens.map(([t, v, extra]) => `<div title="${esc(t)}: ${estN(v)} ${tit}"><span>${esc(t)}</span><i><u style="width:${v ? Math.max(1, 100 * v / max) : 0}%"></u></i><b>${estN(v)}</b>${extra ? `<small>${extra}</small>` : ''}</div>`).join('')}</div>`; };
-    const meses = mesesSeguidos(R.mesesOrd);
+    const barras = (itens, tit, f = estN) => { const max = Math.max(1, ...itens.map(i => i[1])); return `<div class="eq-barras">${itens.map(([t, v, extra]) => `<div title="${esc(t)}: ${f(v)} ${tit}"><span>${esc(t)}</span><i><u style="width:${v ? Math.max(1, 100 * v / max) : 0}%"></u></i><b>${f(v)}</b>${extra ? `<small>${extra}</small>` : ''}</div>`).join('')}</div>`; };
+    const meses = mesesSeguidos(R.mesesOrd), mesesPz = R.mesesOrd.filter(([, o]) => o.prazos.length).slice(-12).map(([k, o]) => [estMes(k), estMedia(o.prazos)]); // prazo médio dos 12 últimos meses
     return `${comp}
       <div class="est-kpis eq-kpis">${kpi(estN(laudos.length), 'laudos')}${kpi(estN(L.length), 'materiais examinados')}${kpi(estMassa(R.massaControl), 'massa com substância controlada')}${kpi(estPct(R.comControl.length, L.length), 'materiais positivos p/ controlada')}</div>
       <div class="eq-det">${det(estN(R.exames), 'exames realizados')}${det(estN(R.aliquotas), 'alíquotas retiradas')}${det(estN(R.porcoes), 'porções')}${R.plantas ? det(estN(R.plantas), 'plantas in natura') : ''}${R.volTotal ? det(estN(R.volTotal) + ' mL', 'de líquidos') : ''}</div>
       <section><h4>Laudos por mês</h4><div class="eq-meses">${meses.map(([k, o]) => `<div title="${estMes(k)}: ${estN(o.laudos)} laudo(s), ${estN(o.mat)} material(is), ${estMassa(o.massa)} controlada"><b>${o.laudos ? estN(o.laudos) : ''}</b><i style="height:${o.laudos ? Math.max(2, Math.round(110 * o.laudos / R.maxMesL)) : 0}px"></i><span>${estMes(k)}</span></div>`).join('')}</div></section>
+      <section><h4>Prazo do recebimento ao encerramento</h4>${estPrazoHTML(R.prazo, laudos.length)}${mesesPz.length > 1 ? '<p class="hint">Prazo médio por mês, em dias:</p>' + barras(mesesPz, 'dia(s) em média', v => estN(v, 1)) : ''}</section>
       ${R.perOrd.length > 1 ? `<section><h4>Laudos por perito</h4>${barras(R.perOrd.map(([p, o]) => [p, o.laudos, `${estN(o.mat)} materiais · ${estN(o.exames)} exames · ${estMassa(o.massa)} controlada`]), 'laudo(s)')}</section>` : ''}
       <section><h4>Substâncias identificadas (resultado definitivo)</h4>${R.subsOrd.length ? `<div style="overflow:auto"><table class="est-t eq-subs"><thead><tr><th>Substância</th><th>Laudos</th><th>Materiais</th><th>Porções</th><th>Alíquotas</th><th>Massa</th></tr></thead><tbody>
         ${R.subsOrd.map(([s, o]) => `<tr><td>${esc(s)}${R.controladas.has(s) ? '' : ' <small class="hint">(não controlada)</small>'}</td><td>${estN(o.laudos.size)}</td><td>${estN(o.mat)}</td><td>${estN(o.porc)}</td><td>${estN(o.aliq)}</td><td>${o.massa ? estMassa(o.massa) : o.vol ? estN(o.vol) + ' mL' : '–'}</td></tr>`).join('')}

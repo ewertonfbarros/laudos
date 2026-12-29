@@ -14,6 +14,14 @@ function estDataRef(c) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/* Prazo do laudo: dias corridos do recebimento ao encerramento (mesmo dia = 0).
+   Sem uma das datas, ou com o encerramento antes do recebimento, fica fora da conta (NaN). */
+function estPrazo(c) {
+  const d = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : NaN; };
+  const n = d(c.encData) - d(c.recebData);
+  return n >= 0 ? n : NaN;
+}
+
 /* Técnicas a partir do texto dos exames (vale também para exames criados pelo perito nas Configurações). */
 const EST_TECNICAS = [
   ['GC-MS', /cromatografia gasosa|gc-?ms|cg-?em/i], // não pega a CCD (cromatografia em camada delgada)
@@ -111,7 +119,7 @@ function estLinhasDoCaso(c) {
       else massaG = m.unid === 'kg' ? v * 1000 : v;
     }
     out.push({
-      laudoId: c.id, perito, matricula, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c),
+      laudoId: c.id, perito, matricula, numero: c.numero || '', protocolo: c.protocolo || '', data: estDataRef(c), prazo: estPrazo(c),
       municipio: c.municipio || '', modo: comp ? 'Complementar' : 'Padrão',
       material: letra(i),
       tipo: m.tipo === 'vegetal' && m.vegTipo === 'mescl' ? 'Mesclado' : ({ solido: 'Sólido', vegetal: 'Vegetal', comprimido: 'Comprimido/cápsula', microselo: 'Microselo / papel impregnado', liquido: 'Líquido', resqobj: 'Resquício em objeto', planta: 'Planta in natura' })[m.tipo] || m.tipo || '', porcoes: m.tipo === 'planta' && !comp ? 0 : Math.max(1, parseInt(m.qtd) || 1),
@@ -134,7 +142,7 @@ async function estCarregar() {
   for (const x of indice) {
     const c = await DB.get('caso:' + x.id);
     if (!c) continue;
-    laudos.push({ id: c.id, perito: estPerito(c), data: estDataRef(c), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão', municipio: c.municipio || '' });
+    laudos.push({ id: c.id, perito: estPerito(c), data: estDataRef(c), prazo: estPrazo(c), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão', municipio: c.municipio || '' });
     linhas.push(...estLinhasDoCaso(c));
   }
   EST.linhas = linhas; EST.laudos = laudos;
@@ -146,6 +154,16 @@ const estMassa = g => g >= 1000 ? estN(g / 1000, 3) + ' kg' : estN(g, 2) + ' g';
 const estPct = (a, b) => b ? estN(100 * a / b, 1) + '%' : '–';
 const estMes = ym => { const [y, m] = ym.split('-'); return `${MESES[+m - 1].slice(0, 3)}/${y.slice(2)}`; };
 function estBarra(v, max) { const w = max ? Math.max(2, Math.round(100 * v / max)) : 0; return `<span class="est-bar"><i style="width:${w}%"></i></span>`; }
+
+const estDias = v => `${estN(v, Number.isInteger(v) ? 0 : 1)} ${v >= 2 ? 'dias' : 'dia'}`;
+const estMedia = a => a.length ? Math.round(10 * a.reduce((x, y) => x + y, 0) / a.length) / 10 : NaN;
+// prazo do recebimento ao encerramento: média, mediana e maior (este aparelho e painel da equipe)
+function estPrazoHTML(p, total) {
+  const kpi = (v, t) => `<div class="est-kpi"><b>${v}</b><span>${t}</span></div>`, fora = total - p.n;
+  if (!p.n) return '<p class="hint">Nenhum laudo com as datas de recebimento e de encerramento.</p>';
+  return `<div class="est-kpis">${kpi(estDias(p.media), 'prazo médio')}${kpi(p.metade ? 'até ' + estDias(p.metade) : 'mesmo dia', 'em metade dos laudos')}${kpi(p.maior ? estDias(p.maior) : 'mesmo dia', 'maior prazo')}</div>
+    <p class="hint">Dias corridos, em ${estN(p.n)} laudo(s).${fora ? ` ${estN(fora)} fora da conta, sem as duas datas ou com o encerramento antes do recebimento.` : ''}</p>`;
+}
 
 /* ---------- Período ---------- */
 function estHoje() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -184,10 +202,14 @@ function estResumo(L, laudos, todas, de) {
 
   // Por mês
   const meses = new Map();
-  laudos.forEach(l => { const k = l.data.slice(0, 7); const o = meses.get(k) || { laudos: 0, mat: 0, massa: 0 }; o.laudos++; meses.set(k, o); });
+  laudos.forEach(l => { const k = l.data.slice(0, 7); const o = meses.get(k) || { laudos: 0, mat: 0, massa: 0, prazos: [] }; o.laudos++; if (l.prazo >= 0) o.prazos.push(l.prazo); meses.set(k, o); });
   L.forEach(r => { const o = meses.get(r.data.slice(0, 7)); if (!o) return; o.mat++; if (r.controladaPos.length && !isNaN(r.massaG)) o.massa += r.massaG; });
   const mesesOrd = [...meses.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1);
   const maxMesL = Math.max(0, ...mesesOrd.map(([, o]) => o.laudos));
+
+  // Prazo do recebimento ao encerramento
+  const pz = laudos.map(l => l.prazo).filter(v => v >= 0).sort((a, b) => a - b);
+  const prazo = { n: pz.length, media: estMedia(pz), metade: pz[Math.ceil(pz.length / 2) - 1], maior: pz[pz.length - 1] };
 
   // Técnicas
   const tec = new Map();
@@ -219,7 +241,7 @@ function estResumo(L, laudos, todas, de) {
   const livres = [...new Set(L.filter(r => r.livre).map(r => r.livre))];
   const prelims = L.filter(r => r.preliminares.length).length;
   return { comControl, massaControl, porcoes, plantas, aliquotas, exames, volTotal, subsOrd, maxMassa, controladas, mesesOrd, maxMesL,
-    tecOrd, munOrd, perOrd, novas, temBase, livres, prelims };
+    tecOrd, munOrd, perOrd, novas, temBase, livres, prelims, prazo };
 }
 
 /* ---------- Desenho (este aparelho) ---------- */
@@ -236,7 +258,7 @@ function estRender() {
   }
 
   const { comControl, massaControl, porcoes, plantas, aliquotas, exames, volTotal, subsOrd, maxMassa, controladas, mesesOrd, maxMesL,
-    tecOrd, munOrd, perOrd, novas, temBase, livres, prelims } = estResumo(L, laudos, EST.linhas, de);
+    tecOrd, munOrd, perOrd, novas, temBase, livres, prelims, prazo } = estResumo(L, laudos, EST.linhas, de);
 
   const kpi = (v, t) => `<div class="est-kpi"><b>${v}</b><span>${t}</span></div>`;
   // laudos que existem mas ficaram fora da conta (complementares desmarcados ou fora do período): avisa para não parecer que faltam
@@ -258,6 +280,9 @@ function estRender() {
     ${volTotal ? kpi(estN(volTotal, 0) + ' mL', 'líquidos (volume)') : ''}
   </div>
 
+  <h4>Prazo do recebimento ao encerramento</h4>
+  ${estPrazoHTML(prazo, laudos.length)}
+
   <h4>Substâncias identificadas (resultado definitivo)</h4>
   ${subsOrd.length ? `<table class="est-t"><thead><tr><th>Substância</th><th>Laudos</th><th>Materiais</th><th>Porções</th><th>Alíquotas</th><th>Massa</th><th></th></tr></thead><tbody>
     ${subsOrd.map(([s, o]) => `<tr><td>${esc(s)}${controladas.has(s) ? '' : ' <small class="hint">(não controlada)</small>'}</td><td>${estN(o.laudos.size)}</td><td>${estN(o.mat)}</td><td>${estN(o.porc)}</td><td>${estN(o.aliq)}</td><td>${o.massa ? estMassa(o.massa) : o.vol ? estN(o.vol) + ' mL' : '–'}</td><td>${estBarra(o.massa, maxMassa)}</td></tr>`).join('')}
@@ -277,8 +302,8 @@ function estRender() {
   </tbody></table>` : ''}
 
   <h4>Por mês</h4>
-  <table class="est-t"><thead><tr><th>Mês</th><th>Laudos</th><th>Materiais</th><th>Massa controlada</th><th></th></tr></thead><tbody>
-    ${mesesOrd.map(([k, o]) => `<tr><td>${estMes(k)}</td><td>${estN(o.laudos)}</td><td>${estN(o.mat)}</td><td>${estMassa(o.massa)}</td><td>${estBarra(o.laudos, maxMesL)}</td></tr>`).join('')}
+  <table class="est-t est-mes"><thead><tr><th>Mês</th><th>Laudos</th><th>Materiais</th><th>Massa controlada</th><th>Prazo médio</th><th></th></tr></thead><tbody>
+    ${mesesOrd.map(([k, o]) => `<tr><td>${estMes(k)}</td><td>${estN(o.laudos)}</td><td>${estN(o.mat)}</td><td>${estMassa(o.massa)}</td><td>${o.prazos.length ? estDias(estMedia(o.prazos)) : '–'}</td><td>${estBarra(o.laudos, maxMesL)}</td></tr>`).join('')}
   </tbody></table>
 
   <div class="est-2">
@@ -301,9 +326,9 @@ function estCSV(L, de, ate) {
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const num = (v, d) => isNaN(v) ? '' : v.toFixed(d).replace('.', ',');
   const perito = String(cfg.perito || '').trim();
-  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Plantas (espécimes)', 'Alíquotas', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Resultados por alíquota', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)'];
+  const cab = ['Perito', 'Matrícula', 'Data', 'Nº laudo', 'Protocolo', 'Município', 'Modo', 'Material', 'Tipo', 'Porções', 'Plantas (espécimes)', 'Alíquotas', 'Exames realizados', 'Massa (g)', 'Tipo de massa', 'Volume (mL)', 'Positivo', 'Negativo', 'Preliminar', 'Resultados por alíquota', 'Sem exame (complementar)', 'Técnicas', 'Exame (texto livre)', 'Prazo do laudo (dias)'];
   const rows = L.map(r => [r.perito, r.matricula, r.data.split('-').reverse().join('/'), r.numero, r.protocolo, r.municipio, r.modo, r.material, r.tipo, r.porcoes, r.plantas || '', r.aliquotas, r.exames,
-    num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.porAliq || '', r.semExame ? 'Sim' : '', r.tecnicas.join(' + '), r.livre]);
+    num(r.massaG, 3), r.tipoMassa, num(r.volML, 1), r.positivos.join(' + '), r.negativos.join(' + '), r.preliminares.join(' + '), r.porAliq || '', r.semExame ? 'Sim' : '', r.tecnicas.join(' + '), r.livre, num(r.prazo, 0)]);
   const csv = '﻿' + [cab, ...rows].map(l => l.map(q).join(';')).join('\r\n');
   // Nome do perito no arquivo (sem acentos/símbolos) para identificar cada CSV ao juntar vários;
   // com laudos de vários peritos, o arquivo é marcado como consolidado.
