@@ -4,7 +4,7 @@ const VERSAO = 'laudos-20261227-0030';
 const ESPERA_REDE = 2500; // ms de espera pela rede antes de abrir a cópia do aparelho
 /* Página e scripts formam um CONJUNTO: são buscados juntos, guardados juntos e usados juntos, para nunca abrir o app com
    uma parte nova e outra antiga. Cada conjunto tem o seu próprio cache, que só vale depois de completo (marca CHEIO). */
-const PAGINA = ['./index.html', './listas.js', './configuracoes.js', './backup.js', './requisicao.js', './arquivos.js', './estatisticas.js', './nuvem.js'];
+const PAGINA = ['./index.html', './listas.js', './configuracoes.js', './acoes-laudos.js', './backup.js', './requisicao.js', './arquivos.js', './estatisticas.js', './nuvem.js'];
 const CONJUNTO = VERSAO + '-pagina-', CHEIO = './__completo';
 const ARQUIVOS = [
   './manifest.webmanifest', './icone-gpe-192.png', './icone-gpe-512.png', './icone-gpe-mascara-192.png', './icone-gpe-mascara-512.png', './icone-gpe-apple-180.png', './modelo/brasao-politec.png',
