@@ -24,7 +24,7 @@ function catalogoHTML(c){const d=textosDiferentes(c);
   return `<div>Textos do catálogo: <b>versão ${DEFAULT_CFG.catalogoV} do app</b>.</div>`
     +(d.length?`<div class="hint" style="margin-top:4px">Diferenças deste aparelho em relação ao padrão do app (${d.length}):</div><ul class="hint" style="margin:4px 0 0;padding-left:18px">${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`
       :'<div class="hint" style="margin-top:4px">Todas as substâncias e protocolos de exame estão iguais ao padrão do app.</div>')}
-/* Configurações em linhas (só no teste), no padrão da aba Editar: cada linha mostra o que está gravado e o toque abre o campo dela.
+/* Configurações em linhas, no padrão da aba Editar: cada linha mostra o que está gravado e o toque abre o campo dela.
    Os campos são os mesmos da tela comum (coletarCfg lê deles); aqui só mudam de lugar e as escolhas viram botões. */
 let cfAt='',cfTodos=false;
 const cfOps=k=>{const l=n=>($(`[data-lista="${n}"]`)?.value||'').split('\n').map(x=>x.trim()).filter(Boolean); // sugestões tiradas das listas da própria janela
@@ -117,7 +117,7 @@ function abrirCfg(){
    ${f('balanca','Balança das massas em gramas (Marte)','c4')}${f('espectrometro','Espectrômetro (substitui {espectrometro})','c5')}${f('lacreSigla','Sigla padrão do lacre','c3')}${f('lacreSiglaComp','Sigla do lacre (exame complementar)','c3')}
    ${f('natureza','Natureza padrão','c8')}${f('destino','Destino padrão','c4')}
    <div class="c12"><label class="chk"><input type="checkbox" data-cfg="incluirFotos" ${c.incluirFotos?'checked':''}> Incluir as fotos dos itens no laudo</label></div>
-   ${cfgGestor||fraseOn()?`<div class="sec">Em teste (só neste aparelho)</div>
+   ${!FRASE_TODOS&&(cfgGestor||fraseOn())?`<div class="sec">Em teste (só neste aparelho)</div>
    <div class="c12"><label class="chk"><input type="checkbox" id="cfgFrase" ${fraseOn()?'checked':''}> Descrição dos materiais por frase</label><div class="hint">Vale na hora, só neste aparelho. Os laudos continuam os mesmos: pode desligar quando quiser.</div></div>`:''}
    <div class="sec">Salvar Word/PDF neste aparelho</div>
    ${IOS?'<div class="c12 hint">No iPhone, o botão Salvar abre as opções do iOS: toque em <b>Salvar em Arquivos</b> e escolha a pasta (o iOS sugere a última usada). O Backup funciona do mesmo jeito.</div>'
