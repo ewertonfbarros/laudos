@@ -297,7 +297,7 @@ button.chip-pre{background:#fffaeb;border-color:var(--ouro);color:#7a5a00}button
 .eq-abas button{background:var(--bt);color:var(--bt-t);border-radius:8px 8px 0 0}
 .eq-abas button[aria-selected=true]{background:var(--c);color:#fff}.eq-abas button[aria-selected=true] b{color:#fff}
 summary{color:var(--bt-t)}
-/* ===== Descrição por frase (em teste, desligada por padrão) ===== */
+/* ===== Descrição por frase ===== */
 body.modo-frase .item-b{grid-template-columns:1fr}
 .frase{border:1px solid var(--line);border-radius:8px;background:#f8faff;padding:8px 10px;line-height:2.2;font-size:15px}
 .fr-fora button.fr-volta{background:var(--c);border-color:var(--c);color:#fff;font-weight:600;font-size:15px;padding:9px 16px}
@@ -360,7 +360,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
   body[data-view="form"] #form{padding-bottom:70px} /* espaço para o botão de pendências não cobrir o último campo */
   body[data-view="form"] #bPend:not([hidden]){display:block;position:fixed;right:12px;bottom:66px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;font-weight:600;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
 }
-/* ===== Em teste: botões maiores no celular e mais espaço no PC (só com a descrição por frase ligada) ===== */
+/* ===== Botões maiores no celular e mais espaço no PC (junto com a descrição por frase) ===== */
 .rec{display:none}
 @media (max-width:860px){
   /* topo em uma linha: a importação da requisição já está no Histórico, e Configurações vira a engrenagem */
@@ -789,9 +789,11 @@ function textosExames(m,comp){
 const CONSTIT='fragmentos de folhas, caulículos, inflorescências e sementes';
 const CAMPOS_MODELO=['resqSup','resqSupLivre','objQtd','objModo','objNome','objOutro','objFem','objMat','objTipo','objCor','objCores','objMarca','objEstado','objOper','objComp','objJust','tipo','medida','tonalidade','tonalidadees','forma','estado','constituicao','vegTipo','mesTon','mesTones','vegNome','haxForma','emb','embCor','embCores','embs','divF','fech','fechCor','fechCores','fechLivre','tampaChk','tampaN','tampaTipo','tampaMat','tampaCor','tampaCores','tampaLivre','tampa2Tipo','tampa2Mat','tampa2Cor','tampa2Cores','tampa2Livre','tampa3Tipo','tampa3Mat','tampa3Cor','tampa3Cores','tampa3Livre','trouxa','formando','envMat','cigTipo','embLivre','descLivre','exame','exameLivre','exAdic','exPad','res','compApres','compCor','compCores','compFormato','compMarca','compSulco','compConteudo','seloCor','seloCores','seloFormato','seloDim','seloEstampa','plRaiz','plRecip','plRecipMat','plRecipCor','plRecipCores','plRecipLivre','plSubst','plIndiv','plInflor','plFolMin','plFolMax'];
 
-/* Descrição por frase (em teste): ligada só no aparelho em que o gestor marcar a opção em Configurações. Não entra no backup
-   nem no laudo. m.visto = partes da descrição já conferidas; sem m.visto (laudos antigos, ou teste desligado) não há o que conferir. */
-let _frase=false;try{_frase=localStorage.getItem('laudos.frase')==='1'}catch(e){}
+/* Descrição por frase, telas em linhas e botões maiores (.modo-frase): valem para todos desde 30/12/2026.
+   Com FRASE_TODOS=false, volta a tela anterior, e a opção "Em teste" reaparece em Configurações para o gestor (só no aparelho dele).
+   m.visto = partes da descrição já conferidas; sem m.visto (laudos feitos na tela anterior) não há o que conferir. */
+const FRASE_TODOS=true;
+let _frase=FRASE_TODOS;if(!FRASE_TODOS)try{_frase=localStorage.getItem('laudos.frase')==='1'}catch(e){}
 const fraseOn=()=>_frase;
 document.body.classList.toggle('modo-frase',_frase);
 function ligarFrase(v){_frase=!!v;try{v?localStorage.setItem('laudos.frase','1'):localStorage.removeItem('laudos.frase')}catch(e){}
@@ -1899,7 +1901,7 @@ function blockHTML(b){
   }return''}
 let ultimoDoc=null,previaPendente=false;
 const CELULAR=matchMedia('(max-width:860px)');
-const previaRecolhida=()=>fraseOn()&&!CELULAR.matches&&document.body.classList.contains('sem-previa'); // só em teste, no PC
+const previaRecolhida=()=>fraseOn()&&!CELULAR.matches&&document.body.classList.contains('sem-previa'); // só no PC
 CELULAR.addEventListener('change',()=>{if(!CELULAR.matches&&previaPendente&&!previaRecolhida())atualizarPreviewAgora()}); // celular girado/janela alargada: a prévia volta a aparecer
 /* Destaca em amarelo (classe "falta") os campos pendentes, a partir das pendências do laudo e dos campos que sairiam em branco */
 function marcarPendencias(d){try{
@@ -1928,7 +1930,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
     else if((m=w.match(/^Material (\w+): \d+ alíquotas para/))){mat(m[1],'nAliq');const i=idx(m[1]);if(i>=0&&telaFrase(M[i]))sel.add(M[i].override?`[data-act="frtodos"][data-mi="${i}"]`:`#fra${i}`)}
-    else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips${fraseOn()?':not(.div-al .chips)':''}`)} // no teste, sem contar os exames adicionais
+    else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips${fraseOn()?':not(.div-al .chips)':''}`)} // sem contar os exames adicionais
     else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[...new Set(faltaVer(caso.materiais[i]).map(k=>(FR_E2.test(k)?'#fr2':'#fra')+i))]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
     else if((m=w.match(/^Material (\w+): escolha /))){const i=idx(m[1]);if(i>=0){faltaEmb(M[i]).forEach(k=>mat(m[1],k));if(usaFrase(M[i]))sel.add(`#fra${i}`)}}
     else if((m=w.match(/^Material (\w+): resultados iguais em todas/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .div-al`)}
@@ -2074,7 +2076,7 @@ const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='M
 const ATTR_HORA=IOS?'type="text" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" data-hora':'type="time"';
 const inp=(k,lab,cls,attrs='')=>`<div class="${cls}"><label>${lab}</label><input data-k="${k}" value="${esc(caso[k])}" ${attrs}></div>`;
 
-/* Item 1 em linhas (só no teste): cada linha é o texto que sai no laudo; o toque abre os campos dela logo abaixo.
+/* Item 1 em linhas: cada linha é o texto que sai no laudo; o toque abre os campos dela logo abaixo.
    Os campos são os mesmos da tela comum, só mudam de lugar. */
 const HIST=[['aut',/^Autoridade/,['autoridade','autoridadeCargo']],['org',/^Órgão/,['delegaciaTipo','municipio','orgao']],['doc',/^Documento/,['docTipo','docNumero']],['docData',/^Data do Documento/,['docData']],
   ['receb',/^Data (?:e Hora )?do Recebimento/,['recebData','recebHora']],['nat',/^Natureza/,['natureza']],['dest',/^Destino/,['destino']],['info',/^Informa/,[]],['inv',/Investigado/,['investigados']],['vit',/Vítima/,['vitimas']]];
@@ -2249,7 +2251,7 @@ function embCamposHTML(M,i,m,pre=''){let h='';
     if(D[0].t)h+=`<div class="c12"><button class="sm" data-act="adddivf" data-mi="${i}">+ fechamento</button></div>`}
   if(m.emb==='livre')h+=`<div class="c12"><label>Embalagem (texto livre, após a vírgula)</label><input data-mi="${i}" data-mk="${pre}embLivre" value="${esc(m.embLivre)}"></div>`;
   return h}
-/* ===== Descrição por frase (em teste) =====
+/* ===== Descrição por frase =====
    A frase é sempre a que o app gera (textoGerado): aqui ela só é dividida em partes tocáveis, sem mudar o texto. */
 const FR_TIT={qtd:'Quantidade',tonalidade:'Tonalidade',forma:'Forma',estado:'Estado',constituicao:'Constituído por',emb:'Embalagem',embCor:'Cor da embalagem',fech:'Fechamento',fechCor:'Cor da linha',formando:'Tipo da embalagem',
   tampa:'Fechamento do recipiente',tampaCor:'Cor da tampa',tampa2Cor:'Cor do 2º fechamento',tampa3Cor:'Cor do 3º fechamento',embQtd:'Nº de embalagens',haxForma:'Forma do haxixe',vegNome:'Características',mesTon:'Tonalidade do pó/pedra',
@@ -3068,7 +3070,7 @@ F.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const i=b.dataset.mi!==undefined?+b.dataset.mi:-1,M=caso.materiais;
   switch(b.dataset.act){
-    // descrição por frase (em teste)
+    // descrição por frase
     case 'frp':{const u=frUI(M[i]),k=b.dataset.k;u.at=frAtual(M[i])===k?'':k;u.outra='';renderItens();return}
     case 'frveg':{const m=M[i];if(vegTipo(m)===b.dataset.v)return;frMarcar(m,'vegTipo');m.vegTipo=b.dataset.v;aoMudarVegTipo(m);if(!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint}break}
     case 'fruso':usarDescricao(M[i],+b.dataset.j);break;
@@ -3703,13 +3705,13 @@ function mudarVista(v){document.body.dataset.view=v;requestAnimationFrame(medirT
 $('#mnav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)mudarVista(b.dataset.view)});
 function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topbar').offsetHeight+'px')}
 window.addEventListener('resize',debounce(medirTopo,100));
-/* Em teste, no PC: a lista de laudos e a prévia podem ser recolhidas; a escolha fica guardada neste aparelho */
+/* No PC: a lista de laudos e a prévia podem ser recolhidas; a escolha fica guardada neste aparelho */
 function recolher(lado,v){document.body.classList.toggle('sem-'+lado,v);try{v?localStorage.setItem('laudos.sem-'+lado,'1'):localStorage.removeItem('laudos.sem-'+lado)}catch(e){}
   const b=$(lado==='lista'?'#bRecLista':'#bRecPrevia'),n=lado==='lista'?'lista de laudos':'prévia';
   b.textContent=lado==='lista'?(v?'Laudos »':'« Recolher lista'):(v?'« Prévia':'Recolher prévia »');b.title=(v?'Mostrar a ':'Recolher a ')+n;b.setAttribute('aria-expanded',!v)}
 [['lista','#bRecLista'],['previa','#bRecPrevia']].forEach(([l,q])=>{let v=false;try{v=localStorage.getItem('laudos.sem-'+l)==='1'}catch(e){}recolher(l,v);
   $(q).onclick=()=>{recolher(l,!document.body.classList.contains('sem-'+l));if(!previaRecolhida())previaPendente?atualizarPreviewAgora():ajustarZoom()}});
-// Em teste: tocar no nome do campo abre o campo (os rótulos do formulário não são ligados aos campos)
+// Tocar no nome do campo abre o campo (os rótulos do formulário não são ligados aos campos)
 document.addEventListener('click',e=>{const l=fraseOn()&&e.target.closest('label');if(!l||l.control||e.target.closest('button,a,input,select'))return;
   let n=l.nextElementSibling;while(n&&n.matches('datalist'))n=n.nextElementSibling;if(!n||n.matches('label'))return;
   const Q='input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not(:disabled),textarea',c=n.matches(Q+',select')?n:n.querySelector(Q)||n.querySelector('select:not(:disabled)');if(!c)return;

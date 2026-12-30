@@ -677,7 +677,7 @@ $('#reqGo').onclick=()=>{
   const [novaUni,novoMun]=aprenderUnidade(r.delegaciaTipo||null,r.municipio||null,true);
   if(novaUni)ok.push(`nova delegacia/unidade adicionada à lista (${r.delegaciaTipo})`);if(novoMun)ok.push(`novo município adicionado à lista (${r.municipio})`);
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
-  if(ok.length){histTodos=false;histAt=''} // leitura feita: mostra o resumo (só no teste)
+  if(ok.length){histTodos=false;histAt=''} // leitura feita: mostra o resumo
   renderForm();alterado();$('#dlgReq').close();
   const faltam=[];
   if(!r.orgao)faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade)faltam.push(['autoridade','Autoridade']);if(!r.docData)faltam.push(['docData','Data da requisição']);
