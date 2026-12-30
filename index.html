@@ -2196,7 +2196,7 @@ function encDevHTML(){
 function encCompHTML(){
   const c=caso,l=c.materiais.map((m,i)=>encComp(m)?letra(i):'').filter(Boolean);if(!l.length)return'';
   return `<div class="c12 sec">Encaminhamento para exame complementar (${l.length>1?'Materiais ':'Material '}${l.join(', ')})</div>
-    <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="nº do lacre" autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div></div>
+    <div class="c6"><label>Lacre do envelope de segurança da POLITEC</label><div class="lacre-row"><input data-k="lacreEncComp" value="${esc(c.lacreEncComp||'')}" placeholder="nº do lacre" ${LACRE_LETRAS} autocomplete="off"><button class="sm" data-scan="enc" title="Ler o código de barras com a câmera">📷 Ler</button></div></div>
     ${(()=>{const pc=partesPC(c.protComp);return `<div class="c6"><label>Protocolo do exame complementar nº</label><div class="num-row"><input data-pc="num" value="${esc(pc.num)}" placeholder="pode ser informado depois" inputmode="numeric" autocomplete="off"><span class="num-fixo">/</span><select data-pc="ano">${opt(anosOpcoes(pc.ano),pc.ano)}</select></div></div>`})()}`}
 /* Explicação de Salvar/Compartilhar, conforme o aparelho e a opção escolhida em Configurações */
 function ajudaSalvarHTML(){
@@ -2753,7 +2753,7 @@ function itemHTML(m,i){
      <button class="sm danger" data-act="delitem" data-mi="${i}">✕</button></span></div>
    <div class="item-b">
      <div class="grid" style="grid-column:1/-1;margin-bottom:4px"><div class="sec">Lacre de entrada <span style="font-weight:400;text-transform:none">· antes de abrir: nº e foto do envelope</span></div>
-       <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${senasp()?'':'inputmode="decimal"'} autocomplete="off"><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
+       <div class="c12"><label>${senasp()?'Lacre de entrada (SENASP) — nº do envelope':'Lacre de entrada nº'}</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="lacre" value="${esc(m.lacre)}" placeholder="${senasp()?'nº do envelope de segurança':'00000000 (vários: separe por vírgula)'}" ${ehComp()?LACRE_LETRAS:senasp()?'':'inputmode="decimal"'} autocomplete="off"><button class="sm" data-scan="lacre" data-mi="${i}" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div>
          ${senasp()?`<label style="margin-top:6px">Nº da fita lacre de segurança (opcional)</label><div class="lacre-row" style="max-width:380px"><input data-mi="${i}" data-mk="fitaLacre" value="${esc(m.fitaLacre||'')}" placeholder="nº da fita lacre" autocomplete="off"><button class="sm" data-scan="fita" data-mi="${i}" title="Ler o código de barras da fita com a câmera">📷 Ler</button></div>`:''}
          <div class="lacre-ja" id="lja${i}">${lacresJaHTML(m,i)}</div>
          <div class="hint lacre-av" id="lav${i}"></div>${fotosLacreHTML(m,i)}</div>
@@ -2806,6 +2806,7 @@ function massaHint(m){if(ehSelo(m)&&!ehComp()){const k=contaSelo(m);
   const u=m.unid==='kg'?'kg':'g',a=parseNum(m.massa),b=parseNum(m.massaDev);const p=[];if(!isNaN(a))p.push('Inicial: '+massaCompleta(a,u));if(!semDev(m)&&!isNaN(b))p.push('Devolução: '+massaCompleta(b,u));return esc(p.join(' · '))}
 // Campos de descrição do material começam em minúscula no teclado do celular (o texto entra no meio da frase do laudo).
 // Ficam de fora: texto manual (frase completa), indicação na embalagem e marca do objeto (nomes comerciais).
+const LACRE_LETRAS='inputmode="text" autocapitalize="characters"'; // lacres dos exames complementares podem ter letras: teclado alfabético, em maiúsculas
 const MAIUSC_OK=new Set(['textoManual','indicacao','objMarca']);
 function semMaiuscula(raiz){raiz.querySelectorAll('input[data-mk]:not([autocapitalize]),textarea[data-mk]:not([autocapitalize])').forEach(e=>{if(!MAIUSC_OK.has(e.dataset.mk)&&(e.tagName==='TEXTAREA'||['text','search',''].includes((e.getAttribute('type')||'').toLowerCase())))e.setAttribute('autocapitalize','none')})}
 function renderItens(){caso.materiais.forEach(normDev);syncLacres();$('#itens').innerHTML=caso.materiais.map(itemHTML).join('');semMaiuscula($('#itens'));caso.materiais.forEach((m,i)=>{const d=$('#lja'+i);if(d)d._h=lacresJaHTML(m,i)});renderEnc();renderBal();if(typeof agendarMatFixo==='function')agendarMatFixo();lerUsos()}
