@@ -2300,7 +2300,7 @@ const usaFrase=m=>fraseServe(m)&&!frUI(m).todos;
 const telaFrase=m=>fraseTipo(m)&&!frUI(m).todos; // tela da frase, com os botões ou com o texto editado à mão
 // Texto editado à mão no lugar da frase: a caixa vem com a descrição pronta, para digitar ou ditar em qualquer ponto
 const frManualHTML=(m,i)=>`<textarea class="fr-man" data-mi="${i}" data-mk="textoManual" rows="${Math.max(4,Math.ceil(String(m.textoManual||'').length/40)+1)}">${esc(m.textoManual)}</textarea>
-         <div class="hint">${TOQUE?'Toque no ponto do texto que quer mudar e digite, ou dite pelo microfone do teclado.':'Clique no ponto do texto que quer mudar e digite. Para ditar no Windows, tecle Windows + H.'} O texto sai no laudo como está aqui e não acompanha mais os botões.</div>`;
+         <div class="hint"><b>Recomendado: termine a descrição pelos botões e só depois edite o texto.</b> Os botões alimentam as estatísticas e ajudam a evitar erros no laudo. O que for mudado nos botões depois da edição não entra no texto.<br>${TOQUE?'Para editar, toque no ponto que quer mudar e digite, ou dite pelo microfone do teclado.':'Para editar, clique no ponto que quer mudar e digite. Para ditar no Windows, tecle Windows + H.'}</div>`;
 // Parte da frase: 'fech' (1ª embalagem) ou, como nos campos, 'embs.0.fech' (2ª embalagem) → [embalagem, 'fech', 'embs.0.']
 const frE=(m,k)=>{const q=k.match(/^(embs\.(\d+)\.)(.+)$/);return q?[(m.embs||[])[+q[2]]||{},q[3],q[1]]:[m,k,'']};
 const FR_E2=/^emb2/; // embalagem secundária: fica em frase própria
