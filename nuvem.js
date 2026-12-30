@@ -841,15 +841,15 @@ window.Nuvem = (() => {
     if (!falta && agora - a.ultimoContato > 7 * 86400000) out.push(`sem contato há ${dias(a.ultimoContato)} dias`);
     return out;
   }
-  // aparelhos com os avisos de cada um, os que precisam de atenção primeiro
+  // aparelhos com os avisos de cada um (sem as conexões antigas), os que precisam de atenção primeiro
   function situacaoAparelhos() {
     if (!eqAparelhos) return [];
     const agora = eqAparelhos.agora || Date.now(), lista = eqAparelhos.aparelhos || [];
     // linha antiga do mesmo aparelho: o perito desligou e ligou a conta (antes isso criava um código novo de aparelho) e o
-    // aparelho do mesmo tipo já enviou com sucesso depois do último contato da linha antiga; os números dela não valem mais
+    // aparelho do mesmo tipo já enviou com sucesso depois do último contato da linha antiga; os números dela não valem mais: não aparece
     const substituido = a => lista.some(b => b !== a && b.conta === a.conta && b.aparelho === a.aparelho && b.ultimoContato > a.ultimoContato && (b.ultimoEnvio || 0) > a.ultimoContato);
-    return lista.map(a => { const sub = substituido(a); return { a, sub, av: sub ? [] : avisosAparelho(a, agora) }; })
-      .sort((x, y) => x.sub - y.sub || y.av.length - x.av.length || y.a.ultimoContato - x.a.ultimoContato);
+    return lista.filter(a => !substituido(a)).map(a => ({ a, av: avisosAparelho(a, agora) }))
+      .sort((x, y) => y.av.length - x.av.length || y.a.ultimoContato - x.a.ultimoContato);
   }
   function htmlAparelhos(nomes) {
     if (!eqAparelhos) return '';
@@ -859,7 +859,7 @@ window.Nuvem = (() => {
     const quando = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
     return `<details ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${linhas.length} aparelho(s))</summary>
       <div style="overflow:auto"><table class="est-t" style="width:100%;margin-top:6px"><thead><tr><th>Perito</th><th>Aparelho</th><th>Último contato</th><th>Aguardando envio</th><th>Situação</th></tr></thead><tbody>
-      ${linhas.map(({ a, av, sub }) => `<tr${sub ? ' style="color:var(--mut)"' : ''}><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${sub ? '–' : a.pendentes + a.docsPendentes}</td><td style="text-align:left;${sub ? '' : av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${sub ? 'conexão antiga: o mesmo tipo de aparelho enviou depois (conta desligada e ligada de novo)' : av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
+      ${linhas.map(({ a, av }) => `<tr><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${a.pendentes + a.docsPendentes}</td><td style="text-align:left;${av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
       </tbody></table></div></details>`;
   }
   // chaves de envio (iPhone): quem envia sem login, com o botão para cancelar (celular perdido ou trocado)
