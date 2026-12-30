@@ -300,6 +300,7 @@ summary{color:var(--bt-t)}
 /* ===== Descrição por frase (em teste, desligada por padrão) ===== */
 body.modo-frase .item-b{grid-template-columns:1fr}
 .frase{border:1px solid var(--line);border-radius:8px;background:#f8faff;padding:8px 10px;line-height:2.2;font-size:15px}
+.fr-fora button.fr-volta{background:var(--c);border-color:var(--c);color:#fff;font-weight:600;font-size:15px;padding:9px 16px}
 .fr-man{font-size:16px;line-height:1.6;padding:8px 10px;field-sizing:content;min-height:104px}
 .frase.falta{background:#f8faff!important}
 .frase a{cursor:pointer;border-bottom:2px solid var(--c);color:var(--bt-t);font-weight:600;padding:3px 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
@@ -2737,7 +2738,7 @@ function itemHTML(m,i){
          <div class="hint">Se algum exame for feito no material, desmarque esta opção e marque o resultado (ex.: negativo) com "encaminhar para exame complementar".</div>
          <div class="hint">Informe o lacre do envelope e o protocolo em "8. Encerramento".</div></div>`;
   const exAdHTML=comp?'':`<div class="div-al"><label style="margin-top:6px">Exames adicionais (valem para todas as alíquotas do material)</label><div class="chips">${EX_ADIC.map(x=>`<label class="chk" style="margin-right:14px"><input type="checkbox" data-expad="${esc(x.id)}" data-mi="${i}" ${exPad(m).includes(x.id)?'checked':''}> ${x.rotulo}</label>`).join('')}</div></div>`;
-  const descHTML=man?`<div class="c12">${frManualHTML(m,i)}<div class="fr-fora"><button class="sm" data-act="frdesfaz" data-mi="${i}">Voltar à frase</button><button class="sm" data-act="frtodos" data-mi="${i}">Ver todos os campos</button></div>${frE2HTML(m,i)}</div>`
+  const descHTML=man?`<div class="c12">${frManualHTML(m,i)}<div class="fr-fora" style="align-items:center"><button class="fr-volta" data-act="frdesfaz" data-mi="${i}">← Voltar à frase</button><button class="sm" data-act="frtodos" data-mi="${i}">Ver todos os campos</button></div>${frE2HTML(m,i)}</div>`
     :fr?`<div class="c12">${frVegHTML(m,i)}<div id="frus${i}">${frUsosHTML(m,i)}</div><div class="frase" id="fra${i}">${fraseHTML(m,i)}</div><div class="fr-fora"><button class="sm" data-act="freditar" data-mi="${i}">✏️ Editar ou ditar o texto</button></div><div class="fr-fora" id="fraf${i}">${frForaHTML(m,i)}</div>${FR_E2.test(frAtual(m))?'':frPainelHTML(m,i,frAtual(m),emb)}${frE2HTML(m,i)}
          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><button class="sm" data-act="frtodos" data-mi="${i}">Ver todos os campos</button><span id="frav${i}">${frAviso(m)}</span></div></div>`
     :`${fraseTipo(m)?`<div class="c12"><button class="sm" data-act="frvolta" data-mi="${i}">${m.override?'Voltar ao texto':'Voltar à frase'}</button></div>`:''}${desc}${emb}
