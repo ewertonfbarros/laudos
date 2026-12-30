@@ -1271,8 +1271,9 @@ function layoutFig(b){const fs=(b.fotos||[b]).map(f=>({f,r:(f.w&&f.h)?f.w/f.h:4/
   if(fs.length===1){const{f,r}=fs[0],h=Math.min(7.5,10/r);return[[{f,w:h*r,h}]]}
   const R=[];for(let i=0;i<fs.length;i+=2){const lin=fs.slice(i,i+2),sr=lin.reduce((a,x)=>a+x.r,0),h=Math.min(7.5,7.8*lin.length/sr);R.push(lin.map(({f,r})=>({f,w:h*r,h})))}
   return R}
-/* ABNT (redação aprovada em 29/12/2026): título em cima da foto, "Fonte" embaixo de fotos e tabelas e sigla por extenso na primeira vez */
-const FONTE='Fonte: elaboração própria.',SIGLA_EXT={PJC:'Polícia Judiciária Civil',PM:'Polícia Militar',SENASP:'Secretaria Nacional de Segurança Pública',POLITEC:'Perícia Oficial e Identificação Técnica'};
+/* ABNT (redação aprovada em 29/12/2026): título em cima da foto, "Fonte" embaixo de fotos e tabelas e sigla por extenso na primeira vez.
+   POLITEC fica só com a sigla: o cabeçalho já traz o nome por extenso em todas as páginas (Ewerton, 29/12/2026) */
+const FONTE='Fonte: elaboração própria.',SIGLA_EXT={PJC:'Polícia Judiciária Civil',PM:'Polícia Militar',SENASP:'Secretaria Nacional de Segurança Pública'};
 function fontesESiglas(B){
   const primeira=(re,por)=>{for(const b of B)for(const r of b.runs||[])if(re.test(r.text||'')){r.text=r.text.replace(re,por);return}};
   for(const s in SIGLA_EXT)primeira(new RegExp(`(segurança da )${s}(?![\\wÀ-ÿ])`),`$1${SIGLA_EXT[s]} (${s})`);
