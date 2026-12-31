@@ -893,11 +893,15 @@ function emb2De(m){if(!m)return null;const nome=(m.emb2==='outro'?String(m.emb2O
   const insT=ins.length?`, apresentando externamente ${ins.length>1?'as inscrições':'a inscrição'} ${juntar(ins.map(x=>`“${x}”`))}`:'';
   return{g,nc,ind:(g==='m'?'um ':'uma ')+nc+fT+insT,dev:m.emb2Dev!=='nao',def:(g==='m'?'o ':'a ')+nc,qual:g==='m'?'o qual':'a qual',naQual:g==='m'?'no qual':'na qual'}}
 /* Embalagem secundária dentro de outra (saco dentro da mochila…): a de dentro fica no próprio material (m.emb2, m.emb2Cor…) e as de fora em m.emb2s,
-   com os mesmos campos, de dentro para fora. emb2Igual = a mesma do item anterior; emb2N = qual delas (0 = a de dentro), e com ela vêm as de fora. */
+   com os mesmos campos, de dentro para fora. emb2Igual = a mesma de outro item: emb2M = id do material em que ela foi descrita, emb2N = qual delas (0 = a de dentro); com ela vêm as de fora.
+   Sem emb2M (laudos mais antigos): a do item imediatamente anterior. */
 const e2Ns=m=>[m,...(m.emb2s||[])],e2Pre=j=>j?`emb2s.${j-1}.`:'',e2Niv=pre=>pre.startsWith('emb2s.')?+pre.split('.')[1]+1:0;
-function e2Cadeia(M,i){const C=[];if(i<0)return C;
-  for(const [j,o] of e2Ns(M[i]).entries()){if(i&&o.emb2Igual)return C.concat(e2Cadeia(M,i-1).slice(o.emb2N||0));const e=emb2De(o);if(e)C.push({o,e,i,j})}
+function e2Cadeia(M,i,ini=0,ja=[]){const C=[],N=M[i]?e2Ns(M[i]):[];
+  for(let j=ini;j<N.length;j++){const o=N[j];if(ja.includes(o))return C;ja.push(o);
+    if(o.emb2Igual&&(i||o.emb2M)){const a=e2Alvo(M,i,o);return a?C.concat(e2Cadeia(M,a.i,a.j,ja)):C}
+    const e=emb2De(o);if(e)C.push({o,e,i,j})}
   return C}
+function e2Alvo(M,i,o){if(!o.emb2M)return e2Cadeia(M,i-1)[o.emb2N||0]||null;const k=M.findIndex(m=>m.id===o.emb2M);return k<0?null:{i:k,j:o.emb2N||0}}
 function listaRuns(ls){const r=[];ls.forEach((l,i)=>{if(i>0)r.push(T(i===ls.length-1?' e ':', '));r.push(Bd(`“${l}”`))});return r}
 
 /* Correções de grafia aplicadas a todo o texto do laudo (inclusive modelos e textos salvos no aparelho) */
@@ -2070,10 +2074,12 @@ function frForaHTML(m,i){const at=frAtual(m),fv=faltaVer(m),P=frPartes(m),q=frVa
   // planta: a frase já nasce com um recipiente sugerido; enquanto falta conferir, todos os passos aparecem nos botões, na ordem
   return frPassos(m).filter(k=>!P.some(p=>p[0]===k)||(ehPlanta(m)&&fv.includes(k))).map(k=>`<button class="sm${k===at?' on':fv.includes(k)?' dv':''}" data-act="frp" data-mi="${i}" data-k="${k}">${frTit(m,k)}: ${fv.includes(k)?'escolher':val[k]||(['emb','haxForma','seloCor','objCor','objMarca','plRecipCor',...FR_TAMPA_COR,'fech2Cor','fech3Cor'].includes(frE(m,k)[1])?'não informada':['vegNome','seloDim'].includes(k)?'não informadas':'não informado')}</button>`).join('')}
 /* Embalagem secundária por toques: frase própria, abaixo da descrição, com o texto que sai no acondicionamento ("…no interior de uma mochila de cor preta…") */
-const e2Ant=m=>{const M=caso?caso.materiais:[];return e2Cadeia(M,M.indexOf(m)-1)}; // as do item anterior, de dentro para fora
-const e2Ref=(m,o)=>{if(!o.emb2Igual)return null;const P=e2Ant(m).slice(o.emb2N||0);return P.length?P:null}; // "a mesma do item anterior", com as de fora dela
+const e2Ref=(m,o)=>{if(!o.emb2Igual)return null;const M=caso?caso.materiais:[],i=M.indexOf(m);if(!i&&!o.emb2M)return null;const a=e2Alvo(M,i,o),P=a?e2Cadeia(M,a.i,a.j,[o]):[];return P.length?P:null}; // "a mesma do Material X", com as de fora dela
 const e2RefTxt=P=>`A mesma do Material ${letra(P[0].i)}: ${esc(P.map(x=>x.e.ind).join(', dentro de '))}.`;
-const e2IgualOps=m=>{const P=e2Ant(m);return P.map((x,n)=>['__igual.'+n,`A mesma do Material ${letra(x.i)}`+(P.length>1?` (${x.e.nc})`:'')])};
+// Embalagens já descritas nos itens anteriores (todos), na ordem dos itens
+const e2IgualOps=m=>{const M=caso?caso.materiais:[],N=e2Ns(m);
+  const A=M.slice(0,Math.max(0,M.indexOf(m))).flatMap((x,i)=>e2Ns(x).map((o,j)=>({x,o,i,j,e:o.emb2Igual&&(i||o.emb2M)?null:emb2De(o)}))).filter(a=>a.e&&!e2Cadeia(M,a.i,a.j).some(y=>N.includes(y.o)));
+  return A.map(a=>[`__igual|${a.x.id}|${a.j}`,`A mesma do Material ${letra(a.i)}`+(A.length>1?` (${a.e.nc})`:'')])};
 function frPartesE2(m0,j=0){const m=e2Ns(m0)[j],e=emb2De(m);if(!e)return [];const t=e.ind,cor=corTxt(coresDe(m,'emb2Cor'),1,false),A=[];
   const nc=t.slice(0,(e.g==='f'?4:3)+e.nc.length),ini=nc.length,q=t.indexOf(', apresentando externamente '),f=t.slice(ini,q<0?undefined:q).replace(/^, /,'');
   A.push(['emb2',cor?nc.slice(0,-cor.length).trim():nc]);if(cor)A.push(['emb2Cor',cor]);
@@ -2216,7 +2222,7 @@ function mudarNAliq(m,v){const n=Math.min(200,parseInt(v)||0),A=aliqsDe(m);if(n<
 const operRever=m=>{if(m.visto&&m.objOper)delete m.visto.objOper}; // mudou o nº de objetos: confere de novo o funcionamento
 function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.visto[x]};
   if((k==='qtd'||k==='objQtd')&&frValor(m,k)!==v)operRever(m);
-  if(s==='emb2'){if(v.startsWith('__igual')){frLimparE2(m,pre);e.emb2='';e.emb2Igual=true;e.emb2N=+v.split('.')[1]||0;const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';return}
+  if(s==='emb2'){if(v.startsWith('__igual')){frLimparE2(m,pre);e.emb2='';e.emb2Igual=true;[,e.emb2M,e.emb2N]=v.split('|');e.emb2N=+e.emb2N;const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';return}
     if(e.emb2!==v||!m.visto||!m.visto[k]){frLimparE2(m,pre);delete e.emb2Igual;e.emb2=v;e.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'}return frSeguir(m,k)} // devolução: a sugestão de sempre, a conferir
   if(k==='aliqN'){if(!mudarNAliq(m,v))return;return frSeguir(m,k)}
   if(k==='aliqUn'||k==='aliqId'){const c=k==='aliqId'?'id':'un';if(c==='id'&&aliqsDe(m).some(a=>String(a.id||'').trim())&&!confirm('Apagar a identificação dos tubos?'))return;aliqsDe(m).forEach(a=>{if(c==='id')a.id='';else delete a.un});return frSeguir(m,k)}
@@ -2250,29 +2256,37 @@ function generoDe(nome){const P=semAcento(String(nome||'')).toLowerCase().split(
   return /(a|as|cao|coes|sao|gem|gens|dade|tude|ice)$/.test(w)?'f':'m'}
 function frLimparObj(m){delete frUI(m).gen2;FR_OBJ.forEach(k=>{m[k]='';if(m.visto)delete m.visto[k]});delete m.objCores;m.objOutro='';delete m.objFem;frTirarOutro(m,/^_outro_obj/)} // outro objeto: descreve de novo
 function frLimparRecip(m){m.plRecipCor='';delete m.plRecipCores;m.plRecipLivre='';frTirarOutro(m,/^_outro_plRecip/);if(m.visto)['plIndiv','plRecipMat','plRecipCor','plSubst'].forEach(k=>delete m.visto[k])}
-function frLimparE2(m,pre=''){const e=frE(m,pre+'emb2')[0];delete frUI(m)[pre+'gen'];['emb2Outro','emb2Gen','emb2Cor','emb2Cores','emb2Fech','emb2FechCor','emb2FechCores','emb2FechLivre','emb2Insc','emb2Dev','emb2N'].forEach(x=>delete e[x]);fechTirar(m,pre+'emb2Fech');
+function frLimparE2(m,pre=''){const e=frE(m,pre+'emb2')[0];delete frUI(m)[pre+'gen'];['emb2Outro','emb2Gen','emb2Cor','emb2Cores','emb2Fech','emb2FechCor','emb2FechCores','emb2FechLivre','emb2Insc','emb2Dev','emb2M','emb2N'].forEach(x=>delete e[x]);fechTirar(m,pre+'emb2Fech');
   const re=RegExp('^'+pre.replace(/\./g,'\\.')+'emb2(?!s)');Object.keys(m).filter(x=>x.startsWith('_outro_')&&re.test(x.slice(7))).forEach(x=>delete m[x]);if(m.visto)Object.keys(m.visto).filter(x=>re.test(x)).forEach(x=>delete m.visto[x])}
 // "+ dentro de outra embalagem"
 function maisE2(m){const j=(m.emb2s=m.emb2s||[]).push({emb2:''});if(usaFrase(m)){const u=frUI(m);u.at=e2Pre(j)+'emb2';u.outra=''}}
-// Muda os itens ou as embalagens sem trocar a que está marcada como "a mesma do item anterior"; se ela deixou de existir, vale a de fora dela ou escolhe de novo.
-// fn devolve, se for o caso, o que virou o quê: Map(antiga → nova)
-function e2Manter(fn){const M=caso.materiais,refs=[];
-  M.forEach((x,i)=>e2Ns(x).forEach((o,j)=>{if(i&&o.emb2Igual){const T=e2Cadeia(M,i-1).slice(o.emb2N||0).map(y=>y.o);if(T.length)refs.push([x,o,T,j])}}));
-  const V=fn()||new Map();
-  M.forEach((x,i)=>refs.filter(r=>r[0]===x).forEach(([,o,T,j])=>{o=V.get(o)||o;if(!o.emb2Igual||!e2Ns(x).includes(o))return;const C=e2Cadeia(M,i-1).map(y=>y.o),n=T.map(t=>C.indexOf(V.get(t)||t)).find(k=>k>=0);
-    if(n!==undefined)o.emb2N=n;else if(j||o.emb2N){o.emb2Igual=false;delete o.emb2N}}))}
+// "A mesma do item anterior" de laudos mais antigos: passa a apontar para o material em que a embalagem foi descrita, antes de mudar a ordem dos itens
+function e2Fixar(){const M=caso.materiais;M.map((x,i)=>e2Ns(x).filter(o=>i&&o.emb2Igual&&!o.emb2M).map(o=>[o,e2Alvo(M,i,o)])).flat().forEach(([o,a])=>{if(a){o.emb2M=M[a.i].id;o.emb2N=a.j}})}
+// O item x vai ser excluído: a embalagem descrita nele passa, com a foto, para o primeiro dos outros itens que também estavam nela
+function e2Herdar(x){const refs=caso.materiais.filter(m=>m!==x).flatMap(m=>e2Ns(m).map((o,j)=>({m,o,j}))).filter(r=>r.o.emb2Igual&&r.o.emb2M===x.id);if(!refs.length)return;
+  const n=Math.min(...refs.map(r=>r.o.emb2N||0)),h=refs.find(r=>(r.o.emb2N||0)===n),dif=h.j-n;
+  const L=e2Ns(x).slice(n).map(o=>clone(Object.fromEntries(Object.entries(o).filter(([k])=>/^emb2(?!s$)/.test(k)))));
+  refs.forEach(r=>{if(r!==h){r.o.emb2M=h.m.id;r.o.emb2N=(r.o.emb2N||0)+dif}});
+  if(h.j)h.m.emb2s.splice(h.j-1,1,...L);
+  else{Object.keys(h.m).filter(k=>/^emb2/.test(k)).forEach(k=>delete h.m[k]);Object.assign(h.m,L[0]);if(L.length>1)h.m.emb2s=L.slice(1)}
+  if(h.m.visto)L.forEach((_,k)=>{const de=e2Pre(n+k),v=x.visto;['emb2',...frPassosFech(L[k],'emb2Fech'),'emb2Cor','emb2Insc','emb2Dev'].forEach(q=>{if(!v||v[de+q]||(!de&&!v.emb2))h.m.visto[e2Pre(h.j+k)+q]=1})});
+  (caso.fotosEmb2||[]).forEach(f=>{if(f.mat===x.id&&(f.niv||0)>=n){f.mat=h.m.id;f.niv=(f.niv||0)+dif}})}
 // Tira uma das embalagens; as de fora ficam
 function menosE2(m,j){const N=e2Ns(m),ult=N.length===1,F=(caso.fotosEmb2||[]).filter(f=>f.mat===m.id&&(f.niv||0)===j);
   if(!ult&&F.length&&!confirm('Remover esta embalagem apaga também a foto dela. Continuar?'))return;
-  e2Manter(()=>{const V=new Map();
-    if(ult){if(m.emb2Igual)m.emb2Igual=false;else{frLimparE2(m);m.emb2=''}return}
+  e2Fixar();
+  if(ult){m.emb2Igual=false;frLimparE2(m);m.emb2=''}
+  else{
     if(j)m.emb2s.splice(j-1,1);
-    else{const o=m.emb2s.shift();Object.keys(m).filter(k=>/^emb2(?!s$)/.test(k)).forEach(k=>delete m[k]);Object.assign(m,o);V.set(o,m)}
+    else{const o=m.emb2s.shift();Object.keys(m).filter(k=>/^emb2(?!s$)/.test(k)).forEach(k=>delete m[k]);Object.assign(m,o)}
     if(!m.emb2s.length)delete m.emb2s;
     caso.fotosEmb2=(caso.fotosEmb2||[]).filter(f=>!F.includes(f));caso.fotosEmb2.forEach(f=>{if(f.mat===m.id&&f.niv>j)f.niv--});
     const novo=k=>{const s=k.match(/^(?:emb2s\.(\d+)\.)?(emb2(?!s).*)$/);if(!s)return k;const n=s[1]===undefined?0:+s[1]+1;return n===j?null:e2Pre(n>j?n-1:n)+s[2]};
     if(m.visto){const v={};Object.keys(m.visto).forEach(k=>{const n=novo(k);if(n)v[n]=1});m.visto=v}
-    const ot={};Object.keys(m).filter(k=>/^_outro_emb2/.test(k)).forEach(k=>{const n=novo(k.slice(7));if(n)ot['_outro_'+n]=m[k];delete m[k]});Object.assign(m,ot);return V});
+    const ot={};Object.keys(m).filter(k=>/^_outro_emb2/.test(k)).forEach(k=>{const n=novo(k.slice(7));if(n)ot['_outro_'+n]=m[k];delete m[k]});Object.assign(m,ot)}
+  // quem estava na embalagem retirada fica na de fora dela; se não há, escolhe de novo
+  const sem=[];caso.materiais.forEach((x,i)=>e2Ns(x).forEach(o=>{if(!o.emb2Igual||o.emb2M!==m.id)return;if(o.emb2N>j)o.emb2N--;if(ult||!e2Ns(m)[o.emb2N]){o.emb2Igual=false;delete o.emb2M;delete o.emb2N;sem.push(letra(i))}}));
+  if(sem.length)aviso(`${sem.length>1?'Os Materiais '+juntar(sem)+' também estavam':'O Material '+sem[0]+' também estava'} nessa embalagem. Informe de novo a embalagem ${sem.length>1?'deles':'dele'}, se for o caso.`,true);
   const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||''}
 function maisUmaEmb(m){const j=(m.embs=m.embs||[]).push(novaEmb(''))-1;
   if(m.visto){Object.keys(m.visto).filter(x=>x==='embQtd'||x.startsWith(`embs.${j}.`)).forEach(x=>delete m.visto[x])}
@@ -2545,13 +2559,11 @@ const emb2DevHTML=(m,i,pre='')=>`<div class="c6"><label>Ao final, a embalagem se
 function emb2FotosHTML(m,i,j=0){const d=`E${i}${j?'.'+j:''}`,F=(caso.fotosEmb2||[]).map((f,k)=>[f,k]).filter(([f])=>f.mat===m.id&&(f.niv||0)===j);
   return `<div class="c12"><div class="fotos">${F.map(([f,k])=>`<div class="thumb">${fotoMini(f)}<button class="sm" data-act="delemb" data-k="${k}" title="Remover foto da embalagem">✕</button><button class="sm girar" data-act="giraremb" data-k="${k}" title="Girar a foto 90°">⟳</button><button class="sm cortar" data-act="cortaremb" data-k="${k}" title="Cortar a foto (ajustar o enquadramento)">✂</button></div>`).join('')}
     <div class="drop" data-drop="${d}" style="min-height:0;padding:8px">🎒 Foto da embalagem ${j?"de fora":"secundária"}${F.length?' (mais uma)':''}</div><input type="file" accept="image/*" multiple hidden data-file="${d}"><input type="file" accept="image/*" capture="environment" hidden data-cam="${d}"></div></div>`}
-function emb2HTML(m0,i){return e2Ns(m0).map((m,j)=>{const pre=e2Pre(j),P=j||m.emb2N?e2Ref(m0,m):null,ops=i&&j===e2Ns(m0).length-1?e2IgualOps(m0):[];
+function emb2HTML(m0,i){return e2Ns(m0).map((m,j)=>{const pre=e2Pre(j),P=e2Ref(m0,m),ops=i&&j===e2Ns(m0).length-1?e2IgualOps(m0):[];
   if(P)return `<div class="c12"><label>${j?'Dentro de':'Embalagem secundária'}</label><div class="fr-fora"><span>${e2RefTxt(P)}</span><button class="sm danger" data-act="fre2x" data-mi="${i}" data-j="${j}">Remover</button></div></div>`;
-  const igual=!j&&i>0&&m.emb2Igual,op=m.emb2==='outro';
-  const chk=!j&&i>0?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-mi="${i}" data-mk="emb2Igual" data-rr ${igual?'checked':''}> mesma embalagem secundária do item anterior</label>`:'';
-  if(igual)return`<div class="c12"><label>Embalagem secundária <small style="font-weight:400">(opcional)</small></label>${chk}<div class="hint">Dados e foto da embalagem: ficam no primeiro item dela.</div></div>`;
-  return`<div class="c6"><label>${j?'Dentro de <small style="font-weight:400">(embalagem de fora)</small>':'Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small>'}</label><select data-mi="${i}" data-mk="${pre}emb2" data-rr>${opt([['',j?'— escolha —':'— nenhuma —'],...(j||ops.length>1?ops:[]),...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
-    ${op?`<input data-mi="${i}" data-mk="${pre}emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="${pre}emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${chk}${j?`<button class="sm danger" style="margin-top:4px" data-act="fre2x" data-mi="${i}" data-j="${j}">Remover esta embalagem</button>`:''}</div>
+  const op=m.emb2==='outro';
+  return`<div class="c6"><label>${j?'Dentro de <small style="font-weight:400">(embalagem de fora)</small>':'Embalagem secundária <small style="font-weight:400">(opcional: mochila, bolsa… dentro do lacre)</small>'}</label><select data-mi="${i}" data-mk="${pre}emb2" data-rr>${opt([['',j?'— escolha —':'— nenhuma —'],...ops,...EMB2.map(x=>[x[0],x[0]]),['outro','Outra (digitar)…']],m.emb2||'')}</select>
+    ${op?`<input data-mi="${i}" data-mk="${pre}emb2Outro" value="${esc(m.emb2Outro||'')}" placeholder="ex.: caixa de sapato" style="margin-top:4px" autocomplete="off"><select data-mi="${i}" data-mk="${pre}emb2Gen" style="margin-top:4px">${opt([['f','feminino (uma… a qual)'],['m','masculino (um… o qual)']],m.emb2Gen||'f')}</select>`:''}${j?`<button class="sm danger" style="margin-top:4px" data-act="fre2x" data-mi="${i}" data-j="${j}">Remover esta embalagem</button>`:''}</div>
     ${m.emb2?coresHTML(m0,i,pre+'emb2Cor','Cor da embalagem (opcional)','c6')+emb2FechHTML(m0,i,pre)+`<div class="c12"><label>Inscrições externas (opcional)</label><input data-mi="${i}" data-mk="${pre}emb2Insc" value="${esc(m.emb2Insc||'')}" placeholder="várias: separe por vírgula (sai: apresentando externamente as inscrições “X” e “Y”)" autocomplete="off"></div>`+emb2FotosHTML(m0,i,j)+emb2DevHTML(m,i,pre)+(podeMaisE2(m0,j)?`<div class="c12">${btMaisE2(i)}</div>`:''):''}`}).join('')}
 function migrarFotosLacre(c){const M=c.materiais||[];(c.fotosLacre||[]).forEach(f=>{if(f.mat&&M.some(m=>m.id===f.mat))return; // seção antiga: leva a foto para o 1º material daquele lacre
   const dono=f.lacre?M.find(m=>splitLacres(m.lacre).includes(f.lacre)):M[0];if(dono)f.mat=dono.id})}
@@ -2710,7 +2722,6 @@ function onEdit(e){
     if(FR_FECHN.test(frE(m,k)[1])){const [o,q]=frE(m,k);if(o.esc)delete o.esc[q]} // escolhido pelos campos
     if(e.type==='change'&&/^(embs\.\d+\.)?fech$|^(emb2s\.\d+\.)?emb2Fech$/.test(k))fechAoTrocar(m,k,v);
     if(e.type==='change'&&/(^|\.)emb2$/.test(k)&&String(v).startsWith('__igual')){frEscolher(m,k,v);renderItens();alterado();return}
-    if(k==='emb2Igual')delete m.emb2N;
     if(k.includes('.')){if(fraseOn())frMarcar(m,k);gravaMk(m,k,v); // cor adicional (embCores.0, fechCores.1…) ou campo de outra embalagem (embs.0.fech…)
       const ne=k.match(/^embs\.(\d+)\.emb$/);if(ne&&e.type==='change'){m.embs[+ne[1]]=novaEmb(v);Object.keys(m).filter(x=>x.startsWith(`_outro_embs.${ne[1]}.`)).forEach(x=>delete m[x])} // trocou o tipo: campos padrão dele
       const n2=k.match(/^(emb2s\.\d+\.)(emb2|emb2Gen|emb2Outro)$/);if(n2){const o=frE(m,k)[0],g=n2[1]+'gen';
@@ -2820,14 +2831,13 @@ F.addEventListener('click',async e=>{
     case 'frvolta':frUI(M[i]).todos=false;renderItens();return;
     case 'abriritem':abrirItem(i);atualizarPreview();return;
     case 'add':{const n=novoMaterial();if(ehComp())n.tipoMassa='Líquida';M.push(n)}itemAtivo=M.length-1;break;
-    case 'dupitem':{const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));
+    case 'dupitem':{e2Fixar();const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));
       if(n.visto&&ehComp()){delete n.visto.aliqId;delete n.visto.aliqUn} // os tubos da cópia estão em branco
       if(n.override){n.override=false;n.textoManual='';if(n.visto)n.visto={}} // o texto editado à mão não vai junto: a cópia volta a seguir os campos
-      e2Ns(n).forEach((o,j)=>{if(o.emb2Igual)o.emb2N=e2Ns(M[i]).slice(0,j).filter(emb2De).length}); // a cópia está na mesma embalagem do original
-      e2Manter(()=>{M.splice(i+1,0,n)});itemAtivo=i+1;break}
-    case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;e2Manter(()=>{M.splice(i,1)});itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
-    case 'up':if(i>0){e2Manter(()=>{[M[i-1],M[i]]=[M[i],M[i-1]]});itemAtivo=i-1}break;
-    case 'down':if(i<M.length-1){e2Manter(()=>{[M[i+1],M[i]]=[M[i],M[i+1]]});itemAtivo=i+1}break;
+      M.splice(i+1,0,n);itemAtivo=i+1;break}
+    case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;e2Fixar();e2Herdar(M[i]);M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
+    case 'up':if(i>0){e2Fixar();[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
+    case 'down':if(i<M.length-1){e2Fixar();[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
     case 'usarlacre':{const x=M[+b.dataset.j],m=M[i];if(!x||!m)return; // toca de novo no lacre já usado: limpa
       if(chaveLacre(m)===chaveLacre(x)){m.lacre='';m.fitaLacre=''}else{m.lacre=x.lacre;m.fitaLacre=x.fitaLacre||''}break}
     case 'balkg':caso.balancaKg=b.dataset.b;_balSig='';break; // refaz também o campo do início dos itens
