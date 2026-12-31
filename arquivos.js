@@ -79,7 +79,7 @@ async function docxBlob(d){ // monta o .docx de um laudo já montado (montarLaud
   // faixa azul (no lugar da linha azul) com o nº do laudo (esquerda) e o protocolo (direita), em todas as páginas
   const ho={font:'Segoe UI',sz:20,color:'FFFFFF'},hid=xp([],{line:60})+`<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="113" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9638" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr><w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="9412"/></w:tabs><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>${[{text:'LAUDO PERICIAL Nº '},{text:d.numero||'________',b:true},{tab:true},{text:'PROTOCOLO Nº '},{text:d.protocolo||'________',b:true}].map(r=>xr(r,ho)).join('')}</w:p></w:tc></w:tr></w:tbl>`+xp([],{line:120,after:160});
   const hp=(txt,al)=>txt.split('\n').map(l=>xp([Bd(l)],{align:al,line:240,font:'Segoe UI',color,sz:20})).join('');
-  add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5528"/><w:gridCol w:w="2550"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5528" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2550" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${hid}</w:hdr>`);
+  add('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="113" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="1560"/><w:gridCol w:w="5408"/><w:gridCol w:w="2670"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="1560" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${logoCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="5408" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.orgLinhas,'left')}</w:tc><w:tc><w:tcPr><w:tcW w:w="2670" w:type="dxa"/><w:tcBorders><w:left w:val="single" w:sz="24" w:space="0" w:color="${color}"/></w:tcBorders><w:vAlign w:val="center"/></w:tcPr>${hp(cfg.endLinhas,'right')}</w:tc></w:tr></w:tbl>${hid}</w:hdr>`);
   // Rodapé
   const fo={font:'Segoe UI',color:'FFFFFF',sz:18,line:240};const rod=linhasRodape();
   add('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/><w:tblInd w:w="-414" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="57" w:type="dxa"/><w:left w:w="142" w:type="dxa"/><w:bottom w:w="57" w:type="dxa"/><w:right w:w="142" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="10466"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="10466" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${color}"/></w:tcPr>${xp([{tab:true},T(rod[0]||''),{tab:true},T('Página '),{field:'PAGE',b:true},T(' de '),{field:'NUMPAGES',b:true}],{...fo,align:'left',tabs:'<w:tabs><w:tab w:val="center" w:pos="5091"/><w:tab w:val="right" w:pos="10182"/></w:tabs>'})}${rod.slice(1).map(l=>xp([T(l)],{...fo,align:'center'})).join('')}</w:tc></w:tr></w:tbl>${xp([],{line:240,sz:4})}</w:ftr>`);
@@ -164,6 +164,12 @@ function pdfSemFonte(d){const f=new Set(),ver=t=>{for(const ch of pdfNorm(t))if(
   [d.numero,d.protocolo,cfg.orgLinhas,cfg.endLinhas,...linhasRodape()].forEach(ver);return[...f]}
 const avisoSemFonte=d=>{const f=pdfSemFonte(d);return f.length?[`O PDF não consegue mostrar ${f.length>1?'estes caracteres':'este caractere'}: ${f.join(' ')} (sairia "?" no lugar). Troque no texto ou gere o Word.`]:[]};
 function pdfLarg(txt,neg,sz){const t=PDF_W[neg?'Helvetica-Bold':'Helvetica'];let w=0;for(const x of pdfTrechos(txt))for(const ch of x.t)w+=(t[pdfCode(ch)-32]||556)*(x.d?PDF_IND_K:1);return w*sz/1000}
+/* Cabeçalho e rodapé: fonte do fonte-pdf.js, com as larguras e a altura de linha da Segoe UI do Word. Se um texto tiver caractere que ela não tem, sai em Helvetica. */
+const CAB_LH=1.33,CAB_SUBIDA=1.079; // altura da linha e distância do topo dela até a base das letras (Segoe UI)
+const cabTem=t=>typeof PDF_FONTE_CAB!=='undefined'&&pdfTrechos(t).every(x=>[...x.t].every(ch=>PDF_FONTE_CAB.normal.w[pdfCode(ch)-32]));
+function cabLarg(txt,neg,sz){if(!cabTem(txt))return pdfLarg(txt,neg,sz);const t=PDF_FONTE_CAB[neg?'negrito':'normal'].w;let w=0;for(const x of pdfTrechos(txt))for(const ch of x.t)w+=t[pdfCode(ch)-32]*(x.d?PDF_IND_K:1);return w*sz/1000}
+// quebra as linhas do cabeçalho na largura da coluna, como o Word
+function cabLinhas(txt,larg,sz){const L=[];String(txt||'').split('\n').forEach(l=>{let cur='';l.split(/\s+/).filter(Boolean).forEach(w=>{const t=cur?cur+' '+w:w;if(cur&&cabLarg(t,true,sz)>larg){L.push(cur);cur=w}else cur=t});L.push(cur)});return L}
 function pdfStr(txt){let o='(';for(const ch of txt){const c=pdfCode(ch);o+=c===40||c===41||c===92?'\\'+String.fromCharCode(c):c<128?String.fromCharCode(c):'\\'+c.toString(8).padStart(3,'0')}return o+')'}
 function hexRGB(h){const n=parseInt(String(h||'#3b6fd4').replace('#',''),16);return[(n>>16&255)/255,(n>>8&255)/255,(n&255)/255].map(v=>v.toFixed(3)).join(' ')}
 function jpegInfo(b){let i=2;while(i<b.length){if(b[i]!==0xFF){i++;continue}const m=b[i+1];const len=b[i+2]<<8|b[i+3];if(m>=0xC0&&m<=0xCF&&m!==0xC4&&m!==0xC8&&m!==0xCC)return{h:b[i+5]<<8|b[i+6],w:b[i+7]<<8|b[i+8],comp:b[i+9]};i+=2+len}return null}
@@ -178,16 +184,16 @@ async function montarPdf(d){
   const cor=hexRGB(cfg.cor);const imgs=[];const imgId=new Map();
   async function img(src){if(!imgId.has(src)){imgs.push(await paraJpeg(src));imgId.set(src,imgs.length-1)}return imgId.get(src)}
   // cabeçalho
-  const hsz=10,hlh=hsz*1.25,endL=String(cfg.endLinhas||'').split('\n').filter(x=>x.trim());
-  const ew=Math.max(0,...endL.map(l=>pdfLarg(l,true,hsz))),ex=ML+CW-ew,orgX=ML+26*MM+8,orgMax=(endL.length?ex-12:ML+CW)-orgX-8;
-  const orgL=[];String(cfg.orgLinhas||'').split('\n').forEach(l=>{let cur='';l.split(/\s+/).filter(Boolean).forEach(w=>{const t=cur?cur+' '+w:w;if(cur&&pdfLarg(t,true,hsz)>orgMax){orgL.push(cur);cur=w}else cur=t});orgL.push(cur)});
+  // mesmas medidas da tabela do cabeçalho do Word (header1.xml): colunas de 1560, 5408 e 2670 twips, com 113 de margem à direita
+  const TW=1/20,hsz=10,hlh=hsz*CAB_LH,mD=113*TW,orgX=ML+1560*TW,barX=orgX+5408*TW,endX=barX+2670*TW-mD;
+  const orgL=cabLinhas(cfg.orgLinhas,5408*TW-mD,hsz),endL=String(cfg.endLinhas||'').trim()?cabLinhas(cfg.endLinhas,2670*TW-mD,hsz):[];
   let logo=null;if(cfg.logo){const k=await img(cfg.logo);const im=imgs[k];const f=Math.min(23*MM/im.w,28*MM/im.h);logo={k,w:im.w*f,h:im.h*f}}
-  const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=8*MM;const idSz=10,idH=idSz+6,idTop=topo+hH+4,idY=idTop+idSz+1.5;const corpoTopo=idTop+idH+14; // faixa azul com o nº do laudo/protocolo
-  const ft=linhasRodape(),ftSz=9,ftLh=ftSz*1.3,ftH=Math.max(2,ft.length)*ftLh+8,ftW=184.6*MM,ftX=(PW-ftW)/2,ftY=PH-10*MM-ftH;const corpoFim=ftY-12;
+  const hH=Math.max(logo?logo.h:0,orgL.length*hlh,endL.length*hlh);const topo=425*TW;const idSz=10,idH=idSz*CAB_LH+4,idTop=topo+hH+6.9,idY=idTop+2+idSz*CAB_SUBIDA;const corpoTopo=idTop+idH+11.2; // faixa azul com o nº do laudo/protocolo
+  const ft=linhasRodape(),ftSz=9,ftLh=ftSz*CAB_LH,ftH=Math.max(2,ft.length)*ftLh+114*TW,ftW=184.6*MM,ftX=(PW-ftW)/2,ftY=PH-425*TW-13.8-ftH;const corpoFim=ftY-6.8;
   const pages=[];let ops=null,y=0;
   const novaPagina=()=>{ops=[];pages.push(ops);y=corpoTopo};
-  const txt=(x,yy,t,neg,it,sz,rgb)=>{const f=neg?(it?'F4':'F2'):(it?'F3':'F1');
-    for(const p of pdfTrechos(t)){const s=p.d?sz*PDF_IND_K:sz,y1=yy+(p.d>0?sz*0.14:p.d<0?-sz*0.34:0);ops.push(`BT ${rgb?rgb+' rg ':''}/${f} ${+s.toFixed(2)} Tf ${x.toFixed(2)} ${(PH-y1).toFixed(2)} Td ${pdfStr(p.t)} Tj ET${rgb?' 0 0 0 rg':''}`);x+=pdfLarg(p.t,neg,s)}};
+  const txt=(x,yy,t,neg,it,sz,rgb,cab)=>{const f=cab&&cabTem(t)?(neg?'F6':'F5'):neg?(it?'F4':'F2'):(it?'F3':'F1'),larg=cab?cabLarg:pdfLarg;
+    for(const p of pdfTrechos(t)){const s=p.d?sz*PDF_IND_K:sz,y1=yy+(p.d>0?sz*0.14:p.d<0?-sz*0.34:0);ops.push(`BT ${rgb?rgb+' rg ':''}/${f} ${+s.toFixed(2)} Tf ${x.toFixed(2)} ${(PH-y1).toFixed(2)} Td ${pdfStr(p.t)} Tj ET${rgb?' 0 0 0 rg':''}`);x+=larg(p.t,neg,s)}};
   const linha=(x1,y1,x2,y2,w,rgb)=>ops.push(`q ${rgb?rgb+' RG ':''}${w} w ${x1.toFixed(2)} ${(PH-y1).toFixed(2)} m ${x2.toFixed(2)} ${(PH-y2).toFixed(2)} l S Q`);
   const cabe=h=>{if(y+h>corpoFim)novaPagina()};
   // quebra runs em linhas de palavras
@@ -248,28 +254,35 @@ async function montarPdf(d){
   const N=pages.length;
   pages.forEach((o,pi)=>{ops=o;
     const hy=topo;if(logo)ops.push(`q ${logo.w.toFixed(2)} 0 0 ${logo.h.toFixed(2)} ${ML.toFixed(2)} ${(PH-hy-(hH+logo.h)/2).toFixed(2)} cm /Im${logo.k} Do Q`);
-    orgL.forEach((l,i)=>txt(orgX,hy+(hH-orgL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));
-    if(endL.length){endL.forEach((l,i)=>txt(ML+CW-pdfLarg(l,true,hsz),hy+(hH-endL.length*hlh)/2+i*hlh+hsz,l,true,false,hsz,cor));linha(ex-12,hy+(hH-endL.length*hlh)/2,ex-12,hy+(hH+endL.length*hlh)/2,4,cor)}
-    {const n=d.numero||'________',pr=d.protocolo||'________',a='LAUDO PERICIAL Nº ',b='PROTOCOLO Nº ',W='1 1 1',x0=ML+6;
+    const baseL=(L,i)=>hy+(hH-L.length*hlh)/2+i*hlh+hsz*CAB_SUBIDA;
+    orgL.forEach((l,i)=>txt(orgX,baseL(orgL,i),l,true,false,hsz,cor,true));
+    if(endL.length){endL.forEach((l,i)=>txt(endX-cabLarg(l,true,hsz),baseL(endL,i),l,true,false,hsz,cor,true));linha(barX,hy,barX,hy+hH,3,cor)}
+    {const n=d.numero||'________',pr=d.protocolo||'________',a='LAUDO PERICIAL Nº ',b='PROTOCOLO Nº ',W='1 1 1',x0=ML+mD;
       ops.push(`q ${cor} rg ${ML.toFixed(2)} ${(PH-idTop-idH).toFixed(2)} ${CW.toFixed(2)} ${idH.toFixed(2)} re f Q`);
-      txt(x0,idY,a,false,false,idSz,W);txt(x0+pdfLarg(a,false,idSz),idY,n,true,false,idSz,W);
-      const wb=pdfLarg(pr,true,idSz),xb=ML+CW-6-wb;txt(xb-pdfLarg(b,false,idSz),idY,b,false,false,idSz,W);txt(xb,idY,pr,true,false,idSz,W)}
+      txt(x0,idY,a,false,false,idSz,W,true);txt(x0+cabLarg(a,false,idSz),idY,n,true,false,idSz,W,true);
+      const wb=cabLarg(pr,true,idSz),xb=ML+CW-mD-wb;txt(xb-cabLarg(b,false,idSz),idY,b,false,false,idSz,W,true);txt(xb,idY,pr,true,false,idSz,W,true)}
     ops.push(`q ${cor} rg ${ftX.toFixed(2)} ${(PH-ftY-ftH).toFixed(2)} ${ftW.toFixed(2)} ${ftH.toFixed(2)} re f Q`);
-    ft.forEach((l,i)=>{let s2=ftSz;const lim=i?ftW-16:ftW-130;while(pdfLarg(l,false,s2)>lim&&s2>5)s2-=0.25;txt((PW-pdfLarg(l,false,s2))/2,ftY+4+i*ftLh+ftSz,l,false,false,s2,'1 1 1')});
-    const pg=`Página ${pi+1} de ${N}`;txt(ftX+ftW-pdfLarg(pg,false,ftSz)-8,ftY+4+ftSz,pg,false,false,ftSz,'1 1 1')});
+    const ftBase=i=>ftY+(ftH-Math.max(2,ft.length)*ftLh)/2+i*ftLh+ftSz*CAB_SUBIDA;
+    ft.forEach((l,i)=>{let s2=ftSz;const lim=i?ftW-14.2:ftW-130;while(cabLarg(l,false,s2)>lim&&s2>5)s2-=0.25;txt((PW-cabLarg(l,false,s2))/2,ftBase(i),l,false,false,s2,'1 1 1',true)});
+    let px=ftX+ftW-7.1;[[String(N),true],[' de ',false],[String(pi+1),true],['Página ',false]].forEach(([t,n])=>{px-=cabLarg(t,n,ftSz);txt(px,ftBase(0),t,n,false,ftSz,'1 1 1',true)})}); // números em negrito, como no Word
   // montagem binária
   const enc=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a};
   const partes=[],offs=[];let pos=0;const put=x=>{const a=typeof x==='string'?enc(x):x;partes.push(a);pos+=a.length};
   const objs=[];const obj=()=>{objs.push(null);return objs.length};
   const cat=obj(),pgs=obj(),fontes=['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'].map(()=>obj());
+  const usaCab=typeof PDF_FONTE_CAB!=='undefined',fCab=usaCab?['normal','negrito'].map(k=>({...PDF_FONTE_CAB[k],o:[obj(),obj(),obj()]})):[]; // fonte, descrição e arquivo
   const imObj=imgs.map(()=>obj());const pObj=pages.map(()=>[obj(),obj()]);
   put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
   const escreve=(n,corpo,stream)=>{offs[n]=pos;put(`${n} 0 obj\n`);put(corpo);if(stream){put('\nstream\n');put(stream);put('\nendstream')}put('\nendobj\n')};
   escreve(cat,`<< /Type /Catalog /Pages ${pgs} 0 R >>`);
   escreve(pgs,`<< /Type /Pages /Count ${pages.length} /Kids [${pObj.map(p=>p[0]+' 0 R').join(' ')}] >>`);
   ['Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique'].forEach((f,i)=>escreve(fontes[i],`<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`));
+  fCab.forEach((f,i)=>{const by=dataURLBytes('data:font/ttf;base64,'+f.z),[a,ds,ar]=f.o;
+    escreve(a,`<< /Type /Font /Subtype /TrueType /BaseFont /${f.nome} /FirstChar 32 /LastChar 255 /Widths [${f.w.join(' ')}] /FontDescriptor ${ds} 0 R /Encoding /WinAnsiEncoding >>`);
+    escreve(ds,`<< /Type /FontDescriptor /FontName /${f.nome} /Flags 32 /FontBBox [${f.bbox.join(' ')}] /ItalicAngle 0 /Ascent 990 /Descent -210 /CapHeight 700 /StemV ${i?150:85} /FontFile2 ${ar} 0 R >>`);
+    escreve(ar,`<< /Filter /FlateDecode /Length ${by.length} /Length1 ${f.n} >>`,by)});
   imgs.forEach((im,i)=>escreve(imObj[i],`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /${im.comp===1?'DeviceGray':im.comp===4?'DeviceCMYK':'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode${im.comp===4?' /Decode [1 0 1 0 1 0 1 0]':''} /Length ${im.bytes.length} >>`,im.bytes));
-  const res=`<< /Font << /F1 ${fontes[0]} 0 R /F2 ${fontes[1]} 0 R /F3 ${fontes[2]} 0 R /F4 ${fontes[3]} 0 R >> /XObject << ${imObj.map((n,i)=>`/Im${i} ${n} 0 R`).join(' ')} >> >>`;
+  const res=`<< /Font << /F1 ${fontes[0]} 0 R /F2 ${fontes[1]} 0 R /F3 ${fontes[2]} 0 R /F4 ${fontes[3]} 0 R${fCab.map((f,i)=>` /F${5+i} ${f.o[0]} 0 R`).join('')} >> /XObject << ${imObj.map((n,i)=>`/Im${i} ${n} 0 R`).join(' ')} >> >>`;
   pages.forEach((o,i)=>{const st=enc(o.join('\n'));escreve(pObj[i][0],`<< /Type /Page /Parent ${pgs} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources ${res} /Contents ${pObj[i][1]} 0 R >>`);escreve(pObj[i][1],`<< /Length ${st.length} >>`,st)});
   const xref=pos;put(`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`);for(let n=1;n<=objs.length;n++)put(String(offs[n]).padStart(10,'0')+' 00000 n \n');
   put(`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R >>\nstartxref\n${xref}\n%%EOF`);
