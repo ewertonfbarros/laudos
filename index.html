@@ -2122,6 +2122,7 @@ function mudarNAliq(m,v){const n=Math.min(200,parseInt(v)||0),A=aliqsDe(m);if(n<
   A.length=Math.min(A.length,n);while(A.length<n)A.push({id:'',massa:''});return true}
 const operRever=m=>{if(m.visto&&m.objOper)delete m.visto.objOper}; // mudou o nº de objetos: confere de novo o funcionamento
 function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.visto[x]};
+  if((k==='qtd'||k==='objQtd')&&frValor(m,k)!==v)operRever(m);
   if(k==='emb2'){if(v==='__igual'){m.emb2Igual=true;const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';return}
     if(m.emb2!==v||!m.visto||!m.visto.emb2){frLimparE2(m);m.emb2=v;m.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'}return frSeguir(m,k)} // devolução: a sugestão de sempre, a conferir
   if(k==='aliqN'){if(!mudarNAliq(m,v))return;return frSeguir(m,k)}
@@ -2133,7 +2134,7 @@ function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.v
   if(k==='emb'&&ehPlanta(m)&&v===''){m.emb='nenhuma';FR_DA_EMB.forEach(jv);return frSeguir(m,k)}
   if(k==='emb2Fech'){if(m[k]!==v){delete m.emb2FechCor;delete m.emb2FechCores;frTirarOutro(m,/^_outro_emb2Fech/);jv('emb2FechCor')}m[k]=v;return frSeguir(m,k)}
   if(pre&&s==='emb'){if(frValor(m,k)!==v){const j=+pre.match(/\d+/)[0];m.embs[j]={...novaEmb(''),...FR_EMB[+v][1]};frTirarOutro(m,RegExp(`^_outro_embs\\.${j}\\.`));FR_DA_EMB.forEach(x=>{if(x!=='embQtd')jv(pre+x)})}return frSeguir(m,k)}
-  if(k==='qtd'){if(m.visto&&m.embQtd&&String(m.qtd)!==v)delete m.visto.embQtd;if(String(m.qtd)!==v)operRever(m);m.qtd=v}
+  if(k==='qtd'){if(m.visto&&m.embQtd&&String(m.qtd)!==v)delete m.visto.embQtd;m.qtd=v}
   else if(k==='emb'){
     if(v==='obj'||v==='livre'){m.resqSup=v;if(v==='obj'){if(!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim())m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1;return frSeguir(m,k)}
       const u=frUI(m);u.at='emb';u.outra='emb';return} // abre o campo do texto
@@ -2144,7 +2145,7 @@ function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.v
   else if(k==='embQtd')m.embQtd=v==='cada'?String(frN(m)):'';
   else if(s==='tampa'){if(frValor(m,k)===v)return frSeguir(m,k); // mesma opção: mantém a cor
     FR_TAMPA_COR.forEach(x=>jv(pre+x));frTirarOutro(e,/^tampa/);Object.keys(m).filter(x=>x.startsWith('_outro_'+pre+'tampa')).forEach(x=>delete m[x]);if(v){e.tampaChk=true;e.tampaTipo=v;if(v!=='aberto')e.tampaMat='plastico'}}
-  else{if(k==='objQtd'&&frValor(m,k)!==v)operRever(m);if(s==='fech')cigParaPapel(e);if(s==='fech'&&e.fech!==v)jv(pre+'fechCor');e[s]=v;delete e[s+'es'];Object.keys(m).filter(x=>x==='_outro_'+k||x.startsWith('_outro_'+k+'es.')).forEach(x=>delete m[x])}
+  else{if(s==='fech')cigParaPapel(e);if(s==='fech'&&e.fech!==v)jv(pre+'fechCor');e[s]=v;delete e[s+'es'];Object.keys(m).filter(x=>x==='_outro_'+k||x.startsWith('_outro_'+k+'es.')).forEach(x=>delete m[x])}
   frSeguir(m,k)}
 // Gênero pela 1ª palavra do nome digitado (terminação e exceções comuns); o perito pode trocar no campo
 const GEN_F=/^(bag|ecobag|necessaire|valise|clutch|pochete|carteira|rede|nave|torre|estante|embreagem|mao|pele|lingerie|bisnaga|marmitex|quentinha|van)$/,GEN_M=/^(pijama|mapa|sofa|cracha|bau|kit|tupperware|cinema|aparelho|dia|cha|sutia)$/;
