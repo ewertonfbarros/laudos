@@ -104,11 +104,11 @@ function perguntarDuplicar(){
   d.showModal()}
 function duplicarLaudo(mesmaReq){gravarPendente();const n=clone(caso);delete n._vazio;delete n.geradoEm;delete n.alteradoAposGerar;limparDadosDoCaso(n,mesmaReq);n.id=uid();delete n.perito;delete n.matricula;n.criadoEm=n.atualizadoEm=Date.now();n.numero='';n.protocolo='';n.encData='';n.encHora='';caso=n;renderForm();alterado();$('#form').scrollTop=0;setStatus(`Cópia criada: preencha ${mesmaReq?'número':'número, documento, investigados'}, lacres, massas e fotos.`)}
 async function excluirLaudoAberto(){
-  if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;salvarCaso.cancelar();caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
+  if(!indice.some(x=>x.id===caso.id)){if(!confirm('Descartar este laudo em branco?'))return;cancelarReq(caso.id);salvarCaso.cancelar();caso=novoCaso();caso._vazio=true;renderForm();atualizarPreviewAgora();return}
   if(!confirm(`Excluir definitivamente o laudo "${rotuloLaudo(caso)}" deste aparelho? Esta ação não pode ser desfeita.`))return;
   await excluirLaudos([caso.id])}
 /* Exclui um ou vários laudos; se o laudo aberto for excluído, abre o mais recente que sobrou (ou um em branco) */
-async function excluirLaudos(ids){const del=new Set(ids);ids.forEach(id=>semGravar.delete(id));renderFalhaGravar();
+async function excluirLaudos(ids){const del=new Set(ids);ids.forEach(id=>{semGravar.delete(id);cancelarReq(id)});renderFalhaGravar();
   if(caso&&del.has(caso.id))salvarCaso.cancelar(); // o laudo excluído não pode ser gravado de novo
   for(const id of del)await DB.del('caso:'+id);
   indice=indice.filter(x=>!del.has(x.id));await DB.set('indice',indice);
