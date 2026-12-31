@@ -764,6 +764,9 @@ function textoObjeto(m){
 const TIPOS_FILME=['PVC']; // rolo de filme plástico: "do tipo PVC"
 // nome do objeto: [singular, plural, feminino]
 const objNomeDe=m=>{const o=OBJETOS.find(x=>x[0]===m.objNome);if(o)return o.slice(1);const nome=String(m.objOutro||'').trim()||'[objeto]';return [nome,pluralPt(nome),m.objFem!=='m']};
+// nome curto do objeto no item 8 (Considerações finais): "balança", "triturador de tabaco"; null quando a descrição não vem dos campos
+const nomeObj8=m=>{if(objModo(m)==='livre'||(m.override&&String(m.textoManual||'').trim()))return null;if(m.objNome==='balanca')return['balança','balanças',true];
+  const n=objNomeDe(m);return n[0]==='[objeto]'?null:[n[0],n[1]].map(x=>x.replace(/\s*\([^)]*\)/g,'').trim()).concat(n[2])};
 // Funcionamento (hoje só balança): 'sim', 'nao' ou, com mais de um objeto, 'operantes+inoperantes' (ex.: '1+2'), que só vale se a soma for a quantidade
 const operN=m=>Math.max(1,parseInt(ehObj(m)||m.tipo==='resqobj'?m.qtd:m.objQtd)||1);
 const operDiv=(m,n=operN(m))=>{const q=String(m.objOper||'').match(/^(\d+)\+(\d+)$/);return q&&+q[1]&&+q[2]&&+q[1]+ +q[2]===n?[+q[1],+q[2]]:null};
@@ -1404,17 +1407,22 @@ function montarLaudo0(c){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
     // "lacrado e identificado pelo nº X" / "pelos nºs X e Y"; envelope da POLITEC (sigla dos lacres do órgão, Configurações)
     const pelo=lacresDev.length>1?'pelos nºs ':'pelo nº ',org=cfg.lacreSiglaComp||'POLITEC';
+    const objVar=c.devTipo==='objetos'&&lacresDev.length>1; // com objetos e 2 ou mais lacres: "em envelopes"
+    const envDe=pl=>pl?`em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`:`em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`;
     const DEV={um:`é devolvido com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`,
       sao:`são devolvidos com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`,
       envelopes:`são devolvidos com o presente laudo, em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`,
-      objetos:`e os objetos encaminhados, são devolvidos com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`};
+      objetos:`e os objetos encaminhados, são devolvidos com o presente laudo, ${envDe(objVar)}`};
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
-    const envTxt=c.devTipo==='envelopes'?`em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`:`em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`;
-    const po=objs.length>1;
-    const objRuns=objs.length?[T(po?'os Materiais ':'o Material '),...listaRuns(objs)]:[];
+    const envTxt=envDe(c.devTipo==='envelopes'||objVar);
+    // objetos pelo nome: "a balança (Material “B”)"; iguais ficam juntos: "as balanças (Materiais “B” e “C”)". Descrição livre ou editada à mão: só a letra
+    const objG=[];objs.forEach(l=>{const m=mats[L.indexOf(l)],n=nomeObj8(m),k=n?n[0]:'',g=objG.find(x=>x.k===k);if(g){g.ls.push(l);g.pl=true}else objG.push({k,n,ls:[l],pl:!!n&&(parseInt(m.qtd)||1)>1,fem:!!n&&n[2]})});
+    const objRs=objG.map(g=>{const ls=[T(g.ls.length>1?'Materiais ':'Material '),...listaRuns(g.ls)];return g.n?[T(`${g.fem?'a':'o'}${g.pl?'s':''} ${g.n[g.pl?1:0]} (`),...ls,T(')')]:[T(g.pl?'os ':'o '),...ls]});
+    const objRuns=objRs.flatMap((r,k)=>k?[T(k===objRs.length-1?' e ':', '),...r]:r),po=objG.length>1||objG.some(g=>g.pl);
+    const soFem=objG.every(g=>g.fem)&&!rso.length&&!plantD.length&&gDev.every(g=>g.e.g!=='m'); // tudo no feminino: "são devolvidas"
     const cap=r=>r.length?[T(r[0].text.charAt(0).toUpperCase()+r[0].text.slice(1)),...r.slice(1)]:r;
-    const extras=[plRuns(),objRuns,seloD.length?seloRuns():[],rso.length?supRuns():[],embRuns].filter(r=>r.length);
-    const fimTab=r=>/conforme Tabela \d+$/.test((r[r.length-1]||{}).text||''); // "…, conforme Tabela 3, e os objetos…"
+    const extras=[plRuns(),...objRs,seloD.length?seloRuns():[],rso.length?supRuns():[],embRuns].filter(r=>r.length);
+    const fimTab=r=>/conforme Tabela \d+$|foram coletados os resquícios$/.test((r[r.length-1]||{}).text||''); // "…, conforme Tabela 3, e os objetos…"
     const joinR=a=>a.flatMap((r,k)=>k?[T(k===a.length-1?(fimTab(a[k-1])?', e ':' e '):', '),...r]:r);
     // sujeito e verbo concordam: 1 material → "O restante do material… é devolvido"; 2+ → "O restante dos materiais… é devolvido" ou, com a forma "são devolvidos", "Os restantes dos materiais… são devolvidos"
     const plD=devT.length>1,restante=plD?(c.devTipo==='sao'||c.devTipo==='envelopes'?'Os restantes dos materiais':'O restante dos materiais'):'O restante do material';
@@ -1423,13 +1431,13 @@ function montarLaudo0(c){
     else if(devT.length){const extra=joinR(extras);
       P([T((plD?'O restante dos materiais':'O restante do material')+', conforme Tabela 1, bem como '),...extra,T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
     else if(plantD.length)P([...cap(joinR(extras)),T((rqo.length&&!embRuns.length?',':'')+(extras.length>1?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    else if(embD.length){const verbo=extras.length>1?' são devolvidos':embD.length>1?(gDev.every(g=>g.e.g==='f')?' são devolvidas':' são devolvidos'):(gDev[0].e.g==='m'?' é devolvido':' é devolvida');
+    else if(embD.length){const verbo=extras.length>1||embD.length>1?(soFem?' são devolvidas':' são devolvidos'):(gDev[0].e.g==='m'?' é devolvido':' é devolvida');
       P([...cap(joinR(extras)),T(','+verbo+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
-    else if(seloD.length)P([...cap(joinR(extras)),T((rqo.length||!rso.length?',':'')+(extras.length>1?' são devolvidos':seloPl?' são devolvidas':' é devolvida')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else if(seloD.length)P([...cap(joinR(extras)),T((rqo.length||!rso.length?',':'')+(extras.length>1?(soFem?' são devolvidas':' são devolvidos'):seloPl?' são devolvidas':' é devolvida')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else if(objs.length&&rso.length)P([...cap(objRuns),T(', bem como '),...supRuns(),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    else if(objs.length)P([...cap(objRuns),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else if(objs.length)P([...cap(objRuns),T((po?' são devolvid':' é devolvid')+(soFem?'a':'o')+(po?'s':'')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else P([...cap(supRuns()),T((rqo.length?',':'')+(rsoPl?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe os lacres separados por vírgula.');
+    if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe o nº de cada lacre (há menos de dois).');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
     mats.forEach((m,i)=>{if(!ehObj(m)||(m.override&&m.textoManual.trim()))return;if(objModo(m)==='livre'?!String(m.descLivre||'').trim():(m.objNome==='outro'||!OBJETOS.some(x=>x[0]===m.objNome))&&!String(m.objOutro||'').trim())W.push(`Material ${L[i]}: descreva o objeto.`)});
     }// lacre de devolução: formato livre (letras e qualquer nº de dígitos), sem conferência do padrão de 8 dígitos
@@ -1538,7 +1546,7 @@ function marcarPendencias(d){try{
       if(/hora de recebimento/.test(w))sel.add('[data-k="recebHora"]');else if(/recebimento/.test(w))sel.add('[data-k="recebData"]');
       if(/documento solicitante/.test(w))sel.add('[data-k="docData"]');
       sel.forEach(q=>todos.add(q));return}
-    if((m=w.match(/^O lacre de devolução .* (?:do Material|dos Materiais) (.+)\. Confira\.$/))){sel.add('[data-k="lacreDevolucao"]');m[1].split(/, | e /).forEach(l=>mat(l,'lacre'));sel.forEach(q=>todos.add(q));return}
+    if((m=w.match(/^O lacre de devolução .* (?:do Material|dos Materiais) (.+)\. Confira\.$/))){const l=w.slice(21).split(' é igual')[0];devLinhas().forEach((x,j)=>{if(splitLacres(x).includes(l))sel.add(`[data-ldev="${j}"]`)});m[1].split(/, | e /).forEach(l=>mat(l,'lacre'));sel.forEach(q=>todos.add(q));return}
     if(/nº do laudo/.test(w))sel.add('[data-num="seq"]');
     else if(/^Protocolo não informado|^O protocolo já foi usado/.test(w))sel.add('[data-prot="num"]');
     else if(/^Autoridade requisitante/.test(w))sel.add('[data-k="autoridade"]');
@@ -1559,7 +1567,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): descreva o objeto/))){mat(m[1],'objOutro');mat(m[1],'descLivre')}
     else if((m=w.match(/^Alíquota ([A-Z]+)(\d*): massa/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-mi="${i}"][data-ai="${m[2]?+m[2]-1:0}"][data-af="massa"]`)}
     else if(/^Confira/.test(w))return; // formato do nº: só aviso, sem destaque (destaque só quando o campo está vazio)
-    else if(/lacre de devolução|Devolução em envelopes/.test(w))sel.add('[data-k="lacreDevolucao"]');
+    else if(/lacre de devolução|Devolução em envelopes/.test(w)){const V=devLinhas(),j=V.findIndex(l=>!String(l).trim());sel.add(j<0?'[data-act="ldevmais"]':`[data-ldev="${j}"]`)}
     else if(/encaminhamento/.test(w))sel.add('[data-k="lacreEncComp"]');
     else if(/Protocolo do exame complementar/.test(w))sel.add('[data-pc="num"]');
     else if(/encerramento/.test(w)){if(!caso.encData)sel.add('[data-k="encData"]');if(!caso.encHora)sel.add('[data-k="encHora"]')}
@@ -1818,6 +1826,21 @@ function partesProtocolo(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\
   if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.protAno||anoAtual()}}
 function partesPC(v){v=String(v||'').trim();const m=v.match(/^(.*?)\s*\/\s*(\d{4})$/);
   if(m)return{num:m[1],ano:m[2]};return{num:v,ano:caso.pcAno||anoAtual()}}
+/* Lacres de devolução: um campo por lacre. No laudo ficam juntos em caso.lacreDevolucao ("n1, n2"), como nos laudos antigos;
+   os campos ainda em branco e a forma de devolução anterior só existem na tela. */
+let devLin={id:null,v:[''],n:0,ant:''};
+function devLinhas(){const L=splitLacres(caso.lacreDevolucao);
+  if(devLin.id!==caso.id||splitLacres(devLin.v.join(', ')).join()!==L.join())devLin={id:caso.id,v:L.length?L:[''],n:L.length,ant:''};
+  return devLin.v}
+const devJuntar=()=>{caso.lacreDevolucao=splitLacres(devLin.v.join(', ')).join(', ')};
+// terminou de mexer num lacre: do 2º em diante a forma passa a "em envelopes"; voltando a um só, retorna à anterior
+function devConferir(){devJuntar();const n=splitLacres(caso.lacreDevolucao).length,f=caso.devTipo||'um';
+  if(n>1&&devLin.n<2&&(f==='um'||f==='sao')){devLin.ant=f;caso.devTipo='envelopes'}
+  else if(n<2&&devLin.n>1&&f==='envelopes')caso.devTipo=devLin.ant||'um';
+  devLin.n=n;const s=$('[data-k="devTipo"]');if(s)s.value=caso.devTipo||'um'}
+function lacresDevHTML(){const V=devLinhas(),n=V.length;
+  return `<div class="c12 ldev"><label>${n>1?'Lacres':'Lacre'} de devolução</label>${V.map((l,j)=>`<div class="lacre-row">${n>1?`<b>Lacre ${j+1}</b>`:''}<input data-ldev="${j}" value="${esc(l)}" placeholder="nº do lacre" aria-label="Lacre de devolução ${j+1}" autocomplete="off"><button class="sm" data-scan="dev" data-j="${j}" title="Ler o código de barras com a câmera">📷 Ler</button>${n>1?`<button class="sm danger" data-act="ldevtira" data-j="${j}" title="Excluir este lacre" aria-label="Excluir o lacre ${j+1}">✕</button>`:''}</div>`).join('')}
+    <button data-act="ldevmais">+ Adicionar lacre</button></div>`}
 function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
@@ -1830,8 +1853,8 @@ function encDevHTML(){
   const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="${objDev(m)?'Resquício: o objeto é devolvido; a contraprova fica armazenada':'Resquício: sem devolução; a contraprova fica armazenada'}">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
   return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
       <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${E.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
-    ${algum?`<div class="c8"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>
-    <div class="c4"><label>Lacre(s) de devolução</label><div class="lacre-row"><input data-k="lacreDevolucao" value="${esc(c.lacreDevolucao)}" placeholder="nº do lacre (vários: separe por vírgula)" autocomplete="off"><button class="sm" data-scan="dev" title="Ler o código de barras com a câmera (acrescenta à lista)">📷 Ler</button></div></div>`:''}`}
+    ${algum?`${lacresDevHTML()}
+    <div class="c12"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>`:''}`}
 function encCompHTML(){
   const c=caso,l=c.materiais.map((m,i)=>encComp(m)?letra(i):'').filter(Boolean);if(!l.length)return'';
   return `<div class="c12 sec">Encaminhamento para exame complementar (${l.length>1?'Materiais ':'Material '}${l.join(', ')})</div>
@@ -2698,6 +2721,9 @@ function onEdit(e){
   if(el.dataset.pp){const p=partesPP(caso.protPreliminar);p[el.dataset.pp]=String(v).trim();caso.ppAno=p.ano;
     caso.protPreliminar=p.num?`${p.num}/${p.ano}`:'';alterado();return}
   if(el.dataset.ik){const x=infosDe(caso)[+el.dataset.ii];if(x){x[el.dataset.ik]=v;el.classList.remove('falta');alterado()}return}
+  if(el.dataset.ldev!==undefined){const j=+el.dataset.ldev;devLinhas()[j]=v;devJuntar();if(String(v).trim())el.classList.remove('falta');
+    if(e.type==='change'){const p=splitLacres(v);if(p.length>1)devLin.v.splice(j,1,...p);devConferir();if(p.length>1)renderEnc()} // vários nºs colados num campo: um campo para cada
+    alterado();return}
   if(el.dataset.k!==undefined&&el.dataset.mi===undefined){caso[el.dataset.k]=v;if(String(v).trim())el.classList.remove('falta');
     if(el.dataset.k==='lacreSigla'&&e.type==='change')renderItens(); // SENASP: abre o campo da fita lacre
     if((el.dataset.k==='delegaciaTipo'||el.dataset.k==='municipio')&&caso.delegaciaTipo){
@@ -2794,9 +2820,9 @@ F.addEventListener('click',async e=>{
   else if(b.dataset.scan==='lacre'){const f=$(`[data-mi="${b.dataset.mi}"][data-mk="lacre"]`);if(!f)return;const atual=splitLacres(f.value);
     if(atual.includes(cod)){aviso('Esse lacre já está informado neste material.');return}
     f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
-  else{const f=$('[data-k="lacreDevolucao"]');if(!f)return;const atual=f.value.split(/[,;]/).map(s=>s.trim()).filter(Boolean);
-    if(atual.includes(cod)){aviso('Esse lacre já está na lista de devolução.');return}
-    f.value=[...atual,cod].join(', ');onEdit({target:f,type:'change'})}
+  else{const V=devLinhas(),j=+b.dataset.j;
+    if(V.some((l,x)=>x!==j&&splitLacres(l).includes(cod))){aviso('Esse lacre já está na lista de devolução.');return}
+    V[j]=cod;devConferir();renderEnc();alterado()}
   aviso('Lacre '+cod+' lido'+(lacreOk(cod)?'.':' — confira o número.'),!lacreOk(cod));
 },true);
 F.addEventListener('focusin',e=>{const it=e.target.closest('[data-item]');if(it)ativar(+it.dataset.item)});
@@ -2886,6 +2912,8 @@ F.addEventListener('click',async e=>{
     case 'cortaremb':cortarFoto(fotoDe('E',+b.dataset.k));return;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});if(M[i].visto){delete M[i].visto.aliqId;delete M[i].visto.aliqUn}break;
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
+    case 'ldevmais':case 'ldevtira':{const V=devLinhas();if(b.dataset.act==='ldevmais')V.push('');else V.splice(+b.dataset.j,1);
+      devConferir();renderEnc();alterado();if(b.dataset.act==='ldevmais'){const f=$(`[data-ldev="${V.length-1}"]`);if(f)f.focus()}return}
     case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
     case 'semdevTodos':{const on=b.checked;M.forEach(m=>{if(ehObj(m)||(semEx(m)&&m.encTodo))return;normDev(m);m.semDevolucao=on});break}
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
