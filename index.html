@@ -2256,7 +2256,7 @@ function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.v
   if(FR_FECHN.test(s)){if(e[s]!==v){['Cor','Cores','Livre'].forEach(x=>delete e[s+x]);Object.keys(m).filter(x=>x.startsWith('_outro_'+k)).forEach(x=>delete m[x]);jv(k+'Cor')}e[s]=v;return frSeguir(m,k)}
   if(pre&&s==='emb'){if(frValor(m,k)!==v){const j=+pre.match(/\d+/)[0];m.embs[j]={...novaEmb(''),...FR_EMB[+v][1]};frTirarOutro(m,RegExp(`^_outro_embs\\.${j}\\.`));FR_DA_EMB.forEach(x=>{if(x!=='embQtd')jv(pre+x)})}return frSeguir(m,k)}
   if(k==='qtd'){if(m.visto&&m.embQtd&&String(m.qtd)!==v)delete m.visto.embQtd;m.qtd=v;
-    if(!ehObj(m)){if(m.visto)m.visto.qtd=1;const u=frUI(m);u.at=k;u.outra='';return}} // o painel fica aberto para conferir ou mudar as alíquotas; fecha em "Próximo" ou ao tocar noutra parte
+    if(!ehObj(m)&&!(v==='1'&&nAliqDe(m)===1)){if(m.visto)m.visto.qtd=1;const u=frUI(m);u.at=k;u.outra='';return}} // o painel fica aberto para conferir ou mudar as alíquotas; fecha em "Próximo" ou ao tocar noutra parte; com 1 e uma só alíquota não há o que conferir: segue
   else if(k==='emb'){
     if(v==='obj'||v==='livre'){m.resqSup=v;if(v==='obj'){if(!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim())m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1;return frSeguir(m,k)}
       const u=frUI(m);u.at='emb';u.outra='emb';return} // abre o campo do texto
