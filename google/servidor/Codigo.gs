@@ -70,6 +70,7 @@ const ACOES_ = {
   acessoDecidir: acessoDecidir_,
   listar: listar_,
   ler: ler_,
+  resumos: resumos_,
   leituras: leituras_,
   salvar: salvar_,
   excluir: excluir_,
@@ -174,7 +175,7 @@ function listar_(u, d) {
   const desde = Number(d.desde) || 0, todos = !!d.todos && u.gestor;
   const itens = linhasIndice_().filter(function (l) { return (todos || l.dono === u.email) && l.gravadoEm > desde; })
     .map(function (l) { return { dono: l.dono, id: l.id, atualizadoEm: l.atualizadoEm, excluido: l.excluido, resumo: l.resumo }; });
-  return { itens: itens, agora: Date.now() };
+  return { itens: itens, agora: Date.now(), resumoV: RESUMO_V }; // resumoV: o app pede os resumos (ação "resumos") em vez dos laudos
 }
 
 function ler_(u, d) {
@@ -186,6 +187,91 @@ function ler_(u, d) {
   const caso = JSON.parse(DriveApp.getFileById(l.arquivoId).getBlob().getDataAsString());
   if (dono !== u.email) registrar_(u.email, 'ler', id, dono, 'cópia baixada para o painel', d.aparelho);
   return { existe: true, excluido: false, atualizadoEm: l.atualizadoEm, caso: caso };
+}
+
+/* ================= Resumo de cada laudo para o painel da equipe (aba "resumos") =================
+   O painel (lista, filtros, estatísticas e CSV) usa só estes campos; o laudo completo é baixado ao tocar em "Ver".
+   São cópias dos campos do laudo, sem nenhuma conta: quem calcula é o app (estatisticas.js), com as mesmas regras de sempre.
+   Se o app passar a usar outro campo no painel, inclua o campo aqui e aumente RESUMO_V: os resumos são refeitos sozinhos. */
+const RESUMO_V = 1;
+const RESUMO_CASO = ['id', 'modo', 'numero', 'protocolo', 'perito', 'matricula', 'municipio', 'criadoEm', 'atualizadoEm', 'recebData', 'encData', 'subsInfo',
+  'protPreliminar', 'investigados', 'vitimas', 'autoridade', 'orgao', 'docNumero', 'docData', 'lacreDevolucao', 'lacreEncComp', 'protComp']; // a 2ª linha é da busca (textoBusca)
+const RESUMO_MATERIAL = ['tipo', 'medida', 'vegTipo', 'qtd', 'nAliq', 'massa', 'unid', 'tipoMassa', 'semExame', 'exame', 'exameLivre', 'exAdic', 'exPad', 'res', 'prelim', 'divAliq',
+  'nbome', 'nbomeOutro', 'sintNome', 'sintLista', 'sintArt', 'lacre', 'fitaLacre'];
+const RESUMO_ALIQUOTA = ['massa', 'res', 'ex'];
+const TEMPO_RESUMOS = 40000; // o app espera a resposta por 2 min; o que não couber vai no próximo pedido
+function campos_(o, ks) {
+  if (!o || typeof o !== 'object') return o;
+  const r = {}; ks.forEach(function (k) { if (o[k] !== undefined) r[k] = o[k]; }); return r;
+}
+function resumoEquipe_(caso) {
+  const r = campos_(caso, RESUMO_CASO);
+  r.infos = (caso.infos || []).map(function (i) { return campos_(i, ['numero']); });
+  r.materiais = (caso.materiais || []).map(function (m) {
+    const x = campos_(m, RESUMO_MATERIAL);
+    if (m && m.aliq) x.aliq = m.aliq.map(function (a) { return campos_(a, RESUMO_ALIQUOTA); });
+    return x;
+  });
+  return r;
+}
+function textoResumoEquipe_(caso) { return JSON.stringify(resumoEquipe_(caso)); }
+function marcaResumo_(atualizadoEm) { return RESUMO_V + '|' + atualizadoEm; }
+function abaResumos_() {
+  const ss = planilha_();
+  let a = ss.getSheetByName('resumos');
+  if (!a) { a = ss.insertSheet('resumos'); a.getRange('A:D').setNumberFormat('@'); a.appendRow(['dono', 'id', 'marca', 'resumo']); }
+  return a;
+}
+// novos = [{dono, id, marca, texto}]; chamar com a trava
+function gravarResumos_(novos) {
+  if (!novos.length) return;
+  const aba = abaResumos_(), n = aba.getLastRow(), linha = {}, incluir = [];
+  aba.getRange(1, 1, n, 2).getValues().forEach(function (r, i) { linha[r[0] + '|' + r[1]] = i + 1; });
+  novos.forEach(function (x) {
+    if (x.texto.length > 49000) x = { dono: x.dono, id: x.id, marca: '', texto: '' }; // não cabe na célula: é refeito a cada pedido
+    const vals = [x.dono, x.id, x.marca, x.texto], l = linha[x.dono + '|' + x.id];
+    if (l) aba.getRange(l, 1, 1, 4).setValues([vals]); else if (x.marca) incluir.push(vals);
+  });
+  if (!incluir.length) return;
+  const falta = n + incluir.length - aba.getMaxRows();
+  if (falta > 0) aba.insertRowsAfter(aba.getMaxRows(), falta);
+  aba.getRange(n + 1, 1, incluir.length, 4).setNumberFormat('@').setValues(incluir);
+}
+/* Resumos dos laudos pedidos ("dono|id"). O que ainda não tem resumo em dia (laudo antigo ou enviado por servidor anterior) é
+   lido do Drive aqui e fica guardado para a próxima vez. Devolve o que deu tempo; o app pede de novo o resto. */
+function lerResumos_(pedidos, tempo) {
+  const inicio = Date.now(), indice = {}, guardados = {}, out = [], novos = [];
+  linhasIndice_().forEach(function (l) { indice[l.dono + '|' + l.id] = l; });
+  abaResumos_().getDataRange().getValues().forEach(function (r) { guardados[r[0] + '|' + r[1]] = r; });
+  pedidos.forEach(function (k) {
+    const l = Object.prototype.hasOwnProperty.call(indice, k) ? indice[k] : null, g = guardados[k];
+    if (!l || l.excluido) { out.push({ k: k, existe: false }); return; }
+    const marca = marcaResumo_(l.atualizadoEm);
+    if (g && String(g[2]) === marca && g[3]) try { out.push({ k: k, atualizadoEm: l.atualizadoEm, caso: JSON.parse(g[3]) }); return; } catch (e) {} // célula estragada: refaz
+    if (Date.now() - inicio > tempo) return;
+    try {
+      const caso = resumoEquipe_(JSON.parse(DriveApp.getFileById(l.arquivoId).getBlob().getDataAsString()));
+      novos.push({ dono: l.dono, id: l.id, marca: marca, texto: JSON.stringify(caso) });
+      out.push({ k: k, atualizadoEm: l.atualizadoEm, caso: caso });
+    } catch (e) { out.push({ k: k, erro: String(e && e.message || e).slice(0, 150) }); }
+  });
+  if (novos.length) try { comTrava_(function () { gravarResumos_(novos); }); } catch (e) { Logger.log('resumos: ' + e); } // ocupado: ficam para o próximo pedido
+  return { itens: out, gerados: novos.length };
+}
+function resumos_(u, d) {
+  if (!u.gestor) throw new Error('Só o gestor vê os laudos da equipe.');
+  const pedidos = (Array.isArray(d.itens) ? d.itens : []).slice(0, 200).map(function (x) { return minusc_(x && x.dono) + '|' + idValido_(x && x.id); });
+  const r = lerResumos_(pedidos, TEMPO_RESUMOS);
+  registrar_(u.email, 'resumos', '', '', r.itens.filter(function (x) { return x.caso; }).length + ' resumo(s) enviados ao painel', d.aparelho);
+  return { v: RESUMO_V, itens: r.itens };
+}
+/* Rode uma vez pelo editor ao publicar esta versão: gera os resumos dos laudos que já estão no Drive, para a primeira abertura
+   do painel ser rápida. Se passar de 5 min, rode de novo: continua de onde parou. */
+function gerarResumos() {
+  const ks = linhasIndice_().filter(function (l) { return !l.excluido; }).map(function (l) { return l.dono + '|' + l.id; });
+  const r = lerResumos_(ks, 5 * 60000 - 30000), erros = r.itens.filter(function (x) { return x.erro; });
+  Logger.log('Resumos: ' + r.itens.filter(function (x) { return x.caso; }).length + ' de ' + ks.length + ' laudos prontos (' + r.gerados + ' feitos agora)' + (r.itens.length < ks.length ? '. Rode de novo para continuar.' : '.'));
+  erros.forEach(function (x) { Logger.log(x.k + ': ' + x.erro); });
 }
 
 /* Laudos de outros peritos abertos no painel da equipe. O app guarda a hora de cada abertura e avisa logo ou quando a
@@ -247,6 +333,7 @@ function salvar_(u, d) {
     }
     gravarLinha_(l, { dono: u.email, id: id, arquivoId: arquivoId, atualizadoEm: atualizadoEm, excluido: false, gravadoEm: agora,
       aparelho: String(d.aparelho || '').slice(0, 80), resumo: d.resumo || null });
+    try { gravarResumos_([{ dono: u.email, id: id, marca: marcaResumo_(atualizadoEm), texto: textoResumoEquipe_(caso) }]); } catch (e) {} // não impede o envio: o painel refaz o que faltar
     registrar_(u.email, 'salvar', id, u.email, 'gravado', d.aparelho);
     return { vencedor: 'aparelho', atualizadoEm: atualizadoEm };
   });
@@ -272,6 +359,7 @@ function excluir_(u, d) {
     if (l && l.arquivoId) DriveApp.getFileById(l.arquivoId).moveTo(pastaDoDono_('lixeira', u.email));
     gravarLinha_(l, { dono: u.email, id: id, arquivoId: l ? l.arquivoId : '', atualizadoEm: quando, excluido: true,
       gravadoEm: Date.now(), aparelho: String(d.aparelho || '').slice(0, 80), resumo: l ? l.resumo : null });
+    try { gravarResumos_([{ dono: u.email, id: id, marca: '', texto: '' }]); } catch (e) {}
     registrar_(u.email, 'excluir', id, u.email, 'enviado à lixeira', d.aparelho);
     return { vencedor: 'aparelho', atualizadoEm: quando };
   });
