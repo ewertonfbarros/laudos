@@ -226,6 +226,7 @@ aside{background:#f8faff}
 /* ===== Laudos da equipe (painel do gestor) ===== */
 #dlgEquipe{width:min(1080px,96vw);height:90vh}
 #dlgEquipe[open]{display:flex;flex-direction:column}#dlgEquipe .dlg-b{flex:1 0 auto}
+#eqCarga{margin:12px 16px 0;padding:8px 12px;border-radius:8px;background:#f2f5fd;font-size:13px}
 .eq-abas{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
 .eq-abas button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 12px;font-weight:600;color:var(--mut)}
 .eq-abas button[aria-selected=true]{color:var(--c);border-bottom-color:var(--c)}.eq-abas b{color:var(--warn);white-space:nowrap}
@@ -250,7 +251,7 @@ aside{background:#f8faff}
 .eq-meses i{width:24px;max-width:100%;background:var(--c);border-radius:4px 4px 0 0}.eq-meses span{border-top:1px solid var(--line);width:calc(100% + 6px);text-align:center;color:var(--mut);padding-top:3px;white-space:nowrap}
 .eq-barras{display:grid;gap:8px;font-size:13px}.eq-barras>div{display:grid;grid-template-columns:minmax(0,190px) 1fr 48px;gap:2px 10px;align-items:center}
 .eq-barras span{overflow-wrap:anywhere}.eq-barras i{height:12px}.eq-barras u{display:block;height:100%;background:var(--c);border-radius:0 4px 4px 0}.eq-barras b{text-align:right}.eq-barras small{grid-column:2/4;color:var(--mut);font-size:12px}
-.eq-doc-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.eq-doc-h button{white-space:nowrap;flex:none}
+.eq-doc-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}
 .eq-doc{background:#fff;padding:12px 16px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .eq-doc table.mass{width:100%;max-width:16.4cm}.eq-doc figure img{height:auto!important;min-width:0;max-width:min(10cm,100%)}
 @media (max-width:860px){
