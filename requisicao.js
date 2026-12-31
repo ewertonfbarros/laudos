@@ -3,12 +3,57 @@
    Faz parte do conjunto PAGINA do sw.js. */
 
 let reqPags=[]; // páginas da requisição: {nome, txt, thumb}
-function limparReq(){reqPags=[];renderReqPags();$('#reqTxt').value='';$('#reqOut').textContent='';$('#reqProg').textContent=''}
+function limparReq(){reqPags=[];reqAntes=null;renderReqPags();$('#reqTxt').value='';$('#reqOut').textContent='';$('#reqProg').textContent=''}
 function abrirReq(){
-  $('#reqOut').textContent='';$('#reqProg').textContent='';reqPags=[];renderReqPags();
+  const j=reqJobs.find(j=>j.id===caso.id);if(j){reabrirReq(j);return} // a requisição deste laudo está sendo lida
+  $('#reqOut').textContent='';$('#reqProg').textContent='';reqPags=[];reqAntes=null;renderReqPags();
   $('#reqFileWarn').innerHTML=location.protocol==='file:'?'<p class="hint" style="color:var(--warn);margin-top:0"><b>Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".</b> Aberto direto pelo arquivo, o navegador bloqueia a leitura. Colar o texto funciona normalmente.</p>':'';
   $('#dlgReq').showModal()}
 $('#bReq').onclick=abrirReq;
+/* ---- Leitura em segundo plano: a janela é minimizada, o perito segue no laudo e os campos são preenchidos quando a leitura termina ----
+   Cada leitura fica presa ao laudo em que começou, mesmo que outro seja aberto. O que o perito digitar durante a leitura não é trocado. */
+let reqJobs=[],reqLendo=null,reqAntes=null; // reqLendo: página que o OCR está lendo agora; reqAntes: campos do laudo quando a leitura que voltou à janela foi minimizada
+const REQ_UNID=['delegaciaTipo','municipio','orgao'];
+function progReq(t){if(reqLendo)reqLendo.msg=t;if(!reqLendo||reqPags.includes(reqLendo))$('#reqProg').textContent=t}
+function minimizarReq(){
+  reqJobs.push({id:caso.id,caso,antes:reqAntes||clone({...caso,materiais:[],fotosLacre:[],fotosEmb2:[]}),pags:reqPags});
+  limparReq();$('#dlgReq').close();mostrarPill()}
+function reabrirReq(j){reqJobs=reqJobs.filter(x=>x!==j);limparReq();reqPags=j.pags;reqAntes=j.antes;renderReqPags();juntarPaginas();
+  if(reqPags.includes(reqLendo))$('#reqProg').textContent=reqLendo.msg||'';mostrarPill();$('#dlgReq').showModal()}
+function cancelarReq(id){reqJobs=reqJobs.filter(j=>j.id!==id);mostrarPill()} // laudo descartado ou excluído
+function mostrarPill(){const P=reqJobs.flatMap(j=>j.pags),b=$('#reqPill');b.hidden=!P.length;
+  b.textContent=`⏳ Lendo requisição ${Math.min(P.length,P.filter(p=>!p.lendo).length+1)}/${P.length}`}
+$('#reqPill').onclick=()=>{const j=reqJobs.find(j=>j.id===caso.id);if(j)reabrirReq(j);else aviso('A requisição que está sendo lida é de outro laudo. Os campos dele serão preenchidos sozinhos.')};
+$('#dlgReq').addEventListener('close',()=>{if(reqPags.some(p=>p.lendo))limparReq()}); // fechou sem minimizar: desiste da leitura
+let reqTecla=0;$('#form').addEventListener('input',()=>{reqTecla=Date.now()});
+// espera o perito terminar de digitar num campo da Identificação ou do Histórico (nos materiais não precisa)
+async function esperarDigitacao(){for(;;){const e=document.activeElement;
+  if(!(e&&e.matches('input,select,textarea')&&['#idC','#histC'].some(q=>$(q)?.closest('.card').contains(e)))||Date.now()-reqTecla>3000)return;await new Promise(r=>setTimeout(r,300))}}
+async function concluirReq(j){
+  if(caso.id===j.id)await esperarDigitacao();
+  let c=caso;if(c.id!==j.id){c=semGravar.get(j.id)||await DB.get('caso:'+j.id)||(j.caso._vazio?j.caso:null);if(caso.id===j.id)c=caso}
+  if(!reqJobs.includes(j))return;reqJobs=reqJobs.filter(x=>x!==j);mostrarPill();
+  if(!c||!DB.db)return; // laudo excluído durante a leitura, ou app aberto em outra aba
+  const txt=j.pags.map(p=>p.txt.trim()).filter(Boolean).join('\n\n'),falhas=j.pags.filter(p=>p.erro).map(p=>p.nome),aberto=c===caso;
+  const atual=caso;let R;
+  caso=c;try{R=preencherReq(txt,j.pags,j.antes)}finally{caso=atual} // as funções de preenchimento usam o laudo "atual"
+  if(R.ok.length){
+    if(aberto){atualizarTopo();alterado();piscarReq(R.r)}
+    else{delete c._vazio;edicoes[c.id]=(edicoes[c.id]||0)+1;if(c.geradoEm)c.alteradoAposGerar=true;await gravarCaso(c)
+      if(caso.id===c.id&&caso!==c){caso=c;renderForm();atualizarPreviewAgora()}}} // o laudo foi aberto bem na hora da gravação
+  resultadoReq(c,R,falhas,aberto)}
+function resultadoReq(c,R,falhas,aberto){
+  const L=[],campos=l=>l.map(([k,v])=>`${NOMES[k]||NOME_DUV[k]}${v?` (${v})`:''}`).join('; '),data=(k,v)=>k.endsWith('Data')?fmtData(v):v;
+  if(R.mantidos.length)L.push('Mantive o que você digitou em: '+campos(R.mantidos.map(([k,v])=>[k,'na requisição: '+data(k,v)]))+'.');
+  if(R.trocados.length)L.push('Troquei o que já estava em: '+campos(R.trocados.map(([k,v])=>[k,'antes: '+data(k,v)]))+'.');
+  if(R.semNum)L.push('Nº do documento não encontrado: ficou como “sem número”. Confira.');
+  if(R.ok.length&&R.faltam.length)L.push('Não encontrei: '+R.faltam.map(f=>f[1]).join(', ')+'.');
+  const nd=duvidasDe(c).length;if(R.ok.length&&nd)L.push(`Leitura com dúvida em ${nd} campo${nd>1?'s':''}: confira no Histórico.`);
+  R.avisos.forEach(a=>L.push('Atenção: '+a+'.'));
+  if(falhas.length)L.push('Não consegui ler: '+falhas.join(', ')+'.');
+  const d=document.createElement('div'),bom=!!R.ok.length;d.className=bom?'':'ruim';
+  d.innerHTML=`<button type="button" class="sm" title="Fechar este aviso">✕</button><b>${bom?'✓ Requisição preenchida':'Nenhum campo reconhecido na requisição'}${aberto?'':' – '+esc(rotuloLaudo(c))}</b>${L.map(x=>`<p>${esc(x)}</p>`).join('')}`;
+  d.querySelector('button').onclick=()=>d.remove();$('#reqRes').append(d);if(bom&&!L.length)setTimeout(()=>d.remove(),6000)}
 let _pdfjs=null,_tess=null;
 async function pdfjs(){if(!_pdfjs){_pdfjs=await import(libURL('pdfjs/pdf.min.mjs'));_pdfjs.GlobalWorkerOptions.workerSrc=libURL('pdfjs/pdf.worker.min.mjs')}return _pdfjs}
 function semTinta(cv){ // apaga assinatura/carimbo coloridos e corrige sombra
@@ -59,17 +104,17 @@ function melhorarFoto(cv){
   g.putImageData(img,0,0);return c}
 const qualidadeOCR=d=>{const pal=(d.text||'').match(/[A-Za-zÀ-ú]{4,}/g)||[];return(d.confidence||0)*Math.min(1,pal.length/25)};
 async function ocrFoto(file,pal=[]){
-  const prog=$('#reqProg');let cv=await abrirFoto(file);
+  let cv=await abrirFoto(file);
   // 1) lê a página como está (o caso comum); só testa rotações se a leitura sair ruim
-  prog.textContent='Lendo a página…';let d=await ocrDados(cv,true);
+  progReq('Lendo a página…');let d=await ocrDados(cv,true);
   const palavrasDoc=x=>/ESTADO\s+DE\s+MATO\s+GROSSO|POL[ÍI]CIA|REQUISI[ÇC][ÃA]O|Delegad|COMANDO|Per[íi]cia/i.test(x.text||'');
   // 1b) leitura ruim: tenta de novo com a foto "limpa" (folha recortada, ampliada, fundo e marca d'água clareados) e fica com a melhor
-  if(qualidadeOCR(d)<60){try{prog.textContent='Leitura fraca: melhorando a imagem e lendo de novo…';const cv2=melhorarFoto(cv);const d2=await ocrDados(cv2,true);
+  if(qualidadeOCR(d)<60){try{progReq('Leitura fraca: melhorando a imagem e lendo de novo…');const cv2=melhorarFoto(cv);const d2=await ocrDados(cv2,true);
     if(qualidadeOCR(d2)>qualidadeOCR(d)||(palavrasDoc(d2)&&!palavrasDoc(d))){cv=cv2;d=d2}}catch(e){console.warn(e)}}
   const emPe=palavrasDoc(d); // palavras do documento legíveis = foto em pé
   if(qualidadeOCR(d)<55&&!emPe){const peq=reduzir(cv,1400);let melhor={ang:0,q:qualidadeOCR(await ocrDados(peq))};
-    for(const ang of [90,270,180]){prog.textContent=`Foto parece girada: testando ${ang}°…`;const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}
-    if(melhor.ang){cv=girar(cv,melhor.ang);prog.textContent='Lendo a página…';d=await ocrDados(cv,true)}}
+    for(const ang of [90,270,180]){progReq(`Foto parece girada: testando ${ang}°…`);const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}
+    if(melhor.ang){cv=girar(cv,melhor.ang);progReq('Lendo a página…');d=await ocrDados(cv,true)}}
   let txt=limparOCR(d.text||'');pal.push(...palavrasOCR(d));
   // 2) 2ª leitura do bloco de assinatura (ampliada, sem a tinta da assinatura/carimbo) — só quando necessária
   try{const linhas=[];(d.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>linhas.push(l))));
@@ -79,18 +124,18 @@ async function ocrFoto(file,pal=[]){
     if((!autOk||ehRequisicaoBO(txt))&&(cargo||temData)){ // página com assinatura e autoridade ainda não identificada (na requisição do sistema de BO a assinatura cobre o nome: relê sempre)
       let faixa;if(cargo){const h=Math.max(20,cargo.bbox.y1-cargo.bbox.y0);faixa=recortarFaixa(semTinta(cv),cargo.bbox.y0-h*5,cargo.bbox.y1+h*1.5)}
       else faixa=recortarFaixa(semTinta(cv),cv.height*0.45,cv.height);
-      prog.textContent='Relendo o bloco da assinatura…';const df=await ocrDados(faixa,true),rod=limparOCR(df.text||'');pal.push(...palavrasOCR(df));if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}}catch(e){console.warn(e)}
+      progReq('Relendo o bloco da assinatura…');const df=await ocrDados(faixa,true),rod=limparOCR(df.text||'');pal.push(...palavrasOCR(df));if(rod.trim())txt+='\n\n'+RODAPE+'\n'+rod}}catch(e){console.warn(e)}
   return txt}
 const RODAPE='[assinatura ampliada]';
 const palavrasOCR=d=>(d.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>(l.words||[]).map(w=>({t:w.text,c:d.confidence<70?Math.min(w.confidence,CERTEZA_OCR-1):w.confidence}))))); // folha toda mal lida: nenhuma palavra vale como certa
 /* ---- Leitura com dúvida: compara o valor de cada campo com a certeza (0 a 100) que o OCR deu às palavras de onde ele saiu ----
    Texto digitado, colado ou de PDF com texto não tem dúvida. Devolve {campo: valor}; o destaque vale enquanto o campo tiver esse valor. */
 const CERTEZA_OCR=80;
-function duvidasReq(r,txt){
-  if(!reqPags.some(p=>p.pal&&p.pal.length))return{};
+function duvidasReq(r,txt,pags=reqPags){
+  if(!pags.some(p=>p.pal&&p.pal.length))return{};
   const lidas=new Set(),nw=x=>semAcento(x).replace(/[^a-z0-9]/g,''),W=[];
-  reqPags.forEach(p=>{(p.pal||[]).forEach(w=>{const k=nw(w.t);if(k)W.push({k,c:w.c})});W.push({k:'|',c:0});p.txt.split(/\s+/).forEach(x=>lidas.add(nw(x)))});
-  txt.split(/\s+/).forEach(x=>{const k=nw(x);if(k&&(!lidas.has(k)||reqPags.some(p=>!(p.pal||[]).length&&p.txt.includes(x))))W.push({k,c:100})}); // digitado pelo perito ou vindo de PDF com texto
+  pags.forEach(p=>{(p.pal||[]).forEach(w=>{const k=nw(w.t);if(k)W.push({k,c:w.c})});W.push({k:'|',c:0});p.txt.split(/\s+/).forEach(x=>lidas.add(nw(x)))});
+  txt.split(/\s+/).forEach(x=>{const k=nw(x);if(k&&(!lidas.has(k)||pags.some(p=>!(p.pal||[]).length&&p.txt.includes(x))))W.push({k,c:100})}); // digitado pelo perito ou vindo de PDF com texto
   const seq=(toks,igual)=>{let best=-1;for(let i=0;i+toks.length<=W.length;i++){let c=100;for(let j=0;j<toks.length&&c>=0;j++)c=igual(W[i+j].k,toks[j])?Math.min(c,W[i+j].c):-1;if(c>best)best=c}return best};
   const nome=v=>seq(nw2(v),(a,b)=>a===b||(b.length>3&&a.includes(b))),nw2=v=>v.split(/\s+/).map(nw).filter(Boolean);
   const numero=v=>{const alvo=v.replace(/\D/g,'');if(!alvo||/^20\d\d$/.test(alvo))return-1;let best=-1; // só o ano: o resto do número se perdeu
@@ -116,7 +161,7 @@ const MESES_OCR=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','no
 async function ocrDados(imagem,blocos){
   if(!window.Tesseract)await carregarScript(libURL('tesseract/tesseract.min.js'));
   if(!_tess)_tess=await Tesseract.createWorker('por',1,{workerPath:libURL('tesseract/worker.min.js'),corePath:libURL('tesseract/tesseract-core-simd-lstm.wasm.js'),langPath:libURL('tessdata'),
-    logger:m=>{if(m.status&&m.status!=='recognizing text')$('#reqProg').textContent=`OCR: ${m.status}${m.progress?` (${Math.round(m.progress*100)}%)`:''}`}});
+    logger:m=>{if(m.status&&m.status!=='recognizing text')progReq(`OCR: ${m.status}${m.progress?` (${Math.round(m.progress*100)}%)`:''}`)}});
   const {data}=await _tess.recognize(imagem,{},blocos?{text:true,blocks:true}:{text:true});return data}
 async function ocr(imagem,pal){const d=await ocrDados(imagem,true);pal.push(...palavrasOCR(d));return limparOCR(d.text||'')}
 function extrairPdf(bytes){
@@ -133,27 +178,32 @@ async function textoDoPdf(bytes,pal=[]){
   }
   let txt=out.join('\n');
   if(txt.replace(/\s/g,'').length<60){ // PDF escaneado: OCR página a página
-    txt='';for(let p=1;p<=doc.numPages;p++){$('#reqProg').textContent=`PDF sem texto: fazendo OCR da página ${p}/${doc.numPages}…`;
+    txt='';for(let p=1;p<=doc.numPages;p++){progReq(`PDF sem texto: fazendo OCR da página ${p}/${doc.numPages}…`);
       const pg=await doc.getPage(p);const vp=pg.getViewport({scale:2.2});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
       await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;txt+=await ocr(cv,pal)+'\n'}}
   return txt}
 let reqFila=Promise.resolve();
 function renderReqPags(){
   $('#reqPags').innerHTML=reqPags.map((p,i)=>`<div class="req-pag">${p.thumb?`<img src="${p.thumb}" alt="">`:'<span style="font-size:22px">📄</span>'}<span class="nm"><b>Página ${i+1}</b> · ${esc(p.nome)}${p.lendo?' · <i>lendo…</i>':''}</span>${i>0?`<button class="sm" data-pup="${i}" title="Subir">↑</button>`:''}<button class="sm danger" data-pdel="${i}" title="Remover página">✕</button></div>`).join('');
-  $('#reqLimpar').style.display=reqPags.length?'':'none'}
+  $('#reqLimpar').style.display=reqPags.length?'':'none';$('#reqGo').textContent=reqPags.some(p=>p.lendo)?'Minimizar (preenche sozinho)':'Preencher campos'}
 function juntarPaginas(){$('#reqTxt').value=reqPags.filter(p=>!p.lendo).map(p=>p.txt.trim()).filter(Boolean).join('\n\n');mostrarResumoReq()}
 function lerArquivosRequisicao(files){
   files=[...(files||[])];if(!files.length)return;
   if(location.protocol==='file:'){alert('Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".');return}
   for(const file of files){
     const pag={nome:file.name||'foto',txt:'',lendo:true,thumb:file.type.startsWith('image/')?URL.createObjectURL(file):''};reqPags.push(pag);renderReqPags();
-    reqFila=reqFila.then(async()=>{const prog=$('#reqProg');prog.textContent=`Lendo página ${reqPags.indexOf(pag)+1}: ${pag.nome}…`;
+    reqFila=reqFila.then(async()=>{const vivo=()=>reqPags.includes(pag)||reqJobs.some(j=>j.pags.includes(pag));if(!vivo())return; // desistiu desta página antes de ela ser lida
+      reqLendo=pag;progReq(`Lendo página ${(reqPags.includes(pag)?reqPags:reqJobs.find(j=>j.pags.includes(pag)).pags).indexOf(pag)+1}: ${pag.nome}…`);let erro='';
       try{
         if(file.type.startsWith('image/'))pag.txt=await ocrFoto(file,pag.pal=[]);
         else{const pdf=extrairPdf(new Uint8Array(await file.arrayBuffer()));if(!pdf)throw new Error('o arquivo não contém um PDF reconhecível');pag.txt=await textoDoPdf(pdf,pag.pal=[])}
-        prog.textContent=`${reqPags.length} página(s) lida(s). Se a requisição tiver mais páginas, clique em "Adicionar página". Depois confira o resumo e clique em "Preencher campos".`;
-      }catch(err){prog.innerHTML=`<span style="color:var(--warn)">Erro ao ler "${esc(pag.nome)}": ${esc(err.message)}</span>`}
-      pag.lendo=false;renderReqPags();juntarPaginas()})}
+      }catch(err){erro=String(err&&err.message||err);pag.erro=true}
+      pag.lendo=false;reqLendo=null;
+      if(reqPags.includes(pag)){
+        if(erro)$('#reqProg').innerHTML=`<span style="color:var(--warn)">Erro ao ler "${esc(pag.nome)}": ${esc(erro)}</span>`;
+        else $('#reqProg').textContent=`${reqPags.length} página(s) lida(s). Se a requisição tiver mais páginas, clique em "Adicionar página". Depois confira o resumo e clique em "Preencher campos".`;
+        renderReqPags();juntarPaginas()}
+      mostrarPill();const j=reqJobs.find(j=>j.pags.includes(pag));if(j&&j.pags.every(p=>!p.lendo))concluirReq(j).catch(e=>{console.error(e);aviso('Erro ao preencher a requisição: '+e.message,true)})})}
 }
 $('#reqDrop').onclick=()=>$('#reqFile').click();
 $('#reqAddPag').onclick=()=>$('#reqFile').click();
@@ -659,17 +709,29 @@ function mostrarResumoReq(){
   const r=parseRequisicao(txt),D=duvidasReq(r,txt),cf=' <b class="duv-r">confira</b>';const linhas=Object.keys(NOMES).filter(k=>r[k]).map(k=>`<b>${NOMES[k]}:</b> ${esc(k.endsWith('Data')?fmtData(r[k]):k==='recebHora'?r[k]:r[k])}${D[k]||(k==='orgao'&&(D.delegaciaTipo||D.municipio))||(['bo','procNumero'].includes(k)&&(D.infos||[]).includes(r[k]))?cf:''}`);
   (r.infos||[]).forEach(x=>linhas.push(`<b>${esc(x.tipo)}:</b> ${esc(x.numero)}${(D.infos||[]).includes(x.numero)?cf:''}`));if(r.delegaciaTipo&&!r.orgao)linhas.push(`<b>Unidade:</b> ${esc(r.delegaciaTipo)}`);
   $('#reqOut').innerHTML=linhas.length?`<div style="color:var(--txt)">Encontrado (somente Histórico; materiais da requisição são ignorados):<br>${linhas.join('<br>')}${r.orgao?'':'<br><b style="color:var(--warn)">Delegacia/Batalhão não encontrado — você poderá digitar no formulário.</b>'}${r.autoridade?'':'<br><b style="color:var(--warn)">Autoridade não encontrada — confira se a última página foi incluída.</b>'}${r.docData?'':'<br><b style="color:var(--warn)">Data da requisição não encontrada — você poderá digitar no formulário.</b>'}${(r._avisos||[]).map(a=>'<br><b style="color:var(--warn)">Atenção: '+esc(a)+'.</b>').join('')}</div>`:'<b style="color:var(--warn)">Nenhum campo reconhecido.</b>'}
-$('#reqGo').onclick=()=>{
-  const r=parseRequisicao($('#reqTxt').value);const ok=[];
+/* Passa os dados lidos para o laudo. "antes" (só na leitura em segundo plano): campos do laudo quando a janela foi minimizada;
+   o que mudou desde então foi digitado pelo perito e fica como está. */
+function preencherReq(txt,pags,antes){
+  const r=parseRequisicao(txt),ok=[],mantidos=[],trocados=[],cheio=v=>!!String(v||'').trim(),R={r,ok,mantidos,trocados,semNum:false,avisos:r._avisos||[],faltam:[]};
+  if(antes){
+    if(![...Object.keys(NOMES),'delegaciaTipo','municipio'].some(k=>r[k])&&!(r.infos||[]).length)return R; // nada reconhecido: não mexe no laudo
+    const digitou=k=>cheio(caso[k])&&caso[k]!==antes[k],dif=k=>cheio(r[k])&&semAcento(r[k])!==semAcento(caso[k]),manter=ks=>ks.forEach(k=>{if(digitou(k)&&dif(k))mantidos.push([k,r[k]]);delete r[k]});
+    if(digitou('autoridade'))manter(['autoridade','autoridadeCargo']);
+    if(REQ_UNID.some(digitou)){ // unidade digitada: completa só o que falta e monta o órgão de novo, se ele não foi escrito à mão
+      const monta=(d,m)=>d?d+(m?` de ${canonico(m,cfg.municipios)}/${cfg.uf||'MT'}`:''):'',auto=!cheio(caso.orgao)||caso.orgao===monta(caso.delegaciaTipo,caso.municipio);
+      manter(['delegaciaTipo','municipio'].filter(digitou));if(auto)r.orgao=monta(r.delegaciaTipo||caso.delegaciaTipo,r.municipio||caso.municipio);else manter(['orgao']);if(auto)caso.orgao=r.orgao;delete r._orgaoRaw}
+    if(caso.docSemNum&&!antes.docSemNum)delete r.docNumero;
+    Object.keys(NOMES).filter(digitou).forEach(k=>manter([k]));
+    const padrao=novoCaso();[...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(cheio(caso[k])&&caso[k]!==padrao[k]&&dif(k)&&!['bo','procTipo','procNumero'].includes(k)&&!(k==='orgao'&&(dif('delegaciaTipo')||dif('municipio'))))trocados.push([k,caso[k]])})}
   Object.keys(NOMES).forEach(k=>{if(r[k]&&!['bo','procTipo','procNumero'].includes(k)){caso[k]=r[k];ok.push(NOMES[k])}});
   if(r.delegaciaTipo)caso.delegaciaTipo=r.delegaciaTipo;if(r.municipio)caso.municipio=canonico(r.municipio,cfg.municipios);
-  const duv=duvidasReq(r,$('#reqTxt').value); // antes de as listas aprenderem os nomes novos
+  const duv=duvidasReq(r,txt,pags); // antes de as listas aprenderem os nomes novos
   {const D=caso.duvReq||{};Object.keys(NOME_DUV).forEach(k=>{if(r[k])delete D[k]});const ant=(D.infos||[]).filter(n=>!(r.infos||[]).some(x=>x.numero===n)).concat(duv.infos||[]);Object.assign(D,duv);if(ant.length)D.infos=ant;else delete D.infos;if(duv.municipio)D.municipio=caso.municipio;if(Object.keys(D).length)caso.duvReq=D;else delete caso.duvReq}
   if(r.infos){const atuais=infosDe(caso).filter(x=>(x.tipo||'').trim()||(x.numero||'').trim());
     r.infos.forEach(n=>{if(!atuais.some(a=>(a.numero||'').trim()===n.numero))atuais.push(n)});caso.infos=atuais;ok.push('Informações complementares')}
   if(r._orgaoRaw)caso._orgaoRaw=r._orgaoRaw;
   if(r.docNumero)caso.docSemNum=false;
-  else if($('#reqTxt').value.trim()&&!String(caso.docNumero||'').trim()){caso.docSemNum=true;ok.push('Requisição sem número')}
+  else if(txt.trim()&&!String(caso.docNumero||'').trim()){if(!antes||!antes.docSemNum&&!caso.docSemNum)R.semNum=true;caso.docSemNum=true;ok.push('Requisição sem número')}
   if(r.autoridade&&!r.autoridadeCargo){const cg=(cfg.cargoAut||{})[r.autoridade];if(cg){caso.autoridadeCargo=cg}}
   if(caso.autoridadeCargo&&caso.autoridade)caso.autoridadeCargo=ajustarCargo(caso.autoridadeCargo,caso.autoridade); // Delegado/Delegada/Delegado(a) pelo nome
   const novaAut=r.autoridade?aprenderAutoridade(r.autoridade,r.autoridadeCargo||caso.autoridadeCargo,true):false;
@@ -677,12 +739,16 @@ $('#reqGo').onclick=()=>{
   const [novaUni,novoMun]=aprenderUnidade(r.delegaciaTipo||null,r.municipio||null,true);
   if(novaUni)ok.push(`nova delegacia/unidade adicionada à lista (${r.delegaciaTipo})`);if(novoMun)ok.push(`novo município adicionado à lista (${r.municipio})`);
   // Regra do perito: nada sobre os materiais (quantidade, substância, lacre) vem da requisição.
-  if(ok.length){histTodos=false;histAt=''} // leitura feita: mostra o resumo
+  if(ok.length&&!antes){histTodos=false;histAt=''} // leitura feita: mostra o resumo (em segundo plano, a linha que o perito abriu continua aberta)
+  if(!r.orgao&&!(antes&&cheio(caso.orgao)))R.faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade&&!(antes&&cheio(caso.autoridade)))R.faltam.push(['autoridade','Autoridade']);if(!r.docData&&!(antes&&cheio(caso.docData)))R.faltam.push(['docData','Data da requisição']);
+  return R}
+function piscarReq(r){[...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});}
+$('#reqGo').onclick=()=>{
+  if(reqPags.some(p=>p.lendo)){minimizarReq();return}
+  const antes=reqAntes,R=preencherReq($('#reqTxt').value,reqPags,antes),{r,ok,faltam}=R;if(antes)resultadoReq(caso,R,[],true);
   renderForm();alterado();$('#dlgReq').close();
-  const faltam=[];
-  if(!r.orgao)faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade)faltam.push(['autoridade','Autoridade']);if(!r.docData)faltam.push(['docData','Data da requisição']);
   setStatus((ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.')+(faltam.length?` Não encontrado(s): ${faltam.map(f=>f[1]).join(', ')} — preencha no campo destacado em amarelo.`:''));
-  [...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});
+  piscarReq(r);
   faltam.forEach(([k])=>{const el=$(`[data-k="${k}"]`);if(el)el.classList.add('falta')});
   if(faltam.length){const el=$(`[data-k="${faltam[0][0]}"]`);if(el){histAbrir(el);el.scrollIntoView({block:'center'});el.focus()}}
 };

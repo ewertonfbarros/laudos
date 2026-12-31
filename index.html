@@ -51,6 +51,8 @@
   </section>
 </div>
 <div id="falhaGravar" role="alert" hidden></div>
+<button id="reqPill" type="button" title="Abrir a leitura da requisição" hidden></button>
+<div id="reqRes" role="status"></div>
 <nav id="mnav"><button data-view="lista" class="on">📁 Laudos</button><button data-view="form">✏️ Editar</button><button data-view="preview">📄 Prévia</button></nav>
 <div id="print-root"></div>
 
@@ -1731,15 +1733,9 @@ function histTexto(d){if(!$('#idR'))return;identTexto();const L=$('#histR');
     L.querySelector(`.hist-l[data-hg="${h[0]}"]`).innerHTML=`<b>${esc(b.runs[0].text)}</b>${esc(b.runs.slice(1).map(x=>x.text).join(''))}`});
   // campo pendente numa linha fechada: o destaque passa para a linha
   $$('.hist-g').forEach(c=>{const b=c.previousElementSibling,f=[...c.querySelectorAll('.falta')];if(!c.hidden||!f.length)return;f.forEach(x=>x.classList.remove('falta'));b.classList.add('falta');b.dataset.pf='1'})}
-function renderForm(){
-  if(caso&&caso.destino)caso.destino=semPara(caso.destino); // laudo salvo antes: o campo já mostra só o órgão
-  const c=caso;
-  const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
-  $('#form').innerHTML=`
-  ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
-  <div id="matFixo"><div class="mf" hidden></div></div>
-  <div id="avisoGerado" hidden></div>
-  <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid" id="idC">
+// quadros Identificação e Histórico (separados do resto para a requisição lida em segundo plano não mexer nos materiais)
+function topoHTML(c){const orgs=[...new Set(indice.map(i=>i.orgao).filter(Boolean))];
+  return `  <div class="card"><h2>Identificação <span class="sp"></span><button class="sm" data-act="dupLaudo" title="Criar um novo laudo a partir deste">Duplicar</button><button class="sm danger" data-act="delLaudo" title="Excluir este laudo">Excluir</button></h2><div class="grid" id="idC">
     <div class="c12"><label>Tipo de laudo</label><select data-k="modo" data-rf>${opt([['padrao','Padrão (porções, massa inicial e devolução)'],['complementar','Exames complementares (alíquotas em tubos cônicos, sem devolução)']],c.modo||'padrao')}</select></div>
     ${(()=>{const n=partesNumero(c.numero),p=partesProtocolo(c.protocolo);
       return `<div class="c12"><label>Nº do laudo</label><div class="num-row"><span class="num-fixo">${PREFIXO_LAUDO}.</span><select data-num="ano">${opt(anosOpcoes(n.ano),n.ano)}</select><span class="num-fixo">.</span><input data-num="seq" value="${esc(n.seq)}" placeholder="000000" inputmode="numeric" autocomplete="off"><span class="num-fixo">${SUFIXO_LAUDO}</span></div></div>
@@ -1767,7 +1763,24 @@ function renderForm(){
     ${inp('vitimas','Vítima(s)','c4')}
     ${inp('natureza','Natureza da perícia','c8')}
     ${inp('destino','Destino do laudo','c4')}
-  </div></div>
+  </div></div>`}
+/* Refaz só Identificação e Histórico: o campo do material em que o perito está digitando continua aberto, no mesmo lugar da tela */
+function atualizarTopo(){
+  const F=$('#form'),A=$('#idC').closest('.card'),B=$('#histC').closest('.card'),ref=B.nextElementSibling,e=document.activeElement,foco=e&&(A.contains(e)||B.contains(e))&&e.matches('input,select,textarea')?e:null;
+  let q='',p=null;if(foco){const d=foco.dataset;q=d.ik?`[data-ii="${d.ii}"][data-ik="${d.ik}"]`:['k','num','prot','pp'].filter(k=>d[k]).map(k=>`[data-${k}="${d[k]}"]`)[0]||'';try{p=foco.selectionStart}catch(_){}foco.blur()}
+  const y=ref.getBoundingClientRect().top,fixar=y<F.getBoundingClientRect().bottom;F.style.overflowAnchor='none';
+  A.remove();B.remove();ref.insertAdjacentHTML('beforebegin',topoHTML(caso));histMontar();
+  if(fixar)F.scrollTop+=ref.getBoundingClientRect().top-y;
+  requestAnimationFrame(()=>{F.style.overflowAnchor=''});agendarMatFixo();
+  if(q){const n=[...F.querySelectorAll(q)][0];if(n&&n.offsetParent){n.focus({preventScroll:true});if(p!=null)try{n.setSelectionRange(p,p)}catch(_){}}}}
+function renderForm(){
+  if(caso&&caso.destino)caso.destino=semPara(caso.destino); // laudo salvo antes: o campo já mostra só o órgão
+  const c=caso;
+  $('#form').innerHTML=`
+  ${dl('dlTon',TONS)}${dl('dlForma',FORMAS)}${dl('dlCor',CORES)}
+  <div id="matFixo"><div class="mf" hidden></div></div>
+  <div id="avisoGerado" hidden></div>
+  ${topoHTML(c)}
   <div class="card"><h2>2–5. Itens periciados <span class="hint" style="font-weight:400">foto · descrição · massa · exame · resultado</span><span class="sp"></span>
 </h2>
     <div class="grid" style="margin-bottom:10px">
