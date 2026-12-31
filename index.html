@@ -1285,7 +1285,7 @@ function montarLaudo0(c){
     const simb=ch=>'*'.repeat(ordem.indexOf(ch)+1),comSimb=t=>t.replace(/[\u0001\u0002]/g,simb);
     const rows=gR.map(g=>[g.al?[T((g.al.length>1?'Alíquotas ':'Alíquota ')+juntar(g.al)+' do Material '),...listaRuns(g.l)]:listaRuns(g.l),resRuns(comSimb(g.t))]);
     const nota=ordem.length>0;
-    B.push({t:'table',cols:[2900,6700],align:['center','left'],nota,header:[gR.length>1||gR[0].l.length>1?'Materiais':'Material','Resultado'],rows});
+    B.push({t:'table',cols:[2900,6700],nota,header:[gR.length>1||gR[0].l.length>1?'Materiais':'Material','Resultado'],rows});
     ordem.forEach((ch,k)=>B.push({t:'nota',ultima:k===ordem.length-1,runs:resRuns(simb(ch)+' '+TXT_NOTA[ch])}));
   }
   if(se.length){const pl=se.length>1;P([T(pl?'Os Materiais ':'O Material '),...listaRuns(se),T((pl?' não apresentam':' não apresenta')+' resultado no presente laudo, sendo o resultado definitivo apresentado em laudo próprio, após o exame complementar.')],{ind:'first'})}
