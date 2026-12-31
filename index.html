@@ -1404,17 +1404,19 @@ function montarLaudo0(c){
     const lacresDev=(c.lacreDevolucao||'').split(/[,;]|\s+e\s+/).map(s=>s.trim()).filter(Boolean);
     // "lacrado e identificado pelo nº X" / "pelos nºs X e Y"; envelope da POLITEC (sigla dos lacres do órgão, Configurações)
     const pelo=lacresDev.length>1?'pelos nºs ':'pelo nº ',org=cfg.lacreSiglaComp||'POLITEC';
+    const objVar=c.devTipo==='objetos'&&lacresDev.length>1; // com objetos e 2 ou mais lacres: "em envelopes"
+    const envDe=pl=>pl?`em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`:`em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`;
     const DEV={um:`é devolvido com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`,
       sao:`são devolvidos com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`,
       envelopes:`são devolvidos com o presente laudo, em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`,
-      objetos:`e os objetos encaminhados, são devolvidos com o presente laudo, em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`};
+      objetos:`e os objetos encaminhados, são devolvidos com o presente laudo, ${envDe(objVar)}`};
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
-    const envTxt=c.devTipo==='envelopes'?`em envelopes plásticos de segurança da ${org}, lacrados e identificados ${pelo}`:`em envelope plástico de segurança da ${org}, lacrado e identificado ${pelo}`;
+    const envTxt=envDe(c.devTipo==='envelopes'||objVar);
     const po=objs.length>1;
     const objRuns=objs.length?[T(po?'os Materiais ':'o Material '),...listaRuns(objs)]:[];
     const cap=r=>r.length?[T(r[0].text.charAt(0).toUpperCase()+r[0].text.slice(1)),...r.slice(1)]:r;
     const extras=[plRuns(),objRuns,seloD.length?seloRuns():[],rso.length?supRuns():[],embRuns].filter(r=>r.length);
-    const fimTab=r=>/conforme Tabela \d+$/.test((r[r.length-1]||{}).text||''); // "…, conforme Tabela 3, e os objetos…"
+    const fimTab=r=>/conforme Tabela \d+$|foram coletados os resquícios$/.test((r[r.length-1]||{}).text||''); // "…, conforme Tabela 3, e os objetos…"
     const joinR=a=>a.flatMap((r,k)=>k?[T(k===a.length-1?(fimTab(a[k-1])?', e ':' e '):', '),...r]:r);
     // sujeito e verbo concordam: 1 material → "O restante do material… é devolvido"; 2+ → "O restante dos materiais… é devolvido" ou, com a forma "são devolvidos", "Os restantes dos materiais… são devolvidos"
     const plD=devT.length>1,restante=plD?(c.devTipo==='sao'||c.devTipo==='envelopes'?'Os restantes dos materiais':'O restante dos materiais'):'O restante do material';
