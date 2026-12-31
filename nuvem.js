@@ -795,13 +795,14 @@ window.Nuvem = (() => {
   async function deixarDeSerGestor() {
     const era = est.gestor;
     if (era) { est.gestor = false; est.pedidosAcesso = 0; await salvarEst(); }
-    if (dlgEq) { if (dlgEq.open) dlgEq.close(); dlgEq.querySelector('#eqBody').innerHTML = ''; }
+    eqVendo = null;
+    if (dlgEq) { if (dlgEq.open) dlgEq.close(); dlgEq.querySelector('#eqBody').innerHTML = ''; avisoCarga(''); }
     eqAparelhos = eqAcessos = eqChaves = null;
     await apagarEquipe().catch(() => {});
     if (era) { atualizarCfg(); setTimeout(() => setStatus('Esta conta não é mais de gestor: as cópias dos laudos da equipe foram apagadas deste aparelho. Os seus laudos continuam aqui.'), 2500); }
   }
-  // traz do Drive o que mudou desde a última vez (laudos sem as fotos)
-  async function atualizarEquipe(progresso) {
+  // traz do Drive o que mudou desde a última vez (laudos sem as fotos); chegou(k, laudo) avisa a cada um (sem laudo: foi excluído)
+  async function atualizarEquipe(progresso, chegou) {
     if (est.ligado && est.gestor) await conferirGestor(true);
     if (!est.ligado || !est.gestor) throw new Error('só o gestor vê os laudos da equipe');
     await eqCarregar();
@@ -812,7 +813,7 @@ window.Nuvem = (() => {
     for (const it of mudou) {
       const k = it.dono + '|' + it.id;
       if (progresso) progresso(`Baixando laudos da equipe: ${++n} de ${mudou.length}…`);
-      if (it.excluido) { await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; continue; }
+      if (it.excluido) { await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; chegou(k); continue; }
       const l = await chamar('ler', { id: it.id, dono: it.dono, aparelho: aparelho() });
       if (!est.gestor || !eq) throw new Error('só o gestor vê os laudos da equipe'); // deixou de ser gestor durante a busca
       if (!l || !l.existe || l.excluido || !l.caso) continue;
@@ -820,6 +821,7 @@ window.Nuvem = (() => {
       await DB.set('equipe:' + k, l.caso);
       eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm };
       await DB.set('equipeIdx', eq); // guarda a cada laudo: se cair a conexão, continua de onde parou
+      chegou(k, l.caso);
     }
     eq.cursor = r.agora || eq.cursor; await DB.set('equipeIdx', eq);
     return mudou.length;
@@ -857,7 +859,7 @@ window.Nuvem = (() => {
     if (!linhas.length) return '<p class="hint" style="margin:6px 0">Aparelhos: nenhum aparelho informou a situação ainda.</p>';
     const nAv = linhas.filter(x => x.av.length).length;
     const quando = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–';
-    return `<details ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${linhas.length} aparelho(s))</summary>
+    return `<details data-s="ap" ${nAv ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${nAv ? 'color:var(--warn)' : ''}">${nAv ? `⚠ ${nAv} aparelho(s) precisam de atenção` : '✓ Aparelhos em dia'} (${linhas.length} aparelho(s))</summary>
       <div style="overflow:auto"><table class="est-t" style="width:100%;margin-top:6px"><thead><tr><th>Perito</th><th>Aparelho</th><th>Último contato</th><th>Aguardando envio</th><th>Situação</th></tr></thead><tbody>
       ${linhas.map(({ a, av }) => `<tr><td>${esc(nomes[a.conta] || a.conta.split('@')[0])}</td><td>${esc(a.aparelho)}</td><td>${quando(a.ultimoContato)}</td><td>${a.pendentes + a.docsPendentes}</td><td style="text-align:left;${av.length ? 'color:var(--warn)' : 'color:var(--ok)'}">${av.length ? '⚠ ' + esc(av.join('; ')) : '✓ em dia'}</td></tr>`).join('')}
       </tbody></table></div></details>`;
@@ -865,7 +867,7 @@ window.Nuvem = (() => {
   // chaves de envio (iPhone): quem envia sem login, com o botão para cancelar (celular perdido ou trocado)
   function htmlChaves(nomes) {
     const lista = (eqChaves && eqChaves.chaves) || []; if (!lista.length) return '';
-    return `<details style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600">Aparelhos que enviam sem login (${lista.length})</summary>
+    return `<details data-s="ch" style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600">Aparelhos que enviam sem login (${lista.length})</summary>
       <p class="hint" style="margin:6px 0">Estes iPhones enviam laudos com uma chave própria, que não permite ler laudos. Celular perdido ou trocado: cancele a chave. Para impedir também um novo login, use "Remover" em Acesso ao app.</p>
       <div style="overflow:auto"><table class="est-t" style="width:100%"><thead><tr><th>Perito</th><th>Aparelho</th><th>Desde</th><th></th></tr></thead><tbody>
       ${lista.map(k => `<tr><td>${esc(nomes[k.conta] || k.conta.split('@')[0])}</td><td>${esc(k.aparelho)}</td><td>${k.criadaEm ? new Date(k.criadaEm).toLocaleDateString('pt-BR') : '–'}</td><td><button class="sm danger" data-ch="${esc(k.aparelhoId)}" data-conta="${esc(k.conta)}">Cancelar chave</button></td></tr>`).join('')}
@@ -887,7 +889,7 @@ window.Nuvem = (() => {
     const nome = x => nomes[x.email] || x.nome || '';
     const ped = lista.filter(x => x.situacao === 'pedido'), aut = lista.filter(x => x.situacao === 'autorizado'), outros = lista.filter(x => x.situacao === 'recusado' || x.situacao === 'removido');
     const bt = (a, x, t, cls) => `<button class="sm ${cls || ''}" data-ac="${a}" data-email="${esc(x.email)}">${t}</button>`;
-    return `<details ${ped.length ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${ped.length ? 'color:var(--warn)' : ''}">${ped.length ? `⚠ ${ped.length} pedido(s) de acesso ao app` : 'Acesso ao app'} (${aut.length} autorizado(s))</summary>
+    return `<details data-s="ac" ${ped.length ? 'open' : ''} style="margin:4px 0 8px"><summary style="cursor:pointer;font-weight:600;${ped.length ? 'color:var(--warn)' : ''}">${ped.length ? `⚠ ${ped.length} pedido(s) de acesso ao app` : 'Acesso ao app'} (${aut.length} autorizado(s))</summary>
       <p class="hint" style="margin:6px 0">Só entram no app online as contas desta lista. Quem não está nela vê "Acesso não autorizado" e pode pedir acesso, que aparece aqui.</p>
       ${ped.length ? `<table class="est-t" style="width:100%;margin-bottom:8px"><thead><tr><th>Pedido de</th><th>E-mail</th><th>Quando</th><th></th></tr></thead><tbody>
         ${ped.map(x => `<tr><td>${esc(nome(x)) || '–'}</td><td>${esc(x.email)}</td><td>${data(x.pedidoEm)}</td><td>${bt('autorizado', x, 'Aprovar', 'pri')} ${bt('recusado', x, 'Recusar', 'danger')}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -917,10 +919,13 @@ window.Nuvem = (() => {
   function criarDialogo() {
     dlgEq = document.createElement('dialog'); dlgEq.id = 'dlgEquipe';
     dlgEq.innerHTML = `<div class="dlg-h"><h3>Laudos da equipe</h3><button class="ghost" data-close>✕</button></div>
+      <div id="eqCarga" role="status" hidden></div>
       <div class="dlg-b" id="eqBody"></div>
-      <div class="dlg-f"><button id="eqCsv" title="Planilha com uma linha por material, com os filtros escolhidos, sem fotos" style="margin-right:auto" hidden>Exportar planilha (CSV)</button><button id="eqAtual">Atualizar</button><button data-close>Fechar</button></div>`;
+      <div class="dlg-f"><button id="eqVoltar" class="pri" style="margin-right:auto" hidden>‹ Voltar</button><button id="eqCsv" title="Planilha com uma linha por material, com os filtros escolhidos, sem fotos" style="margin-right:auto" hidden>Exportar planilha (CSV)</button><button id="eqAtual">Atualizar</button><button data-close>Fechar</button></div>`;
     document.body.appendChild(dlgEq);
     dlgEq.querySelector('#eqAtual').onclick = () => abrirEquipe(true);
+    dlgEq.addEventListener('pointerdown', () => { eqToque = Date.now(); });
+    dlgEq.querySelector('#eqBody').addEventListener('focusout', () => { if (eqFiltroVelho) setTimeout(atualizarFiltros); });
     dlgEq.querySelector('#eqCsv').onclick = () => { const { L } = eqParaEstat(); estCSV(L, eqFiltro.de, eqFiltro.ate); };
   }
   /* Três abas: Laudos, Estatísticas (com os mesmos filtros) e Acessos e aparelhos. Ao mudar um filtro só o resultado é
@@ -944,14 +949,18 @@ window.Nuvem = (() => {
     });
     return nomes;
   }
-  // cada laudo com o que os filtros usam (calculado uma vez por atualização)
+  // cada laudo com o que os filtros usam (calculado uma vez por laudo; refeito só se o laudo ou o nome do perito mudar)
+  const eqPronto = new WeakMap();
   function dadosEquipe(nomes) {
-    if (!eqDados) eqDados = eqCasos.map(c => {
-      const k = c._dono + '|' + c.id, perito = nomes[c._dono];
-      return { c, k, perito, mun: String(c.municipio || '').trim(), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão',
+    if (!eqDados || eqMudou) eqDados = eqCasos.map(c => {
+      const k = c._dono + '|' + c.id, perito = nomes[c._dono], ja = eqPronto.get(c);
+      if (ja && ja.perito === perito) return ja;
+      const x = { c, k, perito, mun: String(c.municipio || '').trim(), modo: c.modo === 'complementar' ? 'Complementar' : 'Padrão',
         real: dataEquipe(c, 'real'), receb: dataEquipe(c, 'receb'), busca: normBusca(textoBusca(c) + ' | ' + [c.municipio, perito, c._dono].join(' | ')),
         linhas: estLinhasDoCaso(c).map(r => Object.assign(r, { laudoId: k, perito })) };
+      eqPronto.set(c, x); return x;
     });
+    eqMudou = false;
     return eqDados;
   }
   // substância e resultado valem por material: as estatísticas contam só os materiais que atendem
@@ -1012,13 +1021,16 @@ window.Nuvem = (() => {
     const ped = ((eqAcessos && eqAcessos.lista) || []).filter(x => x.situacao === 'pedido').length;
     return ped + situacaoAparelhos().filter(x => x.av.length).length;
   }
+  const rotuloAcessos = () => { const av = avisosGestor(); return `Acessos e aparelhos${av ? ` <b title="${av} aviso(s)">⚠ ${av}</b>` : ''}`; };
+  const htmlAbaAcessos = nomes => htmlAcessos(nomes) + htmlAparelhos(nomes) + htmlChaves(nomes) || `<p class="hint">${eqAbrindo && navigator.onLine ? 'Procurando os acessos e aparelhos no Drive…' : 'Sem conexão com o Drive: os acessos e aparelhos aparecem quando houver internet.'}</p>`;
   function renderEquipe(msg) {
     const box = dlgEq.querySelector('#eqBody'), nomes = nomesEquipe(); dadosEquipe(nomes);
-    const av = avisosGestor(), aba = (id, t) => `<button role="tab" aria-selected="${eqAba === id}" data-aba="${id}">${t}</button>`;
-    box.innerHTML = `<div class="eq-abas" role="tablist">${aba('laudos', 'Laudos')}${aba('estat', 'Estatísticas')}${aba('acessos', `Acessos e aparelhos${av ? ` <b title="${av} aviso(s)">⚠ ${av}</b>` : ''}`)}</div>
+    eqVendo = null; eqFiltroVelho = false; if (!eqAbrindo) avisoCarga('');
+    const aba = (id, t) => `<button role="tab" aria-selected="${eqAba === id}" data-aba="${id}">${t}</button>`;
+    box.innerHTML = `<div class="eq-abas" role="tablist">${aba('laudos', 'Laudos')}${aba('estat', 'Estatísticas')}${aba('acessos', rotuloAcessos())}</div>
       ${msg ? `<p class="hint" style="margin:0 0 8px">${esc(msg)}</p>` : ''}
-      ${eqAba === 'acessos' ? (htmlAcessos(nomes) + htmlAparelhos(nomes) + htmlChaves(nomes) || '<p class="hint">Sem conexão com o Drive: os acessos e aparelhos aparecem quando houver internet.</p>') : htmlFiltros(nomes) + '<div id="eqRes"></div>'}`;
-    dlgEq.querySelector('#eqCsv').hidden = eqAba !== 'estat';
+      ${eqAba === 'acessos' ? `<div id="eqAcs">${htmlAbaAcessos(nomes)}</div>` : htmlFiltros(nomes) + '<div id="eqRes"></div>'}`;
+    dlgEq.querySelector('#eqVoltar').hidden = true; dlgEq.querySelector('#eqCsv').hidden = eqAba !== 'estat';
     box.onclick = e => {
       const alvo = s => e.target.closest(s); let b;
       if ((b = alvo('[data-ac]'))) return decidirAcesso(b);
@@ -1035,8 +1047,53 @@ window.Nuvem = (() => {
     };
     box.oninput = e => { if (e.target.id !== 'eqBusca') return; clearTimeout(box._t); box._t = setTimeout(() => { eqFiltro.busca = e.target.value; if (box.querySelector('#eqRes')) mudouFiltro(); }, 250); };
     const mais = box.querySelector('#eqMais'); if (mais) mais.ontoggle = () => { eqMais = mais.open; };
-    const novo = box.querySelector('#acNovo'); if (novo) novo.onkeydown = e => { if (e.key === 'Enter') box.querySelector('[data-ac="incluir"]').click(); };
+    box.onkeydown = e => { if (e.target.id === 'acNovo' && e.key === 'Enter') box.querySelector('[data-ac="incluir"]').click(); };
     if (eqAba !== 'acessos') renderResultado();
+  }
+  /* ---------- painel em uso durante o carregamento: os laudos que chegam entram sem tirar o gestor do lugar ---------- */
+  let eqVendo = null, eqMudou = false, eqFiltroVelho = false, eqToque = 0, eqPainelT = 0; // eqVendo: laudo aberto na janela; eqMudou: chegou laudo que ainda não está na tela
+  function avisoCarga(html) { const a = dlgEq && dlgEq.querySelector('#eqCarga'); if (a) { a.innerHTML = html; a.hidden = !html; } }
+  function laudoChegou(k, caso) {
+    const i = eqCasos.findIndex(c => c._dono + '|' + c.id === k);
+    if (i >= 0) eqCasos.splice(i, 1);
+    if (caso) eqCasos.push(caso);
+    eqMudou = true;
+    if (!eqPainelT) eqPainelT = setTimeout(() => atualizarPainel(), 3000); // vários laudos de uma vez, para a tela não ficar piscando
+  }
+  const linhaEquipe = k => [...dlgEq.querySelectorAll('[data-eq-ver]')].find(l => l.dataset.eqVer === k);
+  function voltarLinha(k, topo) { // deixa a linha do laudo na mesma altura da tela
+    while (!linhaEquipe(k) && eqLimite < filtrarEquipe().length) { eqLimite += EQ_PAGINA; renderResultado(); }
+    const l = linhaEquipe(k); if (l) dlgEq.scrollTop += l.getBoundingClientRect().top - topo;
+    return !!l;
+  }
+  function atualizarFiltros() {
+    const box = dlgEq.querySelector('#eqBody'); if (!box.querySelector('.eq-filtros') || !eqDados) return;
+    const t = document.createElement('template'); t.innerHTML = htmlFiltros(nomesEquipe()); eqFiltroVelho = false;
+    t.content.querySelectorAll('select').forEach(n => { const s = box.querySelector('#' + n.id); if (s === document.activeElement) eqFiltroVelho = true; else s.innerHTML = n.innerHTML; }); // a lista em uso só muda depois
+  }
+  function atualizarPainel(acessos) {
+    if (!dlgEq || !est.gestor || eqVendo) { clearTimeout(eqPainelT); eqPainelT = 0; return; } // com um laudo aberto: ao voltar, a lista já vem atualizada
+    const box = dlgEq.querySelector('#eqBody'), abaAc = box.querySelector('[data-aba="acessos"]');
+    if (!acessos) {
+      clearTimeout(eqPainelT); eqPainelT = 0;
+      if (Date.now() - eqToque < 1000) { eqPainelT = setTimeout(() => atualizarPainel(), 1000); return; } // não troca a lista debaixo do dedo
+    }
+    if (!abaAc) return;
+    abaAc.innerHTML = rotuloAcessos();
+    if (eqAba === 'acessos') {
+      const cx = box.querySelector('#eqAcs'), novo = cx.querySelector('#acNovo');
+      if (!acessos || (novo && (novo.value || novo === document.activeElement)) || cx.querySelector('button:disabled')) return; // o gestor está incluindo ou decidindo um acesso
+      const abertos = {}; cx.querySelectorAll('details').forEach(d => { abertos[d.dataset.s] = d.open; });
+      cx.innerHTML = htmlAbaAcessos(nomesEquipe());
+      cx.querySelectorAll('details').forEach(d => { if (abertos[d.dataset.s]) d.open = true; });
+      return;
+    }
+    if (acessos) return;
+    dadosEquipe(nomesEquipe());
+    const rol = dlgEq.scrollTop, cab = dlgEq.querySelector('.dlg-h').getBoundingClientRect().bottom;
+    const l = rol > 0 && [...box.querySelectorAll('[data-eq-ver]')].find(x => x.getBoundingClientRect().bottom > cab), k = l && l.dataset.eqVer, topo = l && l.getBoundingClientRect().top;
+    atualizarFiltros(); renderResultado();
+    if (!k || !voltarLinha(k, topo)) dlgEq.scrollTop = rol;
   }
   function mudouFiltro() { eqLimite = EQ_PAGINA; renderResultado(); }
   function renderResultado() {
@@ -1047,7 +1104,7 @@ window.Nuvem = (() => {
     const xs = filtrarEquipe(), filtrado = Object.keys(EQF0).some(k => f[k] !== EQF0[k]);
     const topo = `<div class="eq-topo"><span><b>${estN(xs.length)} laudo${xs.length === 1 ? '' : 's'}</b>${filtrado ? ` de ${estN(eqDados.length)}` : ''} · ${estN(new Set(xs.map(x => x.c._dono)).size)} perito(s)</span>${filtrado ? '<button class="sm" id="eqLimpar">Limpar filtros</button>' : ''}</div>`;
     if (!xs.length) {
-      res.innerHTML = topo + `<p class="hint">${!eqDados.length ? 'Ainda não há laudos da equipe neste aparelho. Toque em Atualizar.' : f.de && f.ate && f.de > f.ate ? 'A data inicial está depois da data final.' : 'Nenhum laudo com esses filtros.'}</p>`; return;
+      res.innerHTML = topo + `<p class="hint">${!eqDados.length ? eqAbrindo ? 'Os laudos aparecem aqui conforme chegam do Drive.' : 'Ainda não há laudos da equipe neste aparelho. Toque em Atualizar.' : f.de && f.ate && f.de > f.ate ? 'A data inicial está depois da data final.' : 'Nenhum laudo com esses filtros.'}</p>`; return;
     }
     try { res.innerHTML = topo + (eqAba === 'estat' ? htmlEstatEquipe() : htmlListaEquipe(xs)); }
     catch (e) { res.innerHTML = topo + `<p class="hint">Não foi possível mostrar: ${esc(e.message)}. Feche e abra o app de novo.</p>`; } // app aberto no meio de uma atualização
@@ -1137,11 +1194,14 @@ window.Nuvem = (() => {
     const c0 = await DB.get('equipe:' + k); if (!c0) return;
     anotarLeitura(c0);
     if (eq) { eq.abertos[k] = Date.now(); DB.set('equipeIdx', eq).catch(() => {}); } // marca na lista: já aberto e último aberto
-    const rolagem = dlgEq.scrollTop; // para voltar ao mesmo ponto da lista
-    dlgEq.querySelector('#eqCsv').hidden = true;
+    const rolagem = dlgEq.scrollTop, linha = linhaEquipe(k), topo = linha && linha.getBoundingClientRect().top; // para voltar ao mesmo ponto da lista
+    const vez = eqVendo = {}; // se a janela for reaberta na lista enquanto as fotos chegam, o laudo não toma o lugar dela
+    const voltar = dlgEq.querySelector('#eqVoltar'); // no rodapé fixo: à mão em qualquer ponto do laudo
+    dlgEq.querySelector('#eqCsv').hidden = true; voltar.hidden = false; voltar.onclick = () => renderEquipe();
     box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>';
     const c = JSON.parse(JSON.stringify(c0));
     try { await comFotos(c, null, c._dono); } catch (e) {} // sem internet: mostra sem as fotos
+    if (eqVendo !== vez) return;
     // monta o texto com o nome e a matrícula do perito autor (o catálogo e o cabeçalho são os deste aparelho)
     const guard = { perito: cfg.perito, matricula: cfg.matricula, caso }; // o texto (padrão ou complementar) segue o laudo "atual"
     let html = '';
@@ -1149,37 +1209,45 @@ window.Nuvem = (() => {
     catch (e) { html = `<p class="hint">Não foi possível montar o laudo: ${esc(e.message)}</p>`; }
     finally { caso = guard.caso; cfg.perito = guard.perito; cfg.matricula = guard.matricula; }
     const ident = [String(c.numero || '').trim() && 'Laudo ' + c.numero, String(c.protocolo || '').trim() && 'Protocolo ' + c.protocolo].filter(Boolean).join(' · ') || '(sem número)';
-    box.innerHTML = `<div class="eq-doc-h"><button id="eqVoltar">‹ Voltar</button><span><b>${esc(ident)}</b><br><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></span></div>
+    box.innerHTML = `<div class="eq-doc-h"><span><b>${esc(ident)}</b><br><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></span></div>
       <div class="doc eq-doc" style="--hc:${esc(cfg.cor)}">${html}</div>`;
     dlgEq.scrollTop = 0;
-    box.querySelector('#eqVoltar').onclick = () => { renderEquipe(); dlgEq.scrollTop = rolagem; };
+    voltar.onclick = () => { renderEquipe(); dlgEq.scrollTop = rolagem; if (topo != null) voltarLinha(k, topo); };
   }
   let eqAbrindo = false; // a busca segue com a janela fechada; ao reabrir, a janela mostra a mesma busca em vez de começar outra
   async function abrirEquipe(atualizar) {
     if (!dlgEq) criarDialogo();
     if (!dlgEq.open) dlgEq.showModal();
-    if (eqAbrindo) return;
-    eqAbrindo = true;
-    try { await carregarEquipe(atualizar); } finally { eqAbrindo = false; }
+    if (eqAbrindo) { if (eqVendo) renderEquipe(); return; }
+    eqAbrindo = true; dlgEq.querySelector('#eqAtual').disabled = true;
+    try { await carregarEquipe(atualizar); }
+    finally { eqAbrindo = false; dlgEq.querySelector('#eqAtual').disabled = false; atualizarPainel(); atualizarPainel(true); }
   }
+  // O painel abre na hora com os laudos que já estão no aparelho; o que falta chega do Drive com ele em uso
   async function carregarEquipe(atualizar) {
-    const box = dlgEq.querySelector('#eqBody');
-    eqCasos = await casosEquipe(); eqDados = null;
-    let msg = '';
-    if (atualizar || !eqCasos.length || Date.now() - (eq.vistoEm || 0) > 5 * 60000) {
-      box.innerHTML = '<p class="hint">Procurando laudos novos no Drive…</p>';
+    if (!eqCasos.length) { avisoCarga(''); dlgEq.querySelector('#eqBody').innerHTML = '<p class="hint">Abrindo…</p>'; eqCasos = await casosEquipe(); eqMudou = true; }
+    await eqCarregar();
+    const buscar = atualizar || !eqCasos.length || Date.now() - (eq.vistoEm || 0) > 5 * 60000;
+    avisoCarga(buscar ? '<b>Procurando laudos novos no Drive…</b>' : '');
+    renderEquipe();
+    const acessos = carregarAcessos(buscar); // ao mesmo tempo que os laudos: a aba não espera o fim
+    if (buscar) {
+      let msg;
       try {
-        const n = await atualizarEquipe(t => {
-          box.innerHTML = `<p><b>${esc(t)}</b></p><p>Pode fechar esta janela: o carregamento continua. <b>Não feche o app${janelaAberta() ? ' nem a janela do Google' : ''}</b> até terminar. Se fechar, o carregamento para e continua de onde parou na próxima vez que você abrir os laudos da equipe.</p>`;
-        });
+        const n = await atualizarEquipe(t => avisoCarga(`<b>${esc(t)}</b><br>Pode usar o painel ou fechar esta janela. As listas e as estatísticas ficam completas no fim. <b>Não feche o app${janelaAberta() ? ' nem a janela do Google' : ''}</b>: se fechar, o carregamento para e continua de onde parou na próxima vez.`), laudoChegou);
         eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
-        eqCasos = await casosEquipe(); eqDados = null; msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
-        try { eqAparelhos = await chamar('aparelhosListar'); } catch (e) { eqAparelhos = null; } // servidor de versão anterior: sem a seção
+        msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
       } catch (e) { if (!est.gestor) return; msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
+      avisoCarga(esc(msg));
     }
-    if (navigator.onLine) { try { eqChaves = await chamar('chavesListar'); } catch (e) { eqChaves = null; } } // servidor anterior: sem a seção
-    if (navigator.onLine) eqAcessos = await contarPedidos(true) || null; // pedidos e lista de acesso: sempre atualizados ao abrir
-    renderEquipe(msg);
+    await acessos;
+  }
+  async function carregarAcessos(aparelhos) {
+    const pedir = acao => chamar(acao).catch(() => null); // servidor de versão anterior ou sem conexão: sem a seção
+    const [a, c, l] = await Promise.all([aparelhos ? pedir('aparelhosListar') : eqAparelhos, navigator.onLine ? pedir('chavesListar') : eqChaves, navigator.onLine ? contarPedidos(true) : eqAcessos]);
+    if (!est.gestor) return;
+    eqAparelhos = a; eqChaves = c; eqAcessos = l || null;
+    atualizarPainel(true);
   }
 
   /* ---------- botão "Entrar no Google" na barra do topo (aparece só quando precisa de um toque para entrar) ---------- */
