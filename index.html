@@ -43,6 +43,7 @@
   <div id="bordaPrevia" class="borda" title="Arraste para mudar a largura da prévia (dois cliques: medida padrão)"></div>
   <main id="form"></main>
   <section id="previewWrap">
+    <button id="bSoltarPrevia" type="button" title="Abrir a prévia em uma janela separada, para usar em outra tela">⧉ Outra janela</button>
     <button id="bRecPrevia" class="rec" type="button"></button>
     <div class="pv-top"><span>Prévia do laudo</span><span id="pvInfo"></span></div>
     <ul id="warn"></ul>
@@ -1517,6 +1518,8 @@ function blockHTML(b){
     case 'sig':return `<div class="sig"><span class="l1">Assinado Digitalmente</span><br><b>${esc(b.nome)}</b><br>${esc(b.cargo)}<br>Matrícula ${esc(b.mat)}</div>`;
   }return''}
 let ultimoDoc=null,previaPendente=false;
+let janPrevia=null; // janela separada com a prévia (PC com duas telas), quando aberta e pronta
+const docPrevia=()=>janPrevia?janPrevia.document:document;
 const CELULAR=matchMedia('(max-width:860px)');
 const previaRecolhida=()=>fraseOn()&&!CELULAR.matches&&document.body.classList.contains('sem-previa'); // só no PC
 CELULAR.addEventListener('change',()=>{if(!CELULAR.matches&&previaPendente&&!previaRecolhida())atualizarPreviewAgora()}); // celular girado/janela alargada: a prévia volta a aparecer
@@ -1577,7 +1580,8 @@ function irAoCampo(e){
     const it=e.closest('[data-item]');if(it)ativar(+it.dataset.item);
     if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)&&e.type!=='file'&&!celular)e.focus({preventScroll:true}); // no celular não abre o teclado sozinho
     e.classList.remove('pisca');void e.offsetWidth;e.classList.add('pisca')})}
-$('#warn').addEventListener('click',ev=>{const li=ev.target.closest('li[data-w]');if(li)irAoCampo(campoPend(+li.dataset.w))});
+const cliquePend=ev=>{const li=ev.target.closest('li[data-w]');if(li)irAoCampo(campoPend(+li.dataset.w))};
+$('#warn').addEventListener('click',cliquePend);
 function atualizarBotaoPend(){
   let b=$('#bPend');const n=F.querySelectorAll('.falta').length;
   if(!b){b=document.createElement('button');b.id='bPend';b.type='button';b.title='Ir para o próximo campo pendente (em amarelo)';
@@ -1589,12 +1593,12 @@ function atualizarBotaoPend(){
 function atualizarPreviewAgora(){
   if(!caso)return;
   const d=montarLaudo(caso);ultimoDoc=d;marcarPendencias(d);
-  $('#warn').innerHTML=d.warnings.map((w,i)=>campoPend(i)?`<li data-w="${i}" class="ir" title="Ir até o campo">${esc(w)}</li>`:`<li>${esc(w)}</li>`).join('');
-  $('#pvInfo').textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
+  const D=docPrevia();$('#warn',D).innerHTML=d.warnings.map((w,i)=>campoPend(i)?`<li data-w="${i}" class="ir" title="Ir até o campo">${esc(w)}</li>`:`<li>${esc(w)}</li>`).join('');
+  $('#pvInfo',D).textContent=d.warnings.length?`${d.warnings.length} pendência(s)`:'Pronto para gerar';
   // No celular a prévia fica escondida enquanto se edita: as folhas só são montadas quando a aba Prévia é aberta
-  if((CELULAR.matches&&document.body.dataset.view!=='preview')||previaRecolhida()){previaPendente=true;return}
+  if(!janPrevia&&((CELULAR.matches&&document.body.dataset.view!=='preview')||previaRecolhida())){previaPendente=true;return}
   previaPendente=false;
-  const pv=$('#preview');pv.style.setProperty('--hc',cfg.cor);
+  const pv=$('#preview',D);pv.style.setProperty('--hc',cfg.cor);D.documentElement.style.setProperty('--c',cfg.cor);
   // Prévia paginada em folhas A4, com cabeçalho e rodapé em cada folha (aproximação; o Word/PDF fazem a paginação final)
   pv.innerHTML='';const paginas=[];let corpo=null;
   const nova=()=>{const f=document.createElement('div');f.className='pv-page';f.innerHTML=headerHTML()+'<div class="pv-body"></div>'+footerHTML();pv.appendChild(f);paginas.push(f);corpo=f.querySelector('.pv-body')};
@@ -1611,7 +1615,9 @@ function atualizarPreviewAgora(){
   ajustarZoom();
 }
 const atualizarPreview=debounce(atualizarPreviewAgora,180);
-function ajustarZoom(){const w=$('#previewWrap').clientWidth-28,pv=$('#preview'),base=pv.offsetWidth;const z=Math.min(1,w/base);pv.style.transform=`scale(${z})`;$('#pvScale').style.height=(pv.offsetHeight*z)+'px'}
+// na janela separada a folha acompanha a largura da janela (até 1,5×) e fica no centro
+function ajustarZoom(){const D=docPrevia(),w=$('#previewWrap',D).clientWidth-28,pv=$('#preview',D),base=pv.offsetWidth;if(!base)return;const z=Math.min(janPrevia?1.5:1,w/base),e=$('#pvScale',D).style;
+  pv.style.transform=`scale(${z})`;e.height=(pv.offsetHeight*z)+'px';if(janPrevia){e.width=(base*z)+'px';e.margin='0 auto'}}
 window.addEventListener('resize',debounce(ajustarZoom,100));
 
 /* ---- Lista de autoridades: aprende cada nova autoridade (importada ou digitada) e o cargo dela ---- */
@@ -3261,16 +3267,38 @@ const copiaNoDrive=(blob,nome)=>window.Nuvem?.documento?.(blob,nome);
 
 /* ================= Navegação no celular ================= */
 const TOQUE=matchMedia('(pointer:coarse)').matches;
-function mudarVista(v){document.body.dataset.view=v;requestAnimationFrame(medirTopo);$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));if(v==='preview')setTimeout(()=>{atualizarPreviewAgora()},30)}
+function mudarVista(v){if(v==='preview'&&janAberta)juntarPrevia();document.body.dataset.view=v;requestAnimationFrame(medirTopo);$$('#mnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));if(v==='preview')setTimeout(()=>{atualizarPreviewAgora()},30)}
 $('#mnav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)mudarVista(b.dataset.view)});
 function medirTopo(){document.documentElement.style.setProperty('--tb',$('.topbar').offsetHeight+'px')}
 window.addEventListener('resize',debounce(medirTopo,100));
 /* No PC: a lista de laudos e a prévia podem ser recolhidas; a escolha fica guardada neste aparelho */
-function recolher(lado,v){document.body.classList.toggle('sem-'+lado,v);try{v?localStorage.setItem('laudos.sem-'+lado,'1'):localStorage.removeItem('laudos.sem-'+lado)}catch(e){}
+function recolher(lado,v,guardar=true){document.body.classList.toggle('sem-'+lado,v);if(guardar)try{v?localStorage.setItem('laudos.sem-'+lado,'1'):localStorage.removeItem('laudos.sem-'+lado)}catch(e){}
   const b=$(lado==='lista'?'#bRecLista':'#bRecPrevia'),n=lado==='lista'?'lista de laudos':'prévia';
-  b.textContent=lado==='lista'?(v?'Laudos »':'« Recolher lista'):(v?'« Prévia':'Recolher prévia »');b.title=(v?'Mostrar a ':'Recolher a ')+n;b.setAttribute('aria-expanded',!v)}
+  b.textContent=lado==='lista'?(v?'Laudos »':'« Recolher lista'):(v?'« Prévia':'Recolher prévia »');b.title=lado==='previa'&&janPrevia?'Trazer a prévia de volta para esta janela':(v?'Mostrar a ':'Recolher a ')+n;b.setAttribute('aria-expanded',!v)}
 [['lista','#bRecLista'],['previa','#bRecPrevia']].forEach(([l,q])=>{let v=false;try{v=localStorage.getItem('laudos.sem-'+l)==='1'}catch(e){}recolher(l,v);
-  $(q).onclick=()=>{recolher(l,!document.body.classList.contains('sem-'+l));if(!previaRecolhida())previaPendente?atualizarPreviewAgora():ajustarZoom()}});
+  $(q).onclick=()=>{if(l==='previa'&&janAberta){juntarPrevia();return}recolher(l,!document.body.classList.contains('sem-'+l));if(!previaRecolhida())previaPendente?atualizarPreviewAgora():ajustarZoom()}});
+/* No PC com duas telas: a prévia pode ir para uma janela separada. A janela não tem programa próprio: é esta página que monta as
+   folhas dentro dela, a cada mudança. Enquanto está aberta, a coluna da prévia fica recolhida (sem mudar a escolha guardada);
+   fechar a janela, ou tocar em "« Prévia", traz a prévia de volta. */
+let janAberta=null; // a janela desde o clique; janPrevia só vale depois de o estilo carregar, porque as folhas são medidas nela
+function soltarPrevia(){
+  if(janAberta&&!janAberta.closed){janAberta.focus();return}
+  const w=window.open('','laudosPrevia',`popup,width=900,height=${Math.max(600,screen.availHeight-80)}`);
+  if(!w){aviso('O navegador bloqueou a janela da prévia. Permita pop-ups para este site e tente de novo.',true);return}
+  janAberta=w;const d=w.document;d.open();
+  d.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Prévia do laudo</title></head><body class="so-previa"><section id="previewWrap"><div class="pv-top"><span>Prévia do laudo</span><span id="pvInfo"></span></div><ul id="warn"></ul><div id="pvScale"><div id="preview" class="doc"></div></div></section></body></html>');d.close();
+  const pronta=()=>{if(janAberta!==w)return;janPrevia=w;$('#preview').innerHTML='';recolher('previa',true,false);atualizarPreviewAgora()};
+  const falhou=()=>{if(janAberta===w){juntarPrevia();aviso('Não foi possível abrir a janela da prévia. Tente de novo.',true)}};
+  // o estilo é buscado por esta página, que tem a cópia do aparelho (sem internet, a janela nova não teria)
+  fetch('estilo.css').then(r=>r.ok?r.text():Promise.reject()).then(t=>{const e=d.createElement('style');e.textContent=t;d.head.appendChild(e);pronta()}).catch(falhou);
+  $('#warn',d).addEventListener('click',e=>{cliquePend(e);window.focus()});
+  w.addEventListener('resize',debounce(()=>{if(janPrevia===w)ajustarZoom()},100));
+  w.addEventListener('pagehide',()=>{if(janAberta===w)juntarPrevia()})}
+function juntarPrevia(){
+  const w=janAberta,estava=!!janPrevia;janAberta=janPrevia=null;if(w)setTimeout(()=>{if(!w.closed)w.close()},0);
+  if(estava){recolher('previa',false,false);atualizarPreviewAgora()}}
+$('#bSoltarPrevia').onclick=soltarPrevia;
+window.addEventListener('pagehide',()=>{if(janAberta)janAberta.close()}); // o app fechou ou recarregou: a janela ficaria parada
 /* No PC: arrastar a borda da lista ou da prévia muda a largura; os limites, que protegem a edição, estão no estilo.css (--col-min).
    A largura escolhida fica guardada neste aparelho; dois cliques na borda voltam à medida padrão. */
 [['lista','#bordaLista','aside',1],['previa','#bordaPrevia','#previewWrap',-1]].forEach(([l,q,col,sentido])=>{
@@ -3305,6 +3333,7 @@ async function assumirAba(){
     canal.postMessage('assumir')});
 }
 function avisoOutraAba(){
+  if(janAberta)juntarPrevia();
   $$('dialog[open]').forEach(d=>d.close());
   const d=document.createElement('dialog');d.id='dlgAba';d.addEventListener('cancel',e=>e.preventDefault());
   d.innerHTML='<div class="dlg-h"><h3>App aberto em outra aba</h3></div><div class="dlg-b"><p style="margin:0 0 12px">Para uma aba não apagar o que foi feito na outra, o app funciona em uma por vez. O que você fez aqui já está salvo.</p><button class="pri" style="width:100%">Usar aqui</button></div>';

@@ -115,6 +115,8 @@ aside .tools{padding:10px;display:flex;flex-direction:column;gap:6px;border-bott
 #falhaGravar[hidden]{display:none}
 #bPend{display:none}
 #previewWrap{overflow:auto;background:#e6e9ef;padding:14px;border-left:1px solid var(--line);min-height:0}
+#bSoltarPrevia{display:none}
+.so-previa #previewWrap{height:100%;border:0} /* janela separada, só com a prévia */
 .pv-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--mut)}
 #preview{width:210mm;transform-origin:top left}
 .pv-page{background:#fff;width:210mm;height:297mm;padding:8mm 20mm 10mm;box-shadow:0 1px 6px #0002;margin-bottom:12px;display:flex;flex-direction:column;overflow:hidden}
@@ -393,6 +395,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
 @media (min-width:861px){
   .modo-frase .rec{display:block;width:100%;padding:3px 8px;font-size:12px;text-align:left}
   .modo-frase aside>.rec{margin:10px 10px 0;width:auto}.modo-frase #previewWrap>.rec{width:auto;margin:0 0 8px auto}
+  @media (pointer:fine){.modo-frase #bSoltarPrevia{display:block;float:left;padding:3px 8px;font-size:12px}}
   /* Larguras das colunas. --lg-lista e --lg-previa são a escolha do perito (arrastar a borda; sem escolha, a medida padrão).
      Os limites ficam aqui e valem para qualquer monitor ou tamanho de janela: a edição nunca fica menor que --col-min, medida
      em que os campos cabem inteiros (530px, com menos campos por linha; em monitor largo, 710px, com todos na linha; em tela pequena, a medida padrão). */
