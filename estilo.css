@@ -194,6 +194,7 @@ dialog::backdrop{background:#0006}
 #print-root{display:none}
 #mnav{display:none}
 .lacre-row{display:flex;gap:6px;align-items:center}.lacre-row input{flex:1;min-width:0}.lacre-row button{flex:none;padding:5px 10px}
+.ldev{max-width:560px}.ldev .lacre-row{margin-bottom:8px}.ldev .lacre-row b{flex:none;min-width:54px;font-size:14px}
 .lacre-ja{margin-top:7px}.lacre-ja:empty{display:none}.lacre-ja .hint{margin-bottom:5px}.lacre-ja .ls{display:flex;gap:8px;flex-wrap:wrap}
 .lacre-ja button{border:1.5px solid var(--c);border-radius:999px;color:var(--c);font-weight:600;padding:6px 12px}.lacre-ja button small{font-weight:400;color:var(--mut)}
 .lacre-ja button.on{background:var(--c);color:#fff}.lacre-ja button.on small{color:#fff}
