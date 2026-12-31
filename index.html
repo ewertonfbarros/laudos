@@ -748,11 +748,21 @@ function textoObjeto(m){
 const TIPOS_FILME=['PVC']; // rolo de filme plástico: "do tipo PVC"
 // nome do objeto: [singular, plural, feminino]
 const objNomeDe=m=>{const o=OBJETOS.find(x=>x[0]===m.objNome);if(o)return o.slice(1);const nome=String(m.objOutro||'').trim()||'[objeto]';return [nome,pluralPt(nome),m.objFem!=='m']};
+// Funcionamento (hoje só balança): 'sim', 'nao' ou, com mais de um objeto, 'operantes+inoperantes' (ex.: '1+2'), que só vale se a soma for a quantidade
+const operN=m=>Math.max(1,parseInt(ehObj(m)||m.tipo==='resqobj'?m.qtd:m.objQtd)||1);
+const operDiv=(m,n=operN(m))=>{const q=String(m.objOper||'').match(/^(\d+)\+(\d+)$/);return q&&+q[1]&&+q[2]&&+q[1]+ +q[2]===n?[+q[1],+q[2]]:null};
+const operVelho=m=>m.objNome==='balanca'&&/\+/.test(m.objOper||'')&&!operDiv(m); // a quantidade mudou depois: informar de novo
+function operTxt(m,n){if(m.objNome!=='balanca'||!m.objOper)return '';const d=operDiv(m,n),fim=' no momento dos exames'; // sem informar = texto de antes
+  if(d){const f=objNomeDe(m)[2],q=(x,t)=>`${pad2(x)} (${extenso(x,f)}) ${t}${x>1?'s':''}`;return `sendo ${q(d[0],'operante')} e ${q(d[1],'inoperante')}${fim}`}
+  return /\+/.test(m.objOper)?'':`${m.objOper==='nao'?'não ':''}${n>1?'operantes':'operante'}${fim}`}
+function operOps(m,todas=true){const n=operN(m);if(n<2)return [['sim','Operante'],['nao','Não operante']];
+  return [['sim','Todas operantes'],...(todas?Array.from({length:n-1},(_,k)=>[`${n-1-k}+${k+1}`,`${n-1-k} operante${n-1-k>1?'s':''} e ${k+1} inoperante${k?'s':''}`]):[]),['nao','Todas não operantes']]}
+const operSelHTML=(m,i)=>`<select data-mi="${i}" data-mk="objOper">${opt([...(operVelho(m)?[[m.objOper,'— informe de novo —']]:[]),['','(não informar)'],...operOps(m)],m.objOper)}</select>`;
 function textoObjetoCampos(m,n){const [nome,pl,fem]=objNomeDe(m);
   const filme=m.objNome==='filme',mat=filme?'':String(m.objMat||'').trim(),tipo=filme?String(m.objTipo||'').trim():'',cor=corTxt(coresDe(m,'objCor'),n),marca=String(m.objMarca||'').trim(),comp=String(m.objComp||'').trim().replace(/\.$/,'');
   const p=[`${pad2(n)} (${extenso(n,fem)}) ${n>1?pl:nome}${mat?' de '+mat:''}${tipo?' do tipo '+tipo:''}`];
   if(cor)p.push(cor);if(marca)p.push(`da marca ${marca}`);if(m.objEstado)p.push(`em ${m.objEstado} estado de conservação`);
-  if(m.objNome==='balanca'&&m.objOper)p.push(`${m.objOper==='nao'?'não ':''}${n>1?'operantes':'operante'} no momento dos exames`); // só balança; sem informar = texto de antes
+  const op=operTxt(m,n);if(op)p.push(op);
   if(comp)p.push(comp);
   return p.join(', ')+'.'}
 const textoMaterial=(m,L)=>{ // L = letra do material; sem ela, procura no laudo aberto
@@ -1797,7 +1807,7 @@ function objCamposHTML(m,i){const ehOutro=!OBJETOS.some(x=>x[0]===m.objNome);
         +coresHTML(m,i,'objCor','Cor predominante (opcional)','c4')
         +mk('objMarca','Marca (opcional)','c6')
         +sel('objEstado','Estado de conservação','c6',ESTADOS_OBJ,false)
-        +(m.objNome==='balanca'?sel('objOper','Funcionamento no momento dos exames','c6',[['','(não informar)'],['sim','operante'],['nao','não operante']],false):'')
+        +(m.objNome==='balanca'?`<div class="c6"><label>Funcionamento no momento dos exames</label>${operSelHTML(m,i)}</div>`:'')
         +`<div class="c12"><label>Complemento (opcional, entra no fim da frase)</label><input data-mi="${i}" data-mk="objComp" value="${esc(m.objComp)}" placeholder="ex.: contendo em seu interior diversos fragmentos plásticos vazios"></div>`}
 // Campos de uma embalagem: a 1ª (m = material, pre='') ou outra do mesmo material (m = M.embs[j], pre='embs.j.')
 function embCamposHTML(M,i,m,pre=''){let h='';
@@ -1865,7 +1875,7 @@ const FR_OPS={forma:FORMAS_MAIS,estado:['descompactado','compactado','prensado',
   fechCor:['branca','vermelha','preta','azul','verde','amarela'],
   emb2Cor:['preta','azul','cinza','marrom','vermelha','verde','rosa','branca','transparente',NAO_INF],emb2Insc:[['','Sem inscrições']],emb2Dev:[['sim','Devolvida com o laudo'],['nao','Não devolvida']],
   objQtd:['1','2','3','4','5'],objMat:[...MATS_OBJ,NAO_INF],objTipo:[...TIPOS_FILME,NAO_INF],objCor:['preta','prata','branca','cinza','azul','vermelha','verde','rosa','marrom','transparente',NAO_INF],objMarca:[['','Sem marca']],
-  objEstado:[...ESTADOS_OBJ.slice(1),NAO_INF],objOper:[['sim','Operante'],['nao','Não operante'],NAO_INF],objComp:[['','Sem complemento']],
+  objEstado:[...ESTADOS_OBJ.slice(1),NAO_INF],objComp:[['','Sem complemento']],
   plRaiz:[['sim','Enraizado'],['nao','Sem raiz (cortado)']],plRecip:PL_RECIP.filter(x=>x[0]!=='livre'),plIndiv:[['sim','Um para cada'],['nao','Todos no mesmo']],plRecipMat:PL_MAT_VASO,plRecipCor:['preta','marrom','branca','verde','azul','transparente',NAO_INF],
   plSubst:['terra','substrato',NAO_INF],plInflor:[['sim','Com inflorescências'],['nao','Sem inflorescências']],plFol:[['5-7','5 a 7'],['3-7','3 a 7'],['5-9','5 a 9'],['7-9','7 a 9']],plAlt:[]};
 // botões da cor da embalagem e da tampa pintados com a própria cor: [fundo, texto]
@@ -1893,6 +1903,7 @@ const frN=m=>Math.max(1,parseInt(m.qtd)||1),frUn=m=>ehCompr(m)||ehSelo(m); // fr
 const frSup=m=>resqDesc(m)?m.resqSup||'emb':'emb'; // resquício: embalagem, objeto ou texto livre
 const frCaps=m=>m.compApres==='capsula';
 // Objeto (sem exame, com resquício ou suporte do resquício)
+const OPER_BT=6; // até 6 objetos, cada divisão tem o seu botão; acima disso, uma lista
 const FR_OBJ=['objMat','objTipo','objCor','objMarca','objEstado','objOper','objComp'];
 const frPassosObj=m=>['objNome',...FR_OBJ.filter(k=>k==='objMat'?m.objNome!=='filme':k==='objTipo'?m.objNome==='filme':k==='objOper'?m.objNome==='balanca':true)];
 function frPassosPlanta(m){const rec=plRecipDe(m);
@@ -1916,12 +1927,12 @@ function frPassosEmb(m){const p=[];if(FR_COR.includes(m.emb))p.push('embCor');if
 // Embalagem secundária: passos à parte, só depois de escolhida
 const frPassosE2=m=>m.emb2Igual&&e2Origem(m)?[]:['emb2',...(emb2De(m)?['emb2Cor','emb2Fech',...(['linha','fita','fragmento'].includes(m.emb2Fech)?['emb2FechCor']:[]),'emb2Insc','emb2Dev']:[])];
 const frTodos=m=>frPassos(m).concat(frPassosE2(m));
-const frVisto=(m,k)=>{const [e,s,pre]=frE(m,k);if(k==='constituicao')return true; /* texto de sempre: dá para mudar, mas não é pendência */ if(k==='plAlt'&&isNaN(parseNum(m.plAltMin))&&isNaN(parseNum(m.plAltMax)))return false;return !!m.visto[k]||(s==='fech'&&e.emb==='ziplock'&&!!m.visto[pre+'emb'])||(FR_E2.test(k)&&!m.visto.emb2)||(k==='emb'&&ehPlanta(m)&&!textoEmbalagem(m,1))}; // "Embalagem ziplock" antiga: o fechamento foi escolhido junto; secundária de antes da frase: já informada
-const faltaVer=m=>fraseServe(m)?frTodos(m).filter(k=>{if(m.visto)return !frVisto(m,k);const [e,s,pre]=frE(m,k);return (pre&&s==='emb'&&!e.emb)||(e.esc&&e.esc[s])}):[];
+const frVisto=(m,k)=>{const [e,s,pre]=frE(m,k);if(k==='constituicao')return true; /* texto de sempre: dá para mudar, mas não é pendência */ if(k==='plAlt'&&isNaN(parseNum(m.plAltMin))&&isNaN(parseNum(m.plAltMax)))return false;if(k==='objOper'&&operVelho(m))return false;return !!m.visto[k]||(s==='fech'&&e.emb==='ziplock'&&!!m.visto[pre+'emb'])||(FR_E2.test(k)&&!m.visto.emb2)||(k==='emb'&&ehPlanta(m)&&!textoEmbalagem(m,1))}; // "Embalagem ziplock" antiga: o fechamento foi escolhido junto; secundária de antes da frase: já informada
+const faltaVer=m=>fraseServe(m)?frTodos(m).filter(k=>{if(m.visto)return !frVisto(m,k);if(k==='objOper')return operVelho(m);const [e,s,pre]=frE(m,k);return (pre&&s==='emb'&&!e.emb)||(e.esc&&e.esc[s])}):[];
 const frAtual=m=>{const u=frUI(m);if(u.at===undefined)u.at=faltaVer(m)[0]||'';return u.at&&frTodos(m).includes(u.at)?u.at:''};
 function frTrechosObj(m,n,q){const [nome,pl]=objNomeDe(m),l=x=>String(x||'').trim(),filme=m.objNome==='filme',A=[[q,null],['objNome',n>1?pl:nome]],por=(k,v,t)=>{if(v)A.push([k,t])},cor=corTxt(coresDe(m,'objCor'),n);
   por('objMat',!filme&&l(m.objMat),'de '+l(m.objMat));por('objTipo',filme&&l(m.objTipo),'do tipo '+l(m.objTipo));por('objCor',cor,cor);por('objMarca',l(m.objMarca),'da marca '+l(m.objMarca));por('objEstado',m.objEstado,`em ${m.objEstado} estado de conservação`);
-  por('objOper',m.objNome==='balanca'&&m.objOper,`${m.objOper==='nao'?'não ':''}${n>1?'operantes':'operante'} no momento dos exames`);por('objComp',l(m.objComp),l(m.objComp).replace(/\.$/,''));
+  {const op=operTxt(m,n);por('objOper',op,op)}por('objComp',l(m.objComp),l(m.objComp).replace(/\.$/,''));
   A[0][1]=(textoObjetoCampos(m,n).match(/^[\d.]+ \([^)]*\)/)||[''])[0];return A}
 function frTrechosPlanta(m,txt){const n=frN(m),s=n>1?'s':'',rec=plRecipDe(m),v=plIndiv(m),A=[['qtd',(txt.match(/^[\d.]+ \([^)]*\) \S+ \S+/)||[''])[0]]],x=re=>(txt.match(re)||[''])[0];
   if(m.plRaiz==='nao')A.push(['plRaiz',`desprovido${s} de raiz`]);
@@ -2024,6 +2035,7 @@ function frOpcoes(m0,k0){const [m,k,pre]=frE(m0,k0);
   if(k==='emb2FechCor')return [...FR_OPS.fechCor.map(x=>[x,x]),...(m.emb2Fech==='linha'?[]:[NAO_INF])];
   if(k==='aliqN')return [1,2,3,4,5,6,8,10].map(n=>[String(n),String(n)]);if(k==='aliqUn')return [['','(não informar)']];if(k==='aliqId')return [['','Sem identificação']];
   if(k==='objNome')return [...OBJ_TOPO,...alfa(OBJETOS.filter(x=>!OBJ_TOPO.includes(x[0])).map(x=>x[1])).map(n=>OBJETOS.find(x=>x[1]===n)[0])].map(id=>{const n=OBJETOS.find(x=>x[0]===id)[1];return [id,n.charAt(0).toUpperCase()+n.slice(1)]});
+  if(k==='objOper')return [...operOps(m,operN(m)<=OPER_BT),NAO_INF];
   if(k==='embQtd'&&!umaEmb(m))return [['','Uma de cada tipo'],['cada','Um em cada']];
   if(k==='qtd')return (frUn(m)?[1,2,3,4,5,10,20,50,100]:[1,2,3,4,5,6,8,10,15,20]).map(n=>[String(n),String(n)]);
   if(k==='tonalidade')return (ehLiq(m)?TONS_LIQ_MAIS:m.tipo==='vegetal'?FR_TON_VEG[vegTipo(m)]||FR_TON_VEG['']:FR_PO).map(x=>[x,x]);
@@ -2040,6 +2052,7 @@ function frValor(m0,k0){const [m,k,pre]=frE(m0,k0);
   if(k==='emb'&&ehPlanta(m)&&!textoEmbalagem(m,1)&&m.emb!=='livre')return '';
   if(k==='aliqN')return String(aliqsDe(m).length);if(k==='aliqUn')return aliqsDe(m).some(a=>String(a.un||'').trim())?'__x':'';if(k==='aliqId')return aliqsDe(m).some(a=>String(a.id||'').trim())?'__x':'';
   if(k==='objNome')return OBJETOS.some(x=>x[0]===m.objNome)?m.objNome:'outro';
+  if(k==='objOper'&&operVelho(m))return '';
   if(k==='objQtd')return String(Math.max(1,parseInt(m.objQtd)||1));
   if(k==='plRaiz')return m.plRaiz==='nao'?'nao':'sim';if(k==='plRecip')return plRecipDe(m);if(k==='plRecipMat')return m.plRecipMat||'plástico';if(k==='plSubst')return String(m.plSubst===undefined?'terra':m.plSubst);
   if(k==='plIndiv')return m.plIndiv!==false?'sim':'nao';if(k==='plInflor')return m.plInflor?'sim':'nao';if(k==='plFol')return [parseInt(m.plFolMin)||5,parseInt(m.plFolMax)||7].sort((a,b)=>a-b).join('-');if(k==='plAlt')return '';
@@ -2064,6 +2077,7 @@ function frCampos(m,i,k0,camposEmb){const [e,k,pre]=frE(m,k0);
     case 'aliqUn':case 'aliqId':return aliqsDe(m).map((a,j,A)=>`<div class="c12 info-row"><b class="info-n" style="min-width:34px">${rotAliq(letra(i),j,A.length)}</b><input data-mi="${i}" data-ai="${j}" ${k==='aliqUn'?`data-af="un" value="${esc(a.un||'')}" type="number" min="1" inputmode="numeric" placeholder="Unidades no tubo"`:`data-af="id" value="${esc(a.id||'')}" placeholder="Identificação no tubo" autocomplete="off"`}></div>`).join('');
     case 'objQtd':return tx(k,'Nº de objetos','ex.: 6','type="number" min="1" inputmode="numeric"');
     case 'objNome':return tx('objOutro','Nome do objeto (no singular)','ex.: caixa de som','autocomplete="off"')+`<div class="c6"><label>Gênero (automático; mude se precisar)</label><select data-mi="${i}" data-mk="objFem">${opt([['f','feminino (uma)'],['m','masculino (um)']],m.objFem==='m'?'m':'f')}</select></div>`;
+    case 'objOper':return `<div class="c12"><label>Quantas operantes e quantas inoperantes</label>${operSelHTML(m,i)}</div>`;
     case 'objMat':return selListaHTML(m,i,k,FR_TIT[k],'c6',MATS_OBJ);
     case 'objTipo':return selListaHTML(m,i,k,FR_TIT[k],'c6',TIPOS_FILME);
     case 'objMarca':return tx(k,'Entra depois de "da marca"','nome da marca');
@@ -2093,9 +2107,9 @@ const FR_OUTRA={qtd:'',emb:'Outra…',estado:'',formando:'',compApres:'',compFor
   plRaiz:'',plRecip:'Outro (digitar)…',plIndiv:'',plRecipMat:'',plSubst:'Outro…',plInflor:'',plFol:'Outro nº…'}; // vazio = sem o botão
 // k: parte aberta
 function frPainelHTML(m,i,k,camposEmb){if(!k)return '';const [e,s,pre]=frE(m,k),O=frOpcoes(m,k),v=frValor(m,k),varias=((e[s+'es']||[]).length>0),serve=(v===''||O.some(o=>o[0]===v))&&!varias;
-  const outra=k==='qtd'||k==='plAlt'||FR_ALIQ.test(k)||frUI(m).outra===k||!serve||(k==='emb'&&frSup(m)==='livre'),c=outra?frCampos(m,i,k,camposEmb):'',bo=FR_OUTRA[s]??'Outra ou mais de uma…';
+  const outra=k==='qtd'||k==='plAlt'||FR_ALIQ.test(k)||frUI(m).outra===k||!serve||(k==='emb'&&frSup(m)==='livre'),c=outra?frCampos(m,i,k,camposEmb):'',bo=s==='objOper'&&operN(m)>OPER_BT?'Parte operante…':FR_OUTRA[s]??'Outra ou mais de uma…';
   const semSug=(v===''||['fech','formando','emb2Dev'].includes(s)||/^(obj|pl)[A-Z]/.test(s))&&(m.visto?!frVisto(m,k)||(k==='emb2'&&!m.emb2):(pre&&s==='emb')||(k==='emb2'&&!m.emb2)||e.esc&&e.esc[s]); // ainda não escolhido: nenhum botão marcado
-  const bt=([x,t])=>{const on=x===v&&!varias&&!semSug&&!(outra&&k!=='qtd'&&k!=='aliqN'&&v===''),p=(['embCor','emb2Cor','objCor','plRecipCor','compCor'].includes(s)||FR_TAMPA_COR.includes(s))&&COR_BT[x];
+  const bt=([x,t])=>{const on=x===v&&!varias&&!semSug&&!(k==='objOper'&&operVelho(m))&&!(outra&&k!=='qtd'&&k!=='aliqN'&&v===''),p=(['embCor','emb2Cor','objCor','plRecipCor','compCor'].includes(s)||FR_TAMPA_COR.includes(s))&&COR_BT[x];
     return `<button data-act="frv" data-mi="${i}" data-k="${k}" data-v="${esc(x)}" class="${p?'cor-bt':''}${on?' on':''}"${p?` style="background:${p[0]};color:${p[1]}"`:''}>${p&&on?'✓ ':''}${esc(t)}</button>`};
   return `<div class="fr-p"><b>${k==='aliqN'?'Quantas alíquotas (tubos)?':k==='qtd'?frUn(m)?'Quantas unidades?':ehPlanta(m)?'Quantos espécimes?':ehObj(m)||ehResqObj(m)?'Quantos objetos?':'Quantas porções?':s==='formando'?'Formando embalagem do tipo'+(umaEmb(m)?'':` (${frTit(m,pre+'emb')})`):k==='emb2Dev'?'Ao final, a embalagem secundária é':k==='emb'&&resqDesc(m)?'Onde está o resquício?':frTit(m,k)}</b><div class="fr-ops">${O.map(bt).join('')}${outra||!bo?'':`<button data-act="froutra" data-mi="${i}" data-k="${k}">${bo}</button>`}</div>${c?`<div class="grid" style="margin-top:10px">${c}</div>`:''}${outra?`<div class="fr-ops" style="margin-top:10px"><button class="pri" data-act="frok" data-mi="${i}" data-k="${k}">${k==='aliqN'?'Confirmar':'Próximo ›'}</button></div>`:''}${(pre&&s==='emb')||(k==='emb2'&&m.emb2)?`<div class="fr-ops" style="margin-top:10px"><button class="danger" data-act="${pre?'delemb1':'fre2x'}" data-mi="${i}"${pre?` data-j="${pre.match(/\d+/)[0]}"`:''}>Remover esta embalagem</button></div>`:''}</div>`}
 function frSeguir(m,k){const u=frUI(m),[e,s]=frE(m,k);if(m.visto)m.visto[k]=1;if(e.esc)delete e.esc[s];u.outra='';const p=frTodos(m),j=p.indexOf(k),f=faltaVer(m);u.at=p.slice(j+1).concat(p.slice(0,j)).find(x=>f.includes(x))||''}
@@ -2106,7 +2120,9 @@ function mudarNAliq(m,v){const n=Math.min(200,parseInt(v)||0),A=aliqsDe(m);if(n<
   if(n<A.length&&A.slice(n).some(a=>a.id||a.massa||a.un)&&!confirm(`Ficam ${n} alíquota(s). Os dados das últimas ${A.length-n} serão apagados. Continuar?`))return false;
   if(n!==A.length&&m.visto){delete m.visto.aliqId;delete m.visto.aliqUn}
   A.length=Math.min(A.length,n);while(A.length<n)A.push({id:'',massa:''});return true}
+const operRever=m=>{if(m.visto&&m.objOper)delete m.visto.objOper}; // mudou o nº de objetos: confere de novo o funcionamento
 function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.visto[x]};
+  if((k==='qtd'||k==='objQtd')&&frValor(m,k)!==v)operRever(m);
   if(k==='emb2'){if(v==='__igual'){m.emb2Igual=true;const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';return}
     if(m.emb2!==v||!m.visto||!m.visto.emb2){frLimparE2(m);m.emb2=v;m.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'}return frSeguir(m,k)} // devolução: a sugestão de sempre, a conferir
   if(k==='aliqN'){if(!mudarNAliq(m,v))return;return frSeguir(m,k)}
@@ -2578,6 +2594,7 @@ function onEdit(e){
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
     if(k==='tipo'&&(m.tipo==='resqobj'||m.tipo==='planta')&&v!==m.tipo&&!ehComp())m.tipoMassa=massaPadrao(); // saiu de planta in natura: volta à massa comum
     if(k==='tipo'&&m.tipo==='resqobj'&&v!=='resqobj')m.tipoMassa=massaPadrao(); // saiu de "Resquício em objeto": volta à massa comum
+    if((k==='qtd'||k==='objQtd')&&String(m[k])!==String(v)){if(usaFrase(m))operRever(m);m[k]=v;const f=$(`select[data-mi="${i}"][data-mk="objOper"]`);if(f)f.outerHTML=operSelHTML(m,i)}
     m[k]=v;
     if(k==='qtd'){const f=$('#nal'+i);if(f){f.placeholder=nAliqAuto(m);f.title=`Vazio = automático pela tabela hipergeométrica (k = 0,5): ${nAliqAuto(m)} alíquota(s) para ${Math.max(1,parseInt(m.qtd)||1)} unidade(s)`}}
     if(k==='medida'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid=v==='massa'?'g':'mL';m.tipoMassa=massaPadrao()}
