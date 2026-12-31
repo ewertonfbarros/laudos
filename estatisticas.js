@@ -87,7 +87,8 @@ function estSubsDoCaso(c) {
   return extra.length ? base.concat(extra) : base;
 }
 
-/* Uma linha por material examinado. */
+/* Uma linha por material examinado.
+   No painel da equipe, c é só o resumo do laudo: campo novo usado aqui precisa entrar também em RESUMO_* (google/servidor/Codigo.gs). */
 function estLinhasDoCaso(c) {
   const comp = c.modo === 'complementar';
   // NBOMe / outra droga sintética: cada nome específico conta como substância própria (ex.: "25I-NBOMe")

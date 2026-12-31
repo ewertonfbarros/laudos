@@ -14,8 +14,9 @@
      PERGUNTA antes de aplicar uma versão nova. Ficam de fora dados pessoais, cabeçalho/rodapé, modelos rápidos e
      preferências. Itens que só o perito tem continuam; as listas são somadas. Usa também: atualizarCatalogo.
    - Painel do gestor (etapa 8): laudos de todos os peritos, só leitura, com filtro por perito e período, e as
-     estatísticas da equipe. As cópias ficam guardadas no aparelho do gestor (chaves 'equipe:...'), sem as fotos;
-     a cada abertura só vem o que mudou. Usa também: montarLaudo, blockHTML, abrirEstatisticas.
+     estatísticas da equipe. Do Drive vem só um resumo de cada laudo (chaves 'equipe:...': os campos que a lista, a busca e as
+     estatísticas usam; ver resumoEquipe_ no servidor), e a cada abertura só o que mudou. O laudo completo é baixado ao tocar em
+     "Ver" e fica no aparelho (chaves 'equipeVer:...', sem as fotos) para abrir de novo sem internet. Usa também: montarLaudo, blockHTML, abrirEstatisticas.
    - Word/PDF gerado (etapa 5): uma cópia vai para documentos/<perito> no Drive (mesmo nome: a anterior vai para versoes).
    - A conversa com o Google passa pela "ponte" do servidor (google/servidor), aberta numa moldura oculta;
      se o navegador bloquear a moldura, o perito toca em "Entrar pela janela do Google".
@@ -773,13 +774,13 @@ window.Nuvem = (() => {
 
 
   /* ---------- painel do gestor (etapa 8): laudos da equipe, só leitura ---------- */
-  const EQ0 = { cursor: 0, itens: {}, abertos: {} }; // itens['dono|id'] = {dono, id, atualizadoEm, excluido}; abertos['dono|id'] = quando o gestor abriu o laudo neste aparelho
+  const EQ0 = { cursor: 0, itens: {}, abertos: {} }; // itens['dono|id'] = {dono, id, atualizadoEm, excluido, r}, r = versão do resumo (sem r: laudo completo, de servidor anterior aos resumos); abertos['dono|id'] = quando o gestor abriu o laudo neste aparelho
   let eq = null;
   async function eqCarregar() { if (!eq) eq = Object.assign(JSON.parse(JSON.stringify(EQ0)), (await DB.get('equipeIdx').catch(() => null)) || {}); return eq; }
   async function apagarEquipe() { // cópias dos laudos dos outros peritos guardadas para o painel; os laudos deste aparelho não mudam
     if (!eq && !(await DB.get('equipeIdx').catch(() => null))) return;
     await eqCarregar(); const itens = Object.keys(eq.itens); eq = null; eqCasos = [];
-    for (const k of itens) await DB.del('equipe:' + k); // se falhar no meio, o índice fica e a limpeza é refeita na próxima vez
+    for (const k of itens) { await DB.del('equipeVer:' + k); await DB.del('equipe:' + k); } // se falhar no meio, o índice fica e a limpeza é refeita na próxima vez
     await DB.del('equipeIdx');
   }
   /* A conta continua sendo de gestor? Pergunta ao servidor na primeira conexão e depois a cada 30 min. */
@@ -801,19 +802,22 @@ window.Nuvem = (() => {
     await apagarEquipe().catch(() => {});
     if (era) { atualizarCfg(); setTimeout(() => setStatus('Esta conta não é mais de gestor: as cópias dos laudos da equipe foram apagadas deste aparelho. Os seus laudos continuam aqui.'), 2500); }
   }
-  // traz do Drive o que mudou desde a última vez (laudos sem as fotos); chegou(k, laudo) avisa a cada um (sem laudo: foi excluído)
+  const POR_VEZ = 100; // resumos por pedido
+  // traz do Drive o que mudou desde a última vez (um resumo por laudo); chegou(k, laudo) avisa a cada um (sem laudo: foi excluído)
   async function atualizarEquipe(progresso, chegou) {
     if (est.ligado && est.gestor) await conferirGestor(true);
     if (!est.ligado || !est.gestor) throw new Error('só o gestor vê os laudos da equipe');
     await eqCarregar();
     if (eq.v !== 2) { eq.cursor = 0; eq.v = 2; } // uma vez: lista tudo de novo para trazer laudos que a listagem por partes deixou passar
-    const r = await chamar('listar', { desde: desdeCom(eq.cursor), todos: true });
-    const mudou = (r.itens || []).filter(it => { const k = it.dono + '|' + it.id, a = eq.itens[k]; return !a || a.atualizadoEm !== it.atualizadoEm || !!a.excluido !== !!it.excluido; });
+    let r = await chamar('listar', { desde: desdeCom(eq.cursor), todos: true });
+    const V = r.resumoV || 0, semResumo = a => !!V && !a.excluido && a.r !== V; // V = 0: servidor anterior aos resumos (baixa cada laudo, como antes)
+    if (Object.values(eq.itens).some(semResumo)) r = await chamar('listar', { desde: 0, todos: true }); // cópia completa antiga ou resumo de outra versão: troca pelo resumo atual
+    const mudou = (r.itens || []).filter(it => { const k = it.dono + '|' + it.id, a = eq.itens[k]; return !a || a.atualizadoEm !== it.atualizadoEm || !!a.excluido !== !!it.excluido || semResumo(a); });
     let n = 0;
-    for (const it of mudou) {
+    for (const it of V ? mudou.filter(it => it.excluido) : mudou) {
       const k = it.dono + '|' + it.id;
-      if (progresso) progresso(`Baixando laudos da equipe: ${++n} de ${mudou.length}…`);
-      if (it.excluido) { await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; chegou(k); continue; }
+      if (progresso && !V) progresso(`Baixando laudos da equipe: ${++n} de ${mudou.length}…`);
+      if (it.excluido) { await DB.del('equipeVer:' + k); await DB.del('equipe:' + k); eq.itens[k] = { dono: it.dono, id: it.id, atualizadoEm: it.atualizadoEm, excluido: true }; chegou(k); continue; }
       const l = await chamar('ler', { id: it.id, dono: it.dono, aparelho: aparelho() });
       if (!est.gestor || !eq) throw new Error('só o gestor vê os laudos da equipe'); // deixou de ser gestor durante a busca
       if (!l || !l.existe || l.excluido || !l.caso) continue;
@@ -823,8 +827,48 @@ window.Nuvem = (() => {
       await DB.set('equipeIdx', eq); // guarda a cada laudo: se cair a conexão, continua de onde parou
       chegou(k, l.caso);
     }
+    if (V) await receberResumos(mudou.filter(it => !it.excluido), V, progresso, chegou);
     eq.cursor = r.agora || eq.cursor; await DB.set('equipeIdx', eq);
     return mudou.length;
+  }
+  async function receberResumos(itens, V, progresso, chegou) {
+    const total = itens.length, falhas = []; let falta = itens, parado = 0;
+    while (falta.length) {
+      if (progresso) progresso(`Baixando os dados dos laudos da equipe: ${total - falta.length} de ${total}…`);
+      const r = await chamar('resumos', { itens: falta.slice(0, POR_VEZ).map(it => ({ dono: it.dono, id: it.id })), aparelho: aparelho() });
+      if (!est.gestor || !eq) throw new Error('só o gestor vê os laudos da equipe'); // deixou de ser gestor durante a busca
+      const veio = {}, gravar = {}, novos = [], mudados = [];
+      for (const x of r.itens || []) {
+        veio[x.k] = true;
+        if (x.erro) falhas.push(x.k);
+        if (!x.caso) continue; // excluído neste meio-tempo: sai na próxima busca
+        const it = itens.find(i => i.dono + '|' + i.id === x.k), a = eq.itens[x.k]; if (!it) continue;
+        x.caso._dono = it.dono;
+        if (!a || a.atualizadoEm !== x.atualizadoEm) mudados.push(x.k);
+        eq.itens[x.k] = { dono: it.dono, id: it.id, atualizadoEm: x.atualizadoEm, r: V };
+        gravar['equipe:' + x.k] = x.caso; novos.push(x);
+      }
+      for (const k of mudados) await DB.del('equipeVer:' + k); // o laudo completo guardado ficou velho
+      await DB.setVarios(Object.assign(gravar, { equipeIdx: eq })); // guarda a cada pedido: se cair a conexão, continua de onde parou
+      novos.forEach(x => chegou(x.k, x.caso));
+      const resta = falta.filter(it => !veio[it.dono + '|' + it.id]);
+      parado = resta.length === falta.length ? parado + 1 : 0;
+      if (parado > 2) throw new Error('o servidor não devolveu os laudos');
+      falta = resta;
+    }
+    if (falhas.length) throw Object.assign(new Error(`${falhas.length} laudo(s) não puderam ser lidos no Drive e podem estar faltando ou desatualizados`), { parcial: true }); // o cursor não avança: tenta de novo na próxima busca
+  }
+  // Laudo completo para "Ver": o já guardado neste aparelho ou, se não houver, o do Drive
+  async function laudoCompleto(k) {
+    const a = eq && eq.itens[k];
+    if (!a || !a.r) return DB.get('equipe:' + k); // cópia completa, de servidor anterior aos resumos
+    const g = await DB.get('equipeVer:' + k); if (g) return g;
+    const l = await chamar('ler', { id: a.id, dono: a.dono, aparelho: aparelho() });
+    if (!est.gestor || !eq) throw new Error('só o gestor vê os laudos da equipe');
+    if (!l || !l.existe || l.excluido || !l.caso) throw new Error('este laudo foi excluído pelo perito');
+    l.caso._dono = a.dono;
+    await DB.set('equipeVer:' + k, l.caso).catch(() => {});
+    return l.caso;
   }
   async function casosEquipe() {
     await eqCarregar();
@@ -1191,14 +1235,23 @@ window.Nuvem = (() => {
   }
   async function verLaudo(k) {
     const box = dlgEq.querySelector('#eqBody');
-    const c0 = await DB.get('equipe:' + k); if (!c0) return;
-    anotarLeitura(c0);
-    if (eq) { eq.abertos[k] = Date.now(); DB.set('equipeIdx', eq).catch(() => {}); } // marca na lista: já aberto e último aberto
     const rolagem = dlgEq.scrollTop, linha = linhaEquipe(k), topo = linha && linha.getBoundingClientRect().top; // para voltar ao mesmo ponto da lista
     const vez = eqVendo = {}; // se a janela for reaberta na lista enquanto as fotos chegam, o laudo não toma o lugar dela
     const voltar = dlgEq.querySelector('#eqVoltar'); // no rodapé fixo: à mão em qualquer ponto do laudo
-    dlgEq.querySelector('#eqCsv').hidden = true; voltar.hidden = false; voltar.onclick = () => renderEquipe();
-    box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>';
+    dlgEq.querySelector('#eqCsv').hidden = true; voltar.hidden = false;
+    const voltarLista = () => { renderEquipe(); dlgEq.scrollTop = rolagem; if (topo != null) voltarLinha(k, topo); };
+    voltar.onclick = voltarLista;
+    box.innerHTML = '<p class="hint">Carregando o laudo e as fotos…</p>'; dlgEq.scrollTop = 0;
+    let c0; try { c0 = await laudoCompleto(k); } catch (e) {
+      if (eqVendo !== vez) return;
+      const m = String(e.message || e), login = ehErroLogin(e) && !/só o gestor/.test(m);
+      box.innerHTML = `<p class="hint">${!navigator.onLine ? 'Sem internet: só abrem os laudos que você já tinha visto neste aparelho.' : login ? 'Para abrir este laudo, entre no Google pelo botão do topo do app e toque em “Ver” de novo.' : ehErroRede(e) ? 'A conexão com o Google caiu. Volte e toque em “Ver” de novo.' : 'Não foi possível abrir o laudo: ' + esc(m) + '.'}</p>`;
+      return;
+    }
+    if (!c0) { if (eqVendo === vez) voltarLista(); return; }
+    if (eqVendo !== vez) return;
+    anotarLeitura(c0);
+    if (eq) { eq.abertos[k] = Date.now(); DB.set('equipeIdx', eq).catch(() => {}); } // marca na lista: já aberto e último aberto
     const c = JSON.parse(JSON.stringify(c0));
     try { await comFotos(c, null, c._dono); } catch (e) {} // sem internet: mostra sem as fotos
     if (eqVendo !== vez) return;
@@ -1212,7 +1265,6 @@ window.Nuvem = (() => {
     box.innerHTML = `<div class="eq-doc-h"><span><b>${esc(ident)}</b><br><span class="hint">${esc(nomePerito(c))} · somente leitura. O documento oficial é o Word/PDF gerado pelo perito (Drive: documentos).</span></span></div>
       <div class="doc eq-doc" style="--hc:${esc(cfg.cor)}">${html}</div>`;
     dlgEq.scrollTop = 0;
-    voltar.onclick = () => { renderEquipe(); dlgEq.scrollTop = rolagem; if (topo != null) voltarLinha(k, topo); };
   }
   let eqAbrindo = false; // a busca segue com a janela fechada; ao reabrir, a janela mostra a mesma busca em vez de começar outra
   async function abrirEquipe(atualizar) {
@@ -1237,7 +1289,7 @@ window.Nuvem = (() => {
         const n = await atualizarEquipe(t => avisoCarga(`<b>${esc(t)}</b><br>Pode usar o painel ou fechar esta janela. As listas e as estatísticas ficam completas no fim. <b>Não feche o app${janelaAberta() ? ' nem a janela do Google' : ''}</b>: se fechar, o carregamento para e continua de onde parou na próxima vez.`), laudoChegou);
         eq.vistoEm = Date.now(); await DB.set('equipeIdx', eq);
         msg = n ? `${n} laudo(s) atualizado(s).` : 'Tudo em dia.';
-      } catch (e) { if (!est.gestor) return; msg = 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
+      } catch (e) { if (!est.gestor) return; msg = e.parcial ? e.message + '.' : 'Sem conexão com o Drive (' + e.message + '); mostrando a última cópia deste aparelho.'; }
       avisoCarga(esc(msg));
     }
     await acessos;

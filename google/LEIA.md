@@ -110,8 +110,21 @@ Só para os gestores (constante `GESTORES` do servidor). Em Configurações → 
 - **Ver** mostra o texto do laudo com as fotos (montado com o catálogo e o cabeçalho deste aparelho; o documento oficial é o
   Word/PDF que o perito gerou, na pasta `documentos` do Drive);
 - **Estatísticas da equipe** abre as estatísticas com os laudos de todos os peritos (inclui "Por perito" e o CSV consolidado).
-As cópias da equipe ficam guardadas no aparelho do gestor, sem as fotos, e só o que mudou é baixado de novo. Ao desligar a
-conta institucional, essas cópias são apagadas do aparelho. Nenhum laudo de outro perito pode ser alterado pelo gestor.
+Do Drive vem só um **resumo** de cada laudo (ver abaixo), e a cada abertura só o que mudou. O laudo completo é baixado ao tocar em
+**Ver** e fica no aparelho, sem as fotos, para abrir de novo sem internet. Ao desligar a conta institucional, resumos e laudos da
+equipe são apagados do aparelho. Nenhum laudo de outro perito pode ser alterado pelo gestor.
+
+### Resumo por laudo (aba `resumos`)
+
+- Guarda cópia dos campos que a lista, a busca, as estatísticas e o CSV usam: datas, município, perito, números, lacres, nomes
+  dos envolvidos (para a busca), substâncias, resultados, massas e exames. Sem histórico, descrições, embalagens nem fotos.
+- O servidor não faz conta nenhuma. Quem calcula é o app (`estatisticas.js`), com as mesmas regras de sempre: uma mudança de
+  regra vale para todos os laudos, sem refazer os resumos.
+- É gravado junto com o laudo (`salvar`). O que faltar é feito quando o painel pede (`resumos`, só para gestores).
+- **Se o painel passar a usar outro campo do laudo:** incluir em `RESUMO_CASO`, `RESUMO_MATERIAL` ou `RESUMO_ALIQUOTA`, aumentar
+  `RESUMO_V` e publicar. Servidor e aparelhos refazem os resumos sozinhos.
+- **Ao publicar esta versão:** nova versão nas duas implantações e, no editor, executar `gerarResumos` uma vez (faz o resumo dos
+  laudos que já estão no Drive). A ordem entre app e servidor não importa: com servidor anterior, o app baixa cada laudo, como antes.
 
 ## Painel do gestor: situação dos aparelhos
 
