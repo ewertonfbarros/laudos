@@ -1,0 +1,1 @@
+Selawik 1.01 (Microsoft), licença SIL OFL 1.1 em LICENSE.txt. É a origem da fonte do cabeçalho e do rodapé do PDF, que está em fonte-pdf.js (convertida para TrueType, só com os caracteres do laudo, com º, ª e espaço fixo acrescentados e com outro nome, como a licença pede).
