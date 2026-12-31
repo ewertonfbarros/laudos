@@ -17,6 +17,7 @@ label{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
 .topbar h1{font-size:16px;margin:0 12px 0 0;white-space:nowrap}
 .topbar .sp{flex:1}
 .status{font-size:12px;color:var(--mut)}
+.borda{display:none}
 .layout{display:grid;grid-template-columns:230px minmax(480px,1fr) minmax(420px,46%);height:calc(100% - 52px)}
 aside{border-right:1px solid var(--line);background:#fff;display:flex;flex-direction:column;min-height:0}
 aside .filtro-tipo{display:flex;gap:4px}aside .filtro-tipo button{flex:1 1 auto;min-width:0;padding:4px 3px;font-size:12px;white-space:nowrap}aside .filtro-tipo button.on{background:var(--c);border-color:var(--c);color:#fff}
@@ -392,25 +393,39 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
 @media (min-width:861px){
   .modo-frase .rec{display:block;width:100%;padding:3px 8px;font-size:12px;text-align:left}
   .modo-frase aside>.rec{margin:10px 10px 0;width:auto}.modo-frase #previewWrap>.rec{width:auto;margin:0 0 8px auto}
-  .modo-frase.sem-lista .layout{grid-template-columns:44px minmax(480px,1fr) minmax(420px,46%)}
-  .modo-frase.sem-previa .layout{grid-template-columns:230px minmax(480px,1fr) 44px}
-  .modo-frase.sem-lista.sem-previa .layout{grid-template-columns:44px minmax(480px,1fr) 44px}
+  /* Larguras das colunas. --lg-lista e --lg-previa são a escolha do perito (arrastar a borda; sem escolha, a medida padrão).
+     Os limites ficam aqui e valem para qualquer monitor ou tamanho de janela: a edição nunca fica menor que --col-min, medida
+     em que os campos cabem inteiros (530px, com menos campos por linha; em monitor largo, 710px, com todos na linha; em tela pequena, a medida padrão). */
+  .modo-frase{--col-min:clamp(480px,54vw - 230px,530px);--pv-min:420px;
+    --col-lista:clamp(230px,var(--lg-lista,230px),min(560px,100vw - var(--col-min) - var(--pv-min)));
+    --col-previa:clamp(var(--pv-min),var(--lg-previa,46vw),100vw - var(--col-min) - var(--col-lista))}
+  .modo-frase.sem-lista{--col-lista:44px}
+  .modo-frase.sem-previa{--pv-min:44px;--col-previa:44px}
+  .modo-frase .layout{position:relative;grid-template-columns:var(--col-lista) minmax(480px,1fr) var(--col-previa)}
+  /* bordas de arrastar: do lado de fora das barras de rolagem da lista e da edição */
+  .borda{display:block;position:absolute;top:0;bottom:0;width:9px;z-index:4;cursor:col-resize;touch-action:none}
+  .borda::after{content:'';position:absolute;top:50%;left:2px;width:4px;height:44px;margin-top:-22px;border-radius:2px;background:#b3bccf}
+  .borda:hover,.borda.on{background:color-mix(in srgb,var(--c) 18%,transparent)}.borda:hover::after,.borda.on::after{background:var(--c)}
+  #bordaLista{left:var(--col-lista)}#bordaPrevia{right:calc(var(--col-previa) - 9px)}
+  .sem-lista #bordaLista,.sem-previa #bordaPrevia{display:none}
+  @media (max-width:1130px){.borda{display:none}} /* janela estreita: as três colunas já estão no mínimo */
+  body.arrastando{cursor:col-resize;user-select:none;-webkit-user-select:none}
   .modo-frase.sem-lista aside>:not(.rec),.modo-frase.sem-previa #previewWrap>:not(.rec){display:none}
   .modo-frase.sem-previa #previewWrap{padding:0;overflow:hidden}
   .modo-frase.sem-lista aside>.rec,.modo-frase.sem-previa #previewWrap>.rec{flex:none;width:32px;height:auto;margin:10px auto;padding:12px 0;writing-mode:vertical-rl;text-align:center;font-size:13px}
   .modo-frase.sem-previa .card{max-width:1000px;margin-left:auto;margin-right:auto}
-  /* pendências: botão no canto da edição, com a prévia aberta (mesma conta das colunas do .layout) ou recolhida */
-  .modo-frase{--col-previa:clamp(420px,100vw - 710px,46vw)}.modo-frase.sem-lista{--col-previa:clamp(420px,100vw - 524px,46vw)}.modo-frase.sem-previa{--col-previa:44px}
+  /* pendências: botão no canto da edição, com a prévia aberta (--col-previa) ou recolhida */
   .modo-frase #bPend:not([hidden]){display:block;position:fixed;right:calc(var(--col-previa) + 24px);bottom:16px;z-index:6;background:#fff7d6;border-color:#e0a800;color:#7a2e00;padding:9px 14px;border-radius:20px;box-shadow:0 2px 8px #0003}
   .modo-frase #form{padding-bottom:64px}
   /* área de edição estreita: menos campos por linha, para a opção escolhida aparecer inteira */
   .modo-frase #form>.card{container-type:inline-size}
   .modo-frase .item-h select[data-mk="tipo"]{flex-basis:312px}
-  @container (max-width:600px){
+  @container (max-width:745px){.modo-frase .grid>.c5:has([data-k="espectrometro"]){grid-column:span 12;order:1}}
+  @container (max-width:640px){
     .grid>.c2,.grid>.c3{grid-column:span 4}.grid>.c4,.grid>.c5,.grid>.c7{grid-column:span 6}.grid>.c8{grid-column:span 12}
-    .modo-frase .grid>.c5:has([data-k="espectrometro"]){grid-column:span 12;order:1}
   }
 }
+@media (min-width:1760px){.modo-frase{--col-min:710px}}
 @media print{
   body>*:not(#print-root){display:none!important}
   html,body{background:#fff;height:auto}

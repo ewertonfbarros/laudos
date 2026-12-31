@@ -39,6 +39,8 @@
       <input type="file" id="fImp" accept=".json" hidden>
     </div>
   </aside>
+  <div id="bordaLista" class="borda" title="Arraste para mudar a largura da lista (dois cliques: medida padrão)"></div>
+  <div id="bordaPrevia" class="borda" title="Arraste para mudar a largura da prévia (dois cliques: medida padrão)"></div>
   <main id="form"></main>
   <section id="previewWrap">
     <button id="bRecPrevia" class="rec" type="button"></button>
@@ -3269,6 +3271,17 @@ function recolher(lado,v){document.body.classList.toggle('sem-'+lado,v);try{v?lo
   b.textContent=lado==='lista'?(v?'Laudos »':'« Recolher lista'):(v?'« Prévia':'Recolher prévia »');b.title=(v?'Mostrar a ':'Recolher a ')+n;b.setAttribute('aria-expanded',!v)}
 [['lista','#bRecLista'],['previa','#bRecPrevia']].forEach(([l,q])=>{let v=false;try{v=localStorage.getItem('laudos.sem-'+l)==='1'}catch(e){}recolher(l,v);
   $(q).onclick=()=>{recolher(l,!document.body.classList.contains('sem-'+l));if(!previaRecolhida())previaPendente?atualizarPreviewAgora():ajustarZoom()}});
+/* No PC: arrastar a borda da lista ou da prévia muda a largura; os limites, que protegem a edição, estão no estilo.css (--col-min).
+   A largura escolhida fica guardada neste aparelho; dois cliques na borda voltam à medida padrão. */
+[['lista','#bordaLista','aside',1],['previa','#bordaPrevia','#previewWrap',-1]].forEach(([l,q,col,sentido])=>{
+  const b=$(q),k='laudos.larg-'+l,larg=()=>$(col).offsetWidth;let x0=0,w0=0,ini=0,quadro=0;
+  const por=v=>{const r=document.documentElement.style;v?r.setProperty('--lg-'+l,v+'px'):r.removeProperty('--lg-'+l);cancelAnimationFrame(quadro);quadro=requestAnimationFrame(()=>{if(!previaRecolhida())ajustarZoom()})};
+  const guardar=v=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
+  try{const v=+localStorage.getItem(k);if(v>0)por(v)}catch(e){}
+  b.onpointerdown=e=>{if(e.button)return;e.preventDefault();b.setPointerCapture(e.pointerId);x0=e.clientX;ini=w0=larg();b.classList.add('on');document.body.classList.add('arrastando')};
+  b.onpointermove=e=>{if(b.classList.contains('on')&&e.clientX!==x0)por(Math.max(1,w0+(e.clientX-x0)*sentido))};
+  b.onlostpointercapture=()=>{b.classList.remove('on');document.body.classList.remove('arrastando');const w=larg();if(w!==ini){por(w);guardar(w)}}; // guarda a largura que coube, não a posição do mouse
+  b.ondblclick=()=>{por(0);guardar(0)}});
 // Tocar no nome do campo abre o campo (os rótulos do formulário não são ligados aos campos)
 document.addEventListener('click',e=>{const l=fraseOn()&&e.target.closest('label');if(!l||l.control||e.target.closest('button,a,input,select'))return;
   let n=l.nextElementSibling;while(n&&n.matches('datalist'))n=n.nextElementSibling;if(!n||n.matches('label'))return;
