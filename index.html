@@ -764,6 +764,9 @@ function textoObjeto(m){
 const TIPOS_FILME=['PVC']; // rolo de filme plástico: "do tipo PVC"
 // nome do objeto: [singular, plural, feminino]
 const objNomeDe=m=>{const o=OBJETOS.find(x=>x[0]===m.objNome);if(o)return o.slice(1);const nome=String(m.objOutro||'').trim()||'[objeto]';return [nome,pluralPt(nome),m.objFem!=='m']};
+// nome curto do objeto no item 8 (Considerações finais): "balança", "triturador de tabaco"; null quando a descrição não vem dos campos
+const nomeObj8=m=>{if(objModo(m)==='livre'||(m.override&&String(m.textoManual||'').trim()))return null;if(m.objNome==='balanca')return['balança','balanças',true];
+  const n=objNomeDe(m);return n[0]==='[objeto]'?null:[n[0],n[1]].map(x=>x.replace(/\s*\([^)]*\)/g,'').trim()).concat(n[2])};
 // Funcionamento (hoje só balança): 'sim', 'nao' ou, com mais de um objeto, 'operantes+inoperantes' (ex.: '1+2'), que só vale se a soma for a quantidade
 const operN=m=>Math.max(1,parseInt(ehObj(m)||m.tipo==='resqobj'?m.qtd:m.objQtd)||1);
 const operDiv=(m,n=operN(m))=>{const q=String(m.objOper||'').match(/^(\d+)\+(\d+)$/);return q&&+q[1]&&+q[2]&&+q[1]+ +q[2]===n?[+q[1],+q[2]]:null};
@@ -1412,10 +1415,13 @@ function montarLaudo0(c){
       objetos:`e os objetos encaminhados, são devolvidos com o presente laudo, ${envDe(objVar)}`};
     const lr=[];(lacresDev.length?lacresDev:['________']).forEach((l,k,a)=>{if(k)lr.push(T(k===a.length-1?' e ':', '));lr.push(Bd(l))});
     const envTxt=envDe(c.devTipo==='envelopes'||objVar);
-    const po=objs.length>1;
-    const objRuns=objs.length?[T(po?'os Materiais ':'o Material '),...listaRuns(objs)]:[];
+    // objetos pelo nome: "a balança (Material “B”)"; iguais ficam juntos: "as balanças (Materiais “B” e “C”)". Descrição livre ou editada à mão: só a letra
+    const objG=[];objs.forEach(l=>{const m=mats[L.indexOf(l)],n=nomeObj8(m),k=n?n[0]:'',g=objG.find(x=>x.k===k);if(g){g.ls.push(l);g.pl=true}else objG.push({k,n,ls:[l],pl:!!n&&(parseInt(m.qtd)||1)>1,fem:!!n&&n[2]})});
+    const objRs=objG.map(g=>{const ls=[T(g.ls.length>1?'Materiais ':'Material '),...listaRuns(g.ls)];return g.n?[T(`${g.fem?'a':'o'}${g.pl?'s':''} ${g.n[g.pl?1:0]} (`),...ls,T(')')]:[T(g.pl?'os ':'o '),...ls]});
+    const objRuns=objRs.flatMap((r,k)=>k?[T(k===objRs.length-1?' e ':', '),...r]:r),po=objG.length>1||objG.some(g=>g.pl);
+    const soFem=objG.every(g=>g.fem)&&!rso.length&&!plantD.length&&gDev.every(g=>g.e.g!=='m'); // tudo no feminino: "são devolvidas"
     const cap=r=>r.length?[T(r[0].text.charAt(0).toUpperCase()+r[0].text.slice(1)),...r.slice(1)]:r;
-    const extras=[plRuns(),objRuns,seloD.length?seloRuns():[],rso.length?supRuns():[],embRuns].filter(r=>r.length);
+    const extras=[plRuns(),...objRs,seloD.length?seloRuns():[],rso.length?supRuns():[],embRuns].filter(r=>r.length);
     const fimTab=r=>/conforme Tabela \d+$|foram coletados os resquícios$/.test((r[r.length-1]||{}).text||''); // "…, conforme Tabela 3, e os objetos…"
     const joinR=a=>a.flatMap((r,k)=>k?[T(k===a.length-1?(fimTab(a[k-1])?', e ':' e '):', '),...r]:r);
     // sujeito e verbo concordam: 1 material → "O restante do material… é devolvido"; 2+ → "O restante dos materiais… é devolvido" ou, com a forma "são devolvidos", "Os restantes dos materiais… são devolvidos"
@@ -1425,11 +1431,11 @@ function montarLaudo0(c){
     else if(devT.length){const extra=joinR(extras);
       P([T((plD?'O restante dos materiais':'O restante do material')+', conforme Tabela 1, bem como '),...extra,T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
     else if(plantD.length)P([...cap(joinR(extras)),T((rqo.length&&!embRuns.length?',':'')+(extras.length>1?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    else if(embD.length){const verbo=extras.length>1?' são devolvidos':embD.length>1?(gDev.every(g=>g.e.g==='f')?' são devolvidas':' são devolvidos'):(gDev[0].e.g==='m'?' é devolvido':' é devolvida');
+    else if(embD.length){const verbo=extras.length>1||embD.length>1?(soFem?' são devolvidas':' são devolvidos'):(gDev[0].e.g==='m'?' é devolvido':' é devolvida');
       P([...cap(joinR(extras)),T(','+verbo+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'})}
-    else if(seloD.length)P([...cap(joinR(extras)),T((rqo.length||!rso.length?',':'')+(extras.length>1?' são devolvidos':seloPl?' são devolvidas':' é devolvida')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else if(seloD.length)P([...cap(joinR(extras)),T((rqo.length||!rso.length?',':'')+(extras.length>1?(soFem?' são devolvidas':' são devolvidos'):seloPl?' são devolvidas':' é devolvida')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else if(objs.length&&rso.length)P([...cap(objRuns),T(', bem como '),...supRuns(),T(', são devolvidos com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
-    else if(objs.length)P([...cap(objRuns),T((po?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
+    else if(objs.length)P([...cap(objRuns),T((po?' são devolvid':' é devolvid')+(soFem?'a':'o')+(po?'s':'')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     else P([...cap(supRuns()),T((rqo.length?',':'')+(rsoPl?' são devolvidos':' é devolvido')+' com o presente laudo, '+envTxt),...lr,T('.')],{ind:'first'});
     if(c.devTipo==='envelopes'&&lacresDev.length<2)W.push('Devolução em envelopes: informe o nº de cada lacre (há menos de dois).');
     if(!c.lacreDevolucao)W.push('Informe o lacre de devolução (há material devolvido).');
