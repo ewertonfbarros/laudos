@@ -1843,17 +1843,13 @@ function lacresDevHTML(){const V=devLinhas(),n=V.length;
 function encDevHTML(){
   const c=caso,M=c.materiais;
   if(ehComp())return `<div class="c12 hint">Exames complementares: não há devolução — todo o material fica armazenado como contraprova.</div>`;
-  const sd=m=>semDev(m)||resquicio(m);
-  // itens sem exame (objetos e material encaminhado por inteiro ao complementar) não entram na escolha de "sem devolução"
-  const fora=m=>ehObj(m)||(semEx(m)&&m.encTodo),E=M.filter(m=>!fora(m));
+  // "sem devolução" é informado em cada material; aqui só o lacre e a forma, quando algo volta com o laudo
+  const fora=m=>ehObj(m)||(semEx(m)&&m.encTodo);
   // objeto devolvido mesmo sem devolução de material: resquício em objeto, objeto suporte de resquício e embalagem secundária
   const objDev=m=>ehObj(m)||ehResqObj(m)||(resquicio(m)&&m.resqSup==='obj')||e2Ns(m).some(o=>emb2De(o)?.dev); // embalagem secundária só se marcada "devolvida"
-  const todos=E.length>0&&E.every(sd),algum=M.some(objDev)||E.some(m=>!sd(m));
-  const chips=M.map((m,i)=>fora(m)?'':resquicio(m)?`<span class="chip" title="${objDev(m)?'Resquício: o objeto é devolvido; a contraprova fica armazenada':'Resquício: sem devolução; a contraprova fica armazenada'}">${letra(i)} · resquício</span>`:`<button class="chip ${semDev(m)?'N':''}" data-act="semdev" data-mi="${i}" title="Clique para marcar/desmarcar">${semDev(m)?'✓ ':''}${letra(i)}</button>`).join('');
-  return `<div class="c12"><label>Sem devolução de material</label><div class="chips" style="align-items:center">
-      <label class="chk"><input type="checkbox" data-act="semdevTodos" ${todos?'checked':''}> todos os itens</label>${E.length>1?`<span class="hint" style="margin-left:6px">ou só nos itens:</span>${chips}`:''}</div></div>
-    ${algum?`${lacresDevHTML()}
-    <div class="c12"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>`:''}`}
+  const volta=m=>!fora(m)&&(ehSelo(m)||!(semDev(m)||resquicio(m))); // microselo: a devolução segue a contagem das unidades
+  return M.some(m=>objDev(m)||volta(m))?`${lacresDevHTML()}
+    <div class="c12"><label>Forma de devolução</label><select data-k="devTipo">${opt([['um','é devolvido… em envelope (1 lacre)'],['sao','são devolvidos… em envelope (1 lacre)'],['envelopes','são devolvidos… em envelopes (vários lacres)'],['objetos','…e os objetos encaminhados, são devolvidos…']],c.devTipo||'um')}</select></div>`:''}
 function encCompHTML(){
   const c=caso,l=c.materiais.map((m,i)=>encComp(m)?letra(i):'').filter(Boolean);if(!l.length)return'';
   return `<div class="c12 sec">Encaminhamento para exame complementar (${l.length>1?'Materiais ':'Material '}${l.join(', ')})</div>
@@ -2418,7 +2414,7 @@ function itemHTML(m,i){
       +`<div class="c3"><label>Folíolos por folha: de</label><input data-mi="${i}" data-mk="plFolMin" value="${esc(m.plFolMin||'5')}" inputmode="numeric"></div><div class="c3"><label>a</label><input data-mi="${i}" data-mk="plFolMax" value="${esc(m.plFolMax||'7')}" inputmode="numeric"></div>`
       +(n>1?`<div class="c3"><label>Altura da menor (cm)</label><input data-mi="${i}" data-mk="plAltMin" value="${esc(m.plAltMin||'')}" inputmode="decimal"></div><div class="c3"><label>Altura da maior (cm)</label><input data-mi="${i}" data-mk="plAltMax" value="${esc(m.plAltMax||'')}" inputmode="decimal"></div>`
         :`<div class="c3"><label>Altura (cm)</label><input data-mi="${i}" data-mk="plAltMin" value="${esc(m.plAltMin||'')}" inputmode="decimal"></div>`)
-      +`<div class="c12 hint">Qtd = nº de espécimes (mudas/plantas). Altura da planta, da base do caule ao ápice, sem o vaso. Sem aferição de massa (alto teor de umidade). Alíquotas pela tabela, secas em estufa; uma pequena contraprova fica armazenada, o restante é devolvido e o recipiente é descartado.</div>`}
+      +`<div class="c12 hint">Qtd = nº de espécimes (mudas/plantas). Altura da planta, da base do caule ao ápice, sem o vaso. Sem aferição de massa (alto teor de umidade). Alíquotas pela tabela, secas em estufa; uma pequena contraprova fica armazenada, o restante é devolvido (salvo se marcado “sem devolução”) e o recipiente é descartado.</div>`}
   else if(m.tipo==='resqobj'&&ehComp())desc=`<div class="c12 hint">Resquícios em objeto (exames complementares): texto genérico, sem tipo ou cor do material; cada tubo é uma alíquota de resquícios, sem massa (item 3: “Resquício”).</div>`;
   else if(ehResqObj(m))desc=`<div class="c12 hint">Resquícios em objeto: texto genérico, sem “porção” e sem tipo ou cor do material. Qtd = nº de objetos; Alíq. = nº de alíquotas (vazio = 01); o objeto é devolvido.</div>`+objCamposHTML(m,i);
   else if(m.tipo==='vegetal'){const vt=vegTipo(m),tp=`<div class="c3"><label>Tipo de material vegetal</label><select data-mi="${i}" data-mk="vegTipo" data-rr>${opt(VEG_TIPOS,vt)}</select></div>`,
@@ -2474,7 +2470,8 @@ function itemHTML(m,i){
        <div class="c3" style="align-self:end"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>
        ${uVol(m)==='L'?'<div class="c12 hint">Em litros, use 3 casas decimais: a parte depois da vírgula são os mililitros (ex.: 1,250 = 1 L e 250 mL).</div>':''}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
-   :ehPlanta(m)?`<div class="sec">Massa</div><div class="c12 hint">Planta <i>in natura</i>: sem aferição de massa (alto teor de umidade); quantificada pela contagem e pela altura (item 2).</div>`
+   :ehPlanta(m)?`<div class="sec">Massa</div><div class="c12 hint">Planta <i>in natura</i>: sem aferição de massa (alto teor de umidade); quantificada pela contagem e pela altura (item 2).</div>
+       <div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`
    :ehResqObj(m)?`<div class="sec">Massa</div><div class="c12 hint">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
    :fr&&m.tipoMassa==='Resquício'?`<div class="sec">Massa</div>${tipoM}<div class="c12 hint">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
    :fr?`<div class="sec">Massa (${m.unid==='kg'?'kg':'g'})</div>${tipoM}
@@ -2913,8 +2910,6 @@ F.addEventListener('click',async e=>{
     case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
     case 'ldevmais':case 'ldevtira':{const V=devLinhas();if(b.dataset.act==='ldevmais')V.push('');else V.splice(+b.dataset.j,1);
       devConferir();renderEnc();alterado();if(b.dataset.act==='ldevmais'){const f=$(`[data-ldev="${V.length-1}"]`);if(f)f.focus()}return}
-    case 'semdev':normDev(M[i]);M[i].semDevolucao=!M[i].semDevolucao;break;
-    case 'semdevTodos':{const on=b.checked;M.forEach(m=>{if(ehObj(m)||(semEx(m)&&m.encTodo))return;normDev(m);m.semDevolucao=on});break}
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
     case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
     case 'req':abrirReq();return;
