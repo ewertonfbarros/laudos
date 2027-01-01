@@ -381,7 +381,7 @@ function ligarFrase(v){_frase=!!v;try{v?localStorage.setItem('laudos.frase','1')
 // Nenhum resultado vem marcado (nem ao escolher o tipo do material): quem marca é o perito, e sem marcação há pendência.
 function novoMaterial(){return{id:uid(),tipo:'solido',qtd:1,tonalidade:'esbranquiçada',forma:'pó',estado:'descompactado',constituicao:CONSTIT,
   emb:'trouxa',embCor:'transparente',fech:'nenhum',fechCor:'',trouxa:false,formando:'',esc:{fech:1,formando:1},envMat:'plastico',cigTipo:'cigarro artesanal',tuboId:'',embLivre:'',descLivre:'',lacre:'',
-  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',aliq:[{id:'',massa:''}],exame:'',exameLivre:'',res:{},fotos:[],...(fraseOn()?{visto:{}}:{})}} // m.esc: fechamento e tipo (trouxa, tablete) que o perito ainda não escolheu; até lá não entram no texto e há pendência
+  override:false,textoManual:'',subIdent:'',encComp:false,exAdic:[],massa:'',unid:'g',tipoMassa:'Bruta',semDevolucao:false,massaDev:'',plDev:'',aliq:[{id:'',massa:''}],exame:'',exameLivre:'',res:{},fotos:[],...(fraseOn()?{visto:{}}:{})}} // m.esc: fechamento e tipo (trouxa, tablete) que o perito ainda não escolheu; até lá não entram no texto e há pendência
 function novoCaso(){return{id:uid(),criadoEm:Date.now(),atualizadoEm:Date.now(),numero:'',protocolo:'',autoridade:'',orgao:'',docNumero:'',docData:'',
   recebData:'',recebHora:'',natureza:cfg.natureza,destino:semPara(cfg.destino),bo:'',procTipo:'A.P.F.D.',procNumero:'',infoLivre:'',infos:[{tipo:'',numero:''}],
   investigados:'',vitimas:'Não consta no documento.',protPreliminar:'',lacreSigla:cfg.lacreSigla,materiais:[novoMaterial()],lacreDevolucao:'',lacreEncComp:'',protComp:'',encData:'',encHora:'',
@@ -805,6 +805,8 @@ const resquicio=m=>!ehComp()&&!liqVol(m)&&(m.tipo==='resqobj'||m.tipoMassa==='Re
 const devZero=m=>String(m.massaDev??'').trim()!==''&&parseNum(m.massaDev)===0;
 const semDev=m=>!!m.semDevolucao||devZero(m);
 function normDev(m){if(devZero(m)){m.massaDev='';m.semDevolucao=true}}
+// planta in natura (sem massa de devolução): 'sim', 'nao' ou '' = ainda não informado (pendência). Laudos antigos não têm m.plDev: valem como devolvida
+const plDevDe=m=>semDev(m)?'nao':m.plDev===''?'':'sim';
 const devInvalida=m=>{if(ehComp()||resquicio(m)||semDev(m))return false;const mi=parseNum(m.massa),md=parseNum(m.massaDev);if(isNaN(mi)||isNaN(md))return false;return (m.unid==='kg'||liqVol(m))?md>mi:md>=mi};
 /* Balança: Marte para massas em gramas (automático); Toledo ou AMIRA para quilogramas (o perito escolhe) */
 const ehBalKg=b=>/toledo|amira/i.test(b||'');
@@ -1174,6 +1176,7 @@ function montarLaudo0(c){
   else if(selos.length){ // complementar: cada alíquota é um microselo
     P(justSelo('conforme descrito no item 2.'),{ind:'first'})}
 
+  mats.forEach((m,i)=>{if(ehPlanta(m)&&!(semEx(m)&&m.encTodo)&&!plDevDe(m))W.push(`Material ${L[i]}: informe se há ou não devolução da planta.`)});
   if(plantas.length){ // planta in natura: sem aferição de massa (alto teor de umidade); quantificada pela contagem e pela altura (item 2)
     const pm=plantas.length>1,nE=plantas.reduce((a,l)=>a+Math.max(1,parseInt(mats[L.indexOf(l)].qtd)||1),0);
     P([T(pm?'Os Materiais ':'O Material '),...listaRuns(plantas),T((pm?' não foram submetidos':' não foi submetido')+' à aferição de massa, por se tratar de material vegetal '),It('in natura'),
@@ -1558,6 +1561,7 @@ function marcarPendencias(d){try{
     else if((m=w.match(/^Material (\w+): lacre de entrada/)))mat(m[1],'lacre');
     else if((m=w.match(/^Material (\w+): (?:massa|volume) inicial/)))mat(m[1],'massa');
     else if((m=w.match(/^Material (\w+): (?:informe a (?:massa|volume) de devolução|(?:massa|volume) de devolução)/)))mat(m[1],'massaDev');
+    else if((m=w.match(/^Material (\w+): informe se há ou não devolução/))){const i=idx(m[1]);if(i>=0)sel.add(`#pldev${i}`)}
     else if((m=w.match(/^Material (\w+): \d+ alíquotas para/))){mat(m[1],'nAliq');const i=idx(m[1]);if(i>=0&&telaFrase(M[i]))sel.add(M[i].override?`[data-act="frtodos"][data-mi="${i}"]`:`#fra${i}`)}
     else if((m=w.match(/^Material (\w+): marque o resultado/))){const i=idx(m[1]);if(i>=0)sel.add(`[data-item="${i}"] .chips${fraseOn()?':not(.div-al .chips)':''}`)} // sem contar os exames adicionais
     else if((m=w.match(/^Material (\w+): confira a descrição sugerida/))){const i=idx(m[1]);if(i>=0)(usaFrase(caso.materiais[i])?[...new Set(faltaVer(caso.materiais[i]).map(k=>{if(!FR_E2.test(k))return'#fra'+i;const [e,,pre]=frE(caso.materiais[i],k),j=e2Niv(pre);return(j&&!emb2De(e)?'#fr2f':'#fr2')+i+(j?'-'+j:'')}))]:faltaVer(caso.materiais[i]).map(k=>`[data-mi="${i}"][data-mk="${k}"]`)).forEach(x=>sel.add(x))}
@@ -2414,7 +2418,7 @@ function itemHTML(m,i){
       +`<div class="c3"><label>Folíolos por folha: de</label><input data-mi="${i}" data-mk="plFolMin" value="${esc(m.plFolMin||'5')}" inputmode="numeric"></div><div class="c3"><label>a</label><input data-mi="${i}" data-mk="plFolMax" value="${esc(m.plFolMax||'7')}" inputmode="numeric"></div>`
       +(n>1?`<div class="c3"><label>Altura da menor (cm)</label><input data-mi="${i}" data-mk="plAltMin" value="${esc(m.plAltMin||'')}" inputmode="decimal"></div><div class="c3"><label>Altura da maior (cm)</label><input data-mi="${i}" data-mk="plAltMax" value="${esc(m.plAltMax||'')}" inputmode="decimal"></div>`
         :`<div class="c3"><label>Altura (cm)</label><input data-mi="${i}" data-mk="plAltMin" value="${esc(m.plAltMin||'')}" inputmode="decimal"></div>`)
-      +`<div class="c12 hint">Qtd = nº de espécimes (mudas/plantas). Altura da planta, da base do caule ao ápice, sem o vaso. Sem aferição de massa (alto teor de umidade). Alíquotas pela tabela, secas em estufa; uma pequena contraprova fica armazenada, o restante é devolvido (salvo se marcado “sem devolução”) e o recipiente é descartado.</div>`}
+      +`<div class="c12 hint">Qtd = nº de espécimes (mudas/plantas). Altura da planta, da base do caule ao ápice, sem o vaso. Sem aferição de massa (alto teor de umidade). Alíquotas pela tabela, secas em estufa; uma pequena contraprova fica armazenada, o restante é devolvido (salvo se marcado “Sem devolução”) e o recipiente é descartado.</div>`}
   else if(m.tipo==='resqobj'&&ehComp())desc=`<div class="c12 hint">Resquícios em objeto (exames complementares): texto genérico, sem tipo ou cor do material; cada tubo é uma alíquota de resquícios, sem massa (item 3: “Resquício”).</div>`;
   else if(ehResqObj(m))desc=`<div class="c12 hint">Resquícios em objeto: texto genérico, sem “porção” e sem tipo ou cor do material. Qtd = nº de objetos; Alíq. = nº de alíquotas (vazio = 01); o objeto é devolvido.</div>`+objCamposHTML(m,i);
   else if(m.tipo==='vegetal'){const vt=vegTipo(m),tp=`<div class="c3"><label>Tipo de material vegetal</label><select data-mi="${i}" data-mk="vegTipo" data-rr>${opt(VEG_TIPOS,vt)}</select></div>`,
@@ -2471,7 +2475,7 @@ function itemHTML(m,i){
        ${uVol(m)==='L'?'<div class="c12 hint">Em litros, use 3 casas decimais: a parte depois da vírgula são os mililitros (ex.: 1,250 = 1 L e 250 mL).</div>':''}
        <div class="c12 hint" id="mx${i}">${massaHint(m)}</div>`
    :ehPlanta(m)?`<div class="sec">Massa</div><div class="c12 hint">Planta <i>in natura</i>: sem aferição de massa (alto teor de umidade); quantificada pela contagem e pela altura (item 2).</div>
-       <div class="c12"><label class="chk"><input type="checkbox" data-mi="${i}" data-mk="semDevolucao" data-rr ${m.semDevolucao?'checked':''}> sem devolução</label></div>`
+       <div class="c12"><label>Devolução</label><div class="fr-ops pldev" id="pldev${i}">${[['sim','Com devolução'],['nao','Sem devolução']].map(([v,x])=>`<button class="sm${plDevDe(m)===v?' on':''}" data-act="frmassa" data-mi="${i}" data-k="plDev" data-v="${v}">${x}</button>`).join('')}</div></div>`
    :ehResqObj(m)?`<div class="sec">Massa</div><div class="c12 hint">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
    :fr&&m.tipoMassa==='Resquício'?`<div class="sec">Massa</div>${tipoM}<div class="c12 hint">Resquício: não há massa inicial nem devolução; a contraprova fica armazenada.</div>`
    :fr?`<div class="sec">Massa (${m.unid==='kg'?'kg':'g'})</div>${tipoM}
@@ -2643,7 +2647,7 @@ function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não pa
   if(ehSelo(m)){m.massa='';m.massaDev='';m.unid='g';m.tipoMassa='';m.nAliq='';if(m.seloFormato===undefined)m.seloFormato='quadrangular';
     m.exame='';m.res={};m.prelim={}; // ao marcar LSD no plantão, o resultado entra como preliminar (PRELIM_AUTO)
     if(['trouxa','tubo','cigarro','fita','frasco','garrafa','pote','recipiente'].includes(m.emb)){m.emb='plast';m.embCor='transparente';m.fech='nenhum';m.esc={...m.esc,fech:1}}return}
-  if(m.tipo==='planta'){m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.tipoMassa='';m.override=false;m.exame='';m.res={};m.prelim={};
+  if(m.tipo==='planta'){m.massa='';m.massaDev='';m.semDevolucao=false;m.plDev='';m.unid='g';m.tipoMassa='';m.override=false;m.exame='';m.res={};m.prelim={};
     if(!m.plRaiz)m.plRaiz='sim';if(m.plRecip===undefined)m.plRecip='vaso';if(!m.plRecipMat)m.plRecipMat='plástico';if(!m.plFolMin)m.plFolMin='5';if(!m.plFolMax)m.plFolMax='7';
     if(['trouxa','tubo','cigarro','fita','frasco','garrafa','pote','recipiente','blister','semtampa','ziplock','plast','saco'].includes(m.emb))m.emb='nenhuma';return}
   if(m.tipo==='resqobj'){m.tipoMassa='Resquício';m.massa='';m.massaDev='';m.semDevolucao=false;m.unid='g';m.override=false;m.nAliq='';
@@ -2790,7 +2794,8 @@ function onEdit(e){
     if(k==='emb2Outro'&&!frUI(m).gen){m.emb2Gen=v.trim()?generoDe(v):'f';const g=$(`[data-mi="${i}"][data-mk="emb2Gen"]`);if(g)g.value=m.emb2Gen}
     if(k==='objFem')frUI(m).gen2=1;
     if(k==='objOutro'&&usaFrase(m)&&!frUI(m).gen2){m.objFem=v.trim()?generoDe(v):'f';const g=$(`[data-mi="${i}"][data-mk="objFem"]`);if(g)g.value=m.objFem}
-    if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev=''}
+    if(k==='encTodo'&&v){m.semDevolucao=true;m.massaDev='';if(ehPlanta(m))m.plDev='nao'}
+    if(k==='plDev')m.semDevolucao=v==='nao';
     if(k==='resqChk'){delete m.resqChk;m.tipoMassa=v?'Resquício':massaPadrao();if(v&&!m.resqSup)m.resqSup='emb';if(v&&!m.objQtd)m.objQtd=1}
     if(k==='resqSup'&&v==='obj'&&!OBJETOS.some(x=>x[0]===m.objNome)&&!String(m.objOutro||'').trim()){m.objNome=m.tipo==='vegetal'?'deschavador':'balanca';m.objQtd=m.objQtd||1}
     if(k==='tipo'&&e.type==='change'){aoMudarTipo(m);if(virouMescl){m.vegTipo='mescl';aoMudarVegTipo(m)}}
@@ -2874,7 +2879,7 @@ F.addEventListener('click',async e=>{
     case 'frvolta':frUI(M[i]).todos=false;renderItens();return;
     case 'abriritem':abrirItem(i);atualizarPreview();return;
     case 'add':{const n=novoMaterial();if(ehComp())n.tipoMassa='Líquida';M.push(n)}itemAtivo=M.length-1;break;
-    case 'dupitem':{e2Fixar();const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));
+    case 'dupitem':{e2Fixar();const n=clone(M[i]);n.id=uid();n.fotos=[];n.massa='';n.massaDev='';n.plDev='';n.aliq=aliqsDe(n).map(()=>({id:'',massa:''}));
       if(n.visto&&ehComp()){delete n.visto.aliqId;delete n.visto.aliqUn} // os tubos da cópia estão em branco
       if(n.override){n.override=false;n.textoManual='';if(n.visto)n.visto={}} // o texto editado à mão não vai junto: a cópia volta a seguir os campos
       M.splice(i+1,0,n);itemAtivo=i+1;break}

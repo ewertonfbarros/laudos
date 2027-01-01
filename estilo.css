@@ -139,6 +139,7 @@ dialog::backdrop{background:#0006}
 .filled{background:#ecfdf3!important;transition:background 1.5s}
 .falta{background:#fff7d6!important;border-color:#e0a800!important}
 .balb{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.balb button{flex:1 1 auto;padding:4px 6px}.balb.falta{background:none!important}.balb.falta button{background:#fff7d6;border-color:#e0a800}
+.pldev.falta{background:none!important}.pldev.falta button{background:#fff7d6;border-color:#e0a800}
 .chips.falta{border:1px solid #e0a800;border-radius:8px;padding:4px}
 .duv{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 2px;font-size:12px;color:#7a5b00}.duv span{flex:0 1 auto}.duv-r{background:#fff7d6;border:1px solid #e0a800;border-radius:6px;padding:0 5px;color:#7a5b00;font-size:12px}
 .massa-erro{background:#fdecec!important;border-color:#c0262d!important}

@@ -91,7 +91,7 @@ function limparDadosDoCaso(n,mesmaReq){
   limpar(['lacreDevolucao','lacreEncComp','numAno','protAno','subsInfo']);
   if(!mesmaReq)limpar(['docNumero','docData','docSemNum','recebData','recebHora','bo','procTipo','procNumero','infoLivre','infos','investigados','vitimas','protPreliminar','protComp','ppAno','pcAno']);
   n.fotosLacre=[];n.fotosEmb2=[];
-  (n.materiais||[]).forEach(m=>{m.fotos=[];m.lacre='';delete m.fitaLacre;delete m.lacreIgual;m.tuboId='';(m.embs||[]).forEach(e=>{e.tuboId=''});m.massa='';m.massaDev='';if(!m.encTodo)m.semDevolucao=false;
+  (n.materiais||[]).forEach(m=>{m.fotos=[];m.lacre='';delete m.fitaLacre;delete m.lacreIgual;m.tuboId='';(m.embs||[]).forEach(e=>{e.tuboId=''});m.massa='';m.massaDev='';if(!m.encTodo){m.semDevolucao=false;m.plDev=''}
     m.override=false;m.textoManual='';if(Array.isArray(m.aliq))m.aliq=m.aliq.map(a=>({...a,id:'',massa:''}))});
 }
 function perguntarDuplicar(){
