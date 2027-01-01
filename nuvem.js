@@ -32,7 +32,10 @@ window.Nuvem = (() => {
   const EST0 = { ligado: false, email: '', gestor: false, pend: {}, exc: {}, rest: {}, leituras: [], ultimoEnvio: 0, precisaLogin: false, cursor: 0, faltaReceber: 0, chave: '', chaveOk: false };
   let est = JSON.parse(JSON.stringify(EST0));
   let lido = false; // estado do aparelho já lido: até lá o lembrete de backup não aparece (evitava piscar ao abrir o app)
-  const INTERVALO = 2 * 60000;   // com o app aberto e visível, procura novidades a cada 2 minutos
+  const INTERVALO = 2 * 60000;   // com o app aberto e visível, sincronização completa a cada 2 minutos
+  const RAPIDO = 15000, EM_USO = 10 * 60000; // em uso (toque, mouse ou teclado nos últimos 10 minutos): procura laudos novos a cada 15 segundos
+  let ultimaCompleta = 0, ultimaProcura = 0, ultimoUso = Date.now();
+  ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus'].forEach(t => addEventListener(t, () => { ultimoUso = Date.now(); }, { capture: true, passive: true }));
   let ultimaDigitacao = 0;       // não troca o laudo aberto enquanto o perito digita
   addEventListener('input', e => { if (e.target.closest && e.target.closest('#form')) ultimaDigitacao = Date.now(); }, true);
   let con = null;          // conexão aberta: {fonte, origem, el (iframe) ou janela, aberta}
@@ -112,9 +115,12 @@ window.Nuvem = (() => {
     abrindo = a; a.p.catch(() => {});
     return a.p;
   }
-  // iPhone/iPad (e navegadores que bloqueiam a moldura): depois da 1ª falha nesta abertura do app,
-  // não tenta mais a moldura; o perito toca em "Entrar no Google" e a janela fica aberta enquanto o app está aberto.
+  // iPhone/iPad: depois da 1ª falha nesta abertura do app, não tenta mais a moldura; o perito toca em "Entrar no Google"
+  // e a janela fica aberta enquanto o app está aberto.
+  // Computador e Android: a moldura também falha quando o login do Google venceu no navegador ou o Google demorou. O app tenta
+  // de novo ao voltar para a tela (ex.: depois de abrir o Drive, que renova o login) e a cada sincronização completa.
   let molduraFalhou = false;
+  let outraTentativa = false;
   // app instalado pelo ícone da tela inicial (iPhone): a janela do Google abre por cima do app
   const instalado = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   const janelaAberta = () => !!(con && con.modo === 'janela' && !con.el.closed);
@@ -161,8 +167,8 @@ window.Nuvem = (() => {
   async function chamar(acao, dados) {
     if (!pronto()) throw new Error(ABA_PARADA); // outra aba assumiu: esta não envia nem recebe mais
     if (comChave() && ACOES_CHAVE.includes(acao)) return chamarChave(acao, dados);
-    if (molduraFalhou && !(con && con.modo === 'janela' && !con.el.closed)) throw new Error('Entre com a janela do Google');
-    const c = await conectar('moldura').catch(e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
+    if (molduraFalhou && !temCon()) { if (!outraTentativa) throw new Error('Entre com a janela do Google'); outraTentativa = false; }
+    const c = await conectar('moldura').then(c => { if (c.modo === 'moldura') molduraFalhou = false; return c; }, e => { if (/não deixou conectar/.test(e.message)) molduraFalhou = true; throw e; });
     if (c.modo === 'janela' && c.el.closed) { con = null; throw new Error(JANELA_FECHADA); }
     const r = await new Promise((ok, falha) => {
       const id = ++nPedido;
@@ -225,22 +231,28 @@ window.Nuvem = (() => {
     await trocarSrc(copia, async v => { if (v.startsWith(REF)) faltam++; if (!v.startsWith('data:image/')) return; const h = await hash(v); fotos[h] = v; return REF + h; });
     return { copia, fotos, faltam };
   }
+  // Até 3 pedidos ao mesmo tempo. Se algum falhar, não começa outros, espera os que já saíram e devolve o erro.
+  async function emParalelo(lista, f) {
+    const fila = [...lista]; let erro = null;
+    await Promise.all([0, 1, 2].map(async () => { while (fila.length && !erro) try { await f(fila.shift()); } catch (e) { erro = erro || e; } }));
+    if (erro) throw erro;
+  }
   async function enviarFotos(fotos) {
     const hs = Object.keys(fotos); if (!hs.length) return;
     const r = await chamarR('fotosFaltando', { hashes: hs });
-    for (const h of r.faltando || []) await enviarGrande('fotoSalvar', { hash: h }, 'dados', fotos[h], h);
+    await emParalelo(r.faltando || [], h => enviarGrande('fotoSalvar', { hash: h }, 'dados', fotos[h], h));
   }
   async function comFotos(c, local, dono) { // laudo recebido: põe as fotos de volta (reaproveita as que já estão no aparelho)
     const daqui = {}, usadas = {}, faltam = new Set(); // usadas: vieram deste aparelho; faltam: o Drive não achou (a referência continua no laudo)
     if (local) await trocarSrc(JSON.parse(JSON.stringify(local)), async v => { if (v.startsWith('data:image/')) daqui[await hash(v)] = v; });
+    const baixar = new Set(), vindas = {};
+    await trocarSrc(c, async v => { if (v.startsWith(REF) && !daqui[v.slice(REF.length)]) baixar.add(v.slice(REF.length)); });
+    await emParalelo(baixar, async h => { const r = await chamar('fotoLer', { hash: h, dono }); if (r && r.dados) vindas[h] = r.dados; else faltam.add(h); });
     await trocarSrc(c, async v => {
       if (!v.startsWith(REF)) return;
       const h = v.slice(REF.length);
       if (daqui[h]) return (usadas[h] = daqui[h]);
-      if (faltam.has(h)) return;
-      const r = await chamar('fotoLer', { hash: h, dono });
-      if (!r || !r.dados) { faltam.add(h); return; }
-      return (daqui[h] = r.dados);
+      return vindas[h];
     });
     return { usadas, faltam: [...faltam].sort() };
   }
@@ -438,12 +450,13 @@ window.Nuvem = (() => {
     }
     if (n) { await salvarEst(); setStatus(`Drive da instituição: ${n} laudo(s) deste aparelho ainda não estavam no Drive. Enviando…`); if (typeof renderLista === 'function') renderLista(); }
   }
-  function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(enviar, ms); }
+  function agendar(ms) { clearTimeout(timer); if (est.ligado) timer = setTimeout(() => enviar(document.hidden), ms); } // app em segundo plano: só envia, não recebe
   async function enviar(soEnvio) {
     if (!est.ligado || enviando || !pronto()) return;
     if (loteAtivo && Date.now() - loteAtivo < 30 * 60000 && janelaAberta()) return; // a janela do Google está enviando o lote
     if (soEnvio && !qtdEnviar() && !est.pessoalPend) return;
     if (!navigator.onLine) { if (qtdEnviar()) setStatus(situacao()); return; }
+    if (!soEnvio) { ultimaCompleta = ultimaProcura = Date.now(); outraTentativa = !IOS; }
     enviando = true; let n = 0, recebidos = 0, falhou = null, seguidas = 0, duasVersoes = false; const conflitos = [];
     try {
       if (!soEnvio) await carimbarAntigos();
@@ -498,9 +511,10 @@ window.Nuvem = (() => {
       if (semLogin()) est.precisaLogin = true; // enviado com a chave; receber só com o login (botão "Receber do Drive")
       else {
         if (est.pessoalPend) { await enviarPessoais(); est.pessoalPend = false; await salvarEst(); }
+        if (!soEnvio) recebidos = await receber(); // os laudos primeiro: é o que o perito está esperando ver
         if (!soEnvio) await receberPessoais();
         if (!soEnvio) await receberCatalogo();
-        if (!soEnvio) { recebidos = await receber(); await buscarFotosFaltando(); }
+        if (!soEnvio) await buscarFotosFaltando();
         await enviarLeituras().catch(() => {}); // não deu: fica guardado para o próximo envio
         if (!soEnvio) await conferirGestor().catch(() => {}); // não deu: pergunta de novo no próximo envio
         if (!soEnvio && est.gestor) await contarPedidos();
@@ -529,8 +543,19 @@ window.Nuvem = (() => {
       if (con && con.modo === 'janela' && !qtdPend() && !docsNaFila && !molduraFalhou) fechar(); // a janela de login só fica aberta enquanto precisa
       atualizarCfg(); atualizarBotao();
       if (typeof renderLembreteBackup === 'function') renderLembreteBackup(); // laudo há mais de 1 hora sem ir para o Drive
-      if (qtdEnviar() && !ultimoErro) agendar(3000);
+      if (qtdEnviar() && !ultimoErro) agendar(document.hidden ? 0 : 3000);
     }
+  }
+  /* Entre uma sincronização completa e outra, com o app em uso: um só pedido ao Drive, para o laudo alterado em outro
+     aparelho aparecer logo aqui. Só com a conexão já aberta; erro aqui fica para a sincronização completa. */
+  async function procurar() {
+    if (!est.ligado || enviando || document.hidden || !pronto() || !navigator.onLine || IOS || !temCon() || ultimoErro || est.precisaLogin || est.semAcesso) return;
+    ultimaProcura = Date.now(); enviando = true;
+    try {
+      const n = await receber(60000);
+      if (n) { est.ultimoEnvio = Date.now(); await salvarEst(); setStatus(`${situacao()} ${n} laudo(s) atualizado(s) de outro aparelho.`); }
+    } catch (e) {}
+    finally { enviando = false; if (qtdEnviar()) agendar(document.hidden ? 0 : 1000); } // alteração feita aqui durante a procura
   }
 
   // o mesmo laudo foi alterado em dois aparelhos: vale o mais novo; a versão deste aparelho fica guardada no Drive (versoes)
@@ -635,12 +660,13 @@ window.Nuvem = (() => {
 
   /* A listagem pede o que mudou desde a última vez com 15 min de folga: o servidor marca a hora antes de terminar de gravar
      (fotos e cópias no Drive levam segundos), então um laudo gravado durante a listagem anterior podia ficar de fora para sempre.
-     O que vier repetido é ignorado (mesma versão já guardada aqui). */
-  const desdeCom = c => Math.max(0, (Number(c) || 0) - 15 * 60000);
+     O que vier repetido é ignorado (mesma versão já guardada aqui). A procura rápida usa 1 minuto: a completa, a cada
+     2 minutos, continua com os 15. */
+  const desdeCom = (c, folga) => Math.max(0, (Number(c) || 0) - (folga || 15 * 60000));
 
   /* Traz o que mudou no Drive desde a última vez (laudos do próprio perito, salvos em outro aparelho). */
-  async function receber() {
-    const r = await chamar('listar', { desde: desdeCom(est.cursor) });
+  async function receber(folga) {
+    const r = await chamar('listar', { desde: desdeCom(est.cursor, folga) });
     let n = 0, mudouLista = false, mudouAberto = false, adiar = false, erro = null;
     // A lista é gravada a cada laudo recebido: no iPhone a janela do Google (ou o app) pode ser fechada no meio, e o que já chegou fica salvo.
     const naLista = async c => { const e = entradaIndice(c), i = indice.findIndex(x => x.id === c.id); if (i >= 0) indice[i] = e; else indice.unshift(e); await DB.set('indice', indice); mudouLista = true; };
@@ -725,7 +751,7 @@ window.Nuvem = (() => {
   function salvo(c) { // laudo gravado neste aparelho
     if (!est.ligado || !c || !c.id || deOutro(c)) return;
     est.pend[c.id] = Date.now(); delete est.exc[c.id]; // desde quando aguarda envio (lembrete de backup)
-    salvarEst(); agendar(5000);
+    salvarEst(); agendar(document.hidden ? 0 : 3000);
   }
   function excluidos(ids) {
     ids.forEach(id => { delete restEst()[id]; });
@@ -1522,8 +1548,16 @@ window.Nuvem = (() => {
     setTimeout(() => { setStatus(situacao()); enviar(); }, 1500);
   })();
   addEventListener('online', () => agendar(2000));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(1500); }); // voltou ao app: procura novidades
-  setInterval(() => { if (est.ligado && !enviando && !document.hidden) enviar(); }, INTERVALO);
+  // voltou ao app: procura novidades; saiu do app (ou bloqueou a tela): envia já o que falta, antes de o celular pausar o app
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) agendar(300); else if (qtdEnviar()) agendar(0); });
+  // janela do app ao lado de outra: voltar a ela não muda a visibilidade, só o foco
+  addEventListener('focus', () => { if (est.ligado && !enviando && (ultimoErro || est.precisaLogin)) agendar(300); });
+  setInterval(() => {
+    if (!est.ligado || enviando || document.hidden) return;
+    const t = Date.now();
+    if (t - ultimaCompleta >= INTERVALO) enviar();
+    else if (t - ultimoUso < EM_USO && t - ultimaProcura >= RAPIDO) procurar();
+  }, 3000);
   setInterval(() => { if (est.ligado && qtdPend() && typeof renderLembreteBackup === 'function') renderLembreteBackup(); }, 5 * 60000); // sem internet também: avisa quando passar de 1 hora
 
   return { statusLaudo, pendDesde, salvo, restaurado, excluidos, documento, configSalva, renderCfg, enviar, situacao, abrirEquipe, get estado() { return est; }, get lido() { return lido; } };

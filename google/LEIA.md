@@ -52,6 +52,9 @@ Configurações → **Conta institucional (Google do Estado)** → **Ligar e ent
 
 Com a conta ligada em mais de um aparelho, os laudos do mesmo perito aparecem em todos.
 - O app procura novidades ao abrir, ao voltar para a tela do app, quando a internet volta e a cada 2 minutos.
+  No computador e no Android, com o app em uso (toque, mouse ou teclado nos últimos 10 minutos), também a cada 15 segundos.
+- O envio sai 3 segundos depois da última alteração, ou na hora em que o perito sai do app ou bloqueia a tela.
+- Se a conexão automática com o Google falhar (login vencido no navegador), o app tenta de novo ao voltar para a tela e a cada 2 minutos.
 - Primeiro envia o que mudou no aparelho; depois traz o que mudou em outro aparelho.
 - Vale a versão mais nova; a que perde fica guardada no Drive (pasta `versoes`).
 - O laudo aberto não é trocado enquanto o perito digita (espera 15 segundos sem digitação).
