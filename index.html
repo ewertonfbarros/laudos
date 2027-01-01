@@ -3025,9 +3025,10 @@ let filtroTipo=''; // '' = todos; 'padrao' ou 'complementar'
 function laudosVisiveis(){const q=normBusca($('#busca').value).trim();
   return ordemLaudos().filter(x=>(!filtroTipo||(x.modo||'padrao')===filtroTipo)&&(!q||casaBusca(x,q)))}
 function renderLista(){
-  const arr=laudosVisiveis();
+  // laudo novo aberto e ainda não gravado: aparece no topo, sem data-id (não entra na seleção de vários)
+  const arr=laudosVisiveis(),novo=!selecao&&caso&&!indice.some(x=>x.id===caso.id)?'<div class="it on" data-novo title="Laudo aberto agora"><b>Laudo novo</b><span>Será salvo quando você preencher algo</span></div>':'';
   $('#lista').classList.toggle('selecting',!!selecao);
-  $('#lista').innerHTML=arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${esc(x.id)}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}${deOutroPerito(x)?` · <em class="gerado alt" title="Só o autor gera o Word/PDF; não vai para o seu Drive">Laudo de ${esc(x.perito)}</em>`:''}${seloNuvem(x.id)}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>';
+  $('#lista').innerHTML=novo+(arr.map(x=>`<div class="it ${!selecao&&caso&&x.id===caso.id?'on':''} ${selecao&&selecao.has(x.id)?'sel':''}" data-id="${esc(x.id)}" title="Toque para abrir · toque longo (ou clique direito) para selecionar vários"><i class="ck">✓</i><b>${esc(rotuloLaudo(x))}</b><span>${esc((x.investigados||'').slice(0,40))}${x.investigados?' · ':''}${new Date(dataLaudo(x)).toLocaleDateString('pt-BR')}${x.geradoEm?` · <em class="gerado ${x.alteradoAposGerar?'alt':''}" title="${x.alteradoAposGerar?'Alterado depois de gerado: gere de novo':'Word/PDF gerado'}">${x.alteradoAposGerar?'⚠':'✓'} Gerado ${new Date(x.geradoEm).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</em>`:''}${deOutroPerito(x)?` · <em class="gerado alt" title="Só o autor gera o Word/PDF; não vai para o seu Drive">Laudo de ${esc(x.perito)}</em>`:''}${seloNuvem(x.id)}</span></div>`).join('')||'<div class="hint" style="padding:10px">Nenhum laudo salvo.</div>');
   renderSelBar();renderLembreteBackup();
 }
 // conta institucional ligada: mostra se o laudo já está no Drive da instituição ou ainda aguarda envio
@@ -3043,8 +3044,9 @@ function entrarSelecao(id){if(!selecao)selecao=new Set();selecao.add(id);try{nav
 function alternarSelecao(id){if(selecao.has(id))selecao.delete(id);else selecao.add(id);renderLista()}
 function sairSelecao(){selecao=null;renderLista()}
 $('#busca').addEventListener('input',renderLista);
-$('#filtroTipo').addEventListener('click',e=>{const b=e.target.closest('[data-ft]');if(!b)return;filtroTipo=b.dataset.ft;
-  $('#filtroTipo').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));renderLista()});
+function marcarFiltro(ft){filtroTipo=ft;$('#filtroTipo').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.ft===ft))}
+function limparFiltros(){$('#busca').value='';marcarFiltro('')} // laudo novo: uma busca ou filtro antigo o esconderia depois de salvo
+$('#filtroTipo').addEventListener('click',e=>{const b=e.target.closest('[data-ft]');if(!b)return;marcarFiltro(b.dataset.ft);renderLista()});
 // Toque abre o laudo; toque longo (ou clique direito) entra no modo de seleção de vários laudos
 let toqueLongo=null;
 $('#lista').addEventListener('pointerdown',e=>{const it=e.target.closest('[data-id]');toqueLongo=null;if(!it||e.button>0)return;
@@ -3055,13 +3057,14 @@ $('#lista').addEventListener('pointermove',e=>{const t=toqueLongo;if(t&&!t.feito
 $('#lista').addEventListener('contextmenu',e=>{const it=e.target.closest('[data-id]');if(!it)return;e.preventDefault();const t=toqueLongo;
   if(t){clearTimeout(t.h);if(t.feito)return;t.feito=true} // no Android o toque longo também dispara o menu de contexto
   if(selecao&&!t)alternarSelecao(it.dataset.id);else if(!selecao||!selecao.has(it.dataset.id))entrarSelecao(it.dataset.id)});
-$('#lista').addEventListener('click',async e=>{const it=e.target.closest('[data-id]');if(!it)return;
+$('#lista').addEventListener('click',async e=>{if(e.target.closest('[data-novo]')){if(document.body.dataset.view==='lista')mudarVista('form');return}
+  const it=e.target.closest('[data-id]');if(!it)return;
   if(toqueLongo&&toqueLongo.feito){toqueLongo=null;return} // fim do toque longo: não abre nem desmarca
   if(selecao){alternarSelecao(it.dataset.id);return}
   const outro=it.dataset.id!==caso.id;if(outro)await abrirCaso(it.dataset.id);if(document.body.dataset.view==='lista')mudarVista('form');
   if(outro){$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}}); // outro laudo abre no topo da aba Editar
 async function abrirCaso(id){await gravarPendente();const c=semGravar.get(id)||await DB.get('caso:'+id);if(!c){alert('Laudo não encontrado.');return}caso=c;itemAtivo=0;await DB.set('atual',id);renderForm();renderLista();atualizarPreviewAgora()}
-$('#bNovo').onclick=()=>{gravarPendente();window.limparReq?.();caso=novoCaso();caso._vazio=true;itemAtivo=0;renderForm();renderLista();atualizarPreviewAgora();setStatus('Laudo novo: será salvo quando você preencher algo.');if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
+$('#bNovo').onclick=()=>{gravarPendente();window.limparReq?.();caso=novoCaso();caso._vazio=true;itemAtivo=0;limparFiltros();renderForm();renderLista();$('#lista').scrollTop=0;atualizarPreviewAgora();setStatus('Laudo novo: será salvo quando você preencher algo.');if(document.body.dataset.view==='lista')mudarVista('form');$('#form').scrollTop=0;requestAnimationFrame(()=>{$('#form').scrollTop=0})}; // novo laudo sempre começa do topo (nº do laudo, protocolo)
 
 
 /* ================= Onde salvar Word/PDF e backup =================
