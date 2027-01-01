@@ -103,18 +103,26 @@ function melhorarFoto(cv){
   g.putImageData(img,0,0);return c}
 const qualidadeOCR=d=>{const pal=(d.text||'').match(/[A-Za-zÀ-ú]{4,}/g)||[];return(d.confidence||0)*Math.min(1,pal.length/25)};
 async function ocrFoto(file,pal=[]){
-  let cv=await abrirFoto(file);
+  const foto=await abrirFoto(file);let cv=foto;
   // 1) lê a página como está (o caso comum); só testa rotações se a leitura sair ruim
   progReq('Lendo a página…');let d=await ocrDados(cv,true);
   const palavrasDoc=x=>/ESTADO\s+DE\s+MATO\s+GROSSO|POL[ÍI]CIA|REQUISI[ÇC][ÃA]O|Delegad|COMANDO|Per[íi]cia/i.test(x.text||'');
   // 1b) leitura ruim: tenta de novo com a foto "limpa" (folha recortada, ampliada, fundo e marca d'água clareados) e fica com a melhor
-  if(qualidadeOCR(d)<60){try{progReq('Leitura fraca: melhorando a imagem e lendo de novo…');const cv2=melhorarFoto(cv);const d2=await ocrDados(cv2,true);
-    if(qualidadeOCR(d2)>qualidadeOCR(d)||(palavrasDoc(d2)&&!palavrasDoc(d))){cv=cv2;d=d2}}catch(e){console.warn(e)}}
+  const melhorar=async()=>{if(qualidadeOCR(d)<60)try{progReq('Leitura fraca: melhorando a imagem e lendo de novo…');const cv2=melhorarFoto(cv);const d2=await ocrDados(cv2,true);
+    if(qualidadeOCR(d2)>qualidadeOCR(d)||(palavrasDoc(d2)&&!palavrasDoc(d))){cv=cv2;d=d2}}catch(e){console.warn(e)}};
+  await melhorar();
   const emPe=palavrasDoc(d); // palavras do documento legíveis = foto em pé
   if(qualidadeOCR(d)<55&&!emPe){const peq=reduzir(cv,1400);let melhor={ang:0,q:qualidadeOCR(await ocrDados(peq))};
     for(const ang of [90,270,180]){progReq(`Foto parece girada: testando ${ang}°…`);const q=qualidadeOCR(await ocrDados(girar(peq,ang)));if(q>melhor.q)melhor={ang,q};if(melhor.q>=60)break}
-    if(melhor.ang){cv=girar(cv,melhor.ang);progReq('Lendo a página…');d=await ocrDados(cv,true)}}
+    // gira a foto original: a versão "limpa" da foto deitada pode ter perdido a parte da folha que está na sombra
+    if(melhor.ang){cv=girar(foto,melhor.ang);progReq('Lendo a página…');d=await ocrDados(cv,true);await melhorar()}}
   let txt=limparOCR(d.text||'');pal.push(...palavrasOCR(d));
+  // 1c) requisição da PJC sem a linha da unidade: o OCR pulou o cabeçalho pequeno entre "POLÍCIA JUDICIÁRIA CIVIL" e o título; relê só essa faixa, ampliada e sem os brasões das laterais
+  try{const ls=(d.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[])),a=ls.find(l=>/POL[ÍI]CIA\s+JUDICI[ÁA]RIA\s+CIVIL/i.test(l.text||'')),b=a&&ls.find(l=>l.bbox.y0>a.bbox.y0&&/REQUISI[ÇC][ÃA]O\s+DE\s+PER[ÍI]CIA/i.test(l.text||''));
+    if(b&&!unidadePJC(txt.split('\n'))){progReq('Relendo o cabeçalho…');const h=a.bbox.y1-a.bbox.y0,fx=recortarFaixa(cv,a.bbox.y0-h*0.3,b.bbox.y1+h*0.2);
+      for(const m of [0.2,0.25]){const c=document.createElement('canvas');c.width=Math.round(fx.width*(1-2*m));c.height=fx.height;c.getContext('2d').drawImage(fx,-Math.round(fx.width*m),0); // margem cortada de cada lado
+        const dc=await ocrDados(c,true),u=unidadePJC(limparOCR(dc.text||'').split('\n'));
+        if(u){pal.push(...palavrasOCR(dc));txt=txt.replace(/^.*POL[ÍI]CIA\s+JUDICI[ÁA]RIA\s+CIVIL.*$/im,l=>l+'\n'+u);break}}}}catch(e){console.warn(e)}
   // 2) 2ª leitura do bloco de assinatura (ampliada, sem a tinta da assinatura/carimbo) — só quando necessária
   try{const linhas=[];(d.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>linhas.push(l))));
     const cargo=linhas.filter(l=>ehCargo(l.text||'')).pop();
@@ -334,7 +342,7 @@ function datasDaLinha(l){const out=[];
   while((m=nu.exec(l))){const dia=+digOCR(m[1]),mes=+digOCR(m[2]);let ano=+digOCR(m[3]);if(ano<100)ano+=2000;if(dia>=1&&dia<=31&&mes>=1&&mes<=12&&ano>=2000&&ano<=2100)out.push(`${ano}-${pad2(mes)}-${pad2(dia)}`)}
   return out}
 function dataDoDoc(t){
-  const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE);const hoje=new Date();const lim=`${hoje.getFullYear()+1}-12-31`;
+  const L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE&&!/\bNascimento\s*:/i.test(l));const hoje=new Date();const lim=`${hoje.getFullYear()+1}-12-31`;
   const valida=d=>d&&d<=lim;
   // a) linha "Cidade/UF, dd de mês de aaaa" (ou "Cidade-UF") em qualquer lugar, preferindo a última
   for(let i=L.length-1;i>=0;i--){if(/[A-Za-zÀ-ú]\s*[\/\-–]\s*[A-Z]{2}\s*[,.]?\s*(?:em\s+)?\d|,\s*(?:em\s+)?[0-9OIl]{1,2}\s*[º°]?\s*d\s*[eo]\s+[a-zç]{4}/i.test(L[i])){const d=datasDaLinha(L[i]).find(valida);if(d)return d}}
@@ -410,10 +418,12 @@ function autoridadePM(L){
 function parsePM(t){
   const r={},av=[],L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE),um=L.join(' ');let m;
   const muni=x=>(cfg.municipios||[]).find(c=>semAcento(c)===semAcento(x));
+  const muniQuase=x=>{const w=semAcento(x).split(/\s+/);while(w.length>1&&w[w.length-1].length<=2)w.pop();const k=w.join(' '); // "CUIAB TM" = Cuiabá com a última letra perdida e sujeira no fim
+    return k.length<5?'':(cfg.municipios||[]).find(c=>lev(k,semAcento(c))<=1)||''};
   // ---- números: TCO (REF.:, título e corpo) e requisição. O OCR erra dígitos, então os números são "votados".
   const normSuf=s=>s.replace(/\s+/g,'').replace(/[*°'’]/g,'º').replace(/(\d)o(?=[A-Z])/g,'$1º').replace(/º2(?=[A-Z])/g,'º').replace(/[.,'’]+$/,'');
-  // sufixos válidos: 1ºBPM/1ºCR/2026, 25ªCIPM/2ºCR/2026, SEDE/12ºBPM/3ºCR/2026, 3ºBPM/2026, QCG/2026
-  const okSuf=s=>/^[A-ZÀ-Ú]{2,12}\/\d{1,2}º[A-Z]{2,5}\/\d{1,2}º[A-Z]{2,3}\/\d{4}$/.test(s)||/^\d{1,2}[ºª][A-ZÀ-Ú]{2,}\/\d{1,2}º[A-Z]{1,4}\/\d{4}$/.test(s)||/^\d{1,2}[ºª][A-Z]{2,6}\/\d{4}$/.test(s)||/^[A-Z]{2,8}\/\d{4}$/.test(s);
+  // sufixos válidos: 1ºBPM/1ºCR/2026, 25ªCIPM/2ºCR/2026, SEDE/12ºBPM/3ºCR/2026, 3ºBPM/2026, RPMONCUIABA/CPE/2026, QCG/2026
+  const okSuf=s=>/^[A-ZÀ-Ú]{2,12}\/\d{1,2}º[A-Z]{2,5}\/\d{1,2}º[A-Z]{2,3}\/\d{4}$/.test(s)||/^\d{1,2}[ºª][A-ZÀ-Ú]{2,}\/\d{1,2}º[A-Z]{1,4}\/\d{4}$/.test(s)||/^\d{1,2}[ºª][A-Z]{2,6}\/\d{4}$/.test(s)||/^[A-ZÀ-Ú]{3,15}\/CPE\/\d{4}$/.test(s)||/^[A-Z]{2,8}\/\d{4}$/.test(s);
   const RE_NUM='\\s*(?:N[ºo°.]*\\s*)?(\\d{1,5})\\s*\\/?\\s*((?:[A-ZÀ-Ú0-9ºª°*][A-ZÀ-Ú0-9ºª°* ]{0,48}?\\s*\\/\\s*){1,4}(?:ANO\\s*,\\s*)?\\d{4})';
   const cands=[];let primeiroRef=true;
   for(const x of um.matchAll(new RegExp('(CIRCUNSTANCIADO\\s+(?:[^\\s\\d]{1,3}\\s+)?DE\\s+OCORR[ÊE]NCIA|\\bT\\.?\\s?C\\.?\\s?O\\.?(?=\\s*N)|\\bTOCO(?=\\s*N))'+RE_NUM,'gi'))){
@@ -457,7 +467,7 @@ function parsePM(t){
     if(!cidData&&/^[A-ZÀ-Ú][a-zà-ú]{2,}(?:\s+(?:d[aeo]s?|[A-ZÀ-Ú][a-zà-ú]{2,})){0,4}$/.test(m[1].trim()))cidData=m[1].trim()}
   // ---- unidade: 1º no cabeçalho (antes do "Referência"/"REF.:"); senão no rodapé; senão pelo nº do TCO
   const iRef=L.findIndex(l=>/^\W*(?:RE+F\b|Refer[êe]ncia)|TERMO\s+CIRCUNSTANCIADO/i.test(l)),cab=L.slice(0,iRef>0?iRef:12);
-  const iUni=cab.map((l,k)=>/COMPANHIA|BATALH|PELOT|ROTAM|FOR[ÇC]A\s+T[ÁA]TICA|GEFRON|CIPM|\bBPM\b|ESCOLA|DIRETORIA|ACADEMIA|CORREGEDORIA|COMANDO\s+ESPECIALIZADO/i.test(l)&&!/COMANDO\s+REGIONAL|TERMO|OCORR|REQUISI/i.test(l)?k:-1).filter(k=>k>=0).pop()??-1; // a unidade mais específica (última linha)
+  const iUni=cab.map((l,k)=>/COMPANHIA|BATALH|REGIMENTO|PELOT|ROTAM|FOR[ÇC]A\s+T[ÁA]TICA|GEFRON|CIPM|\bBPM\b|ESCOLA|DIRETORIA|ACADEMIA|CORREGEDORIA|COMANDO\s+ESPECIALIZADO/i.test(l)&&!/COMANDO\s+REGIONAL|TERMO|OCORR|REQUISI/i.test(l)?k:-1).filter(k=>k>=0).pop()??-1; // a unidade mais específica (última linha)
   if(iUni>=0){
     const maius=(l,ini)=>{const w=l.replace(/[“”"'|]/g,' ').split(/\s+/).filter(Boolean),o=[];let k=0;
       if(ini){k=w.findIndex(x=>/^\d+[ºª°2o]?$/.test(x)||/^\d+[ºª°]/.test(x));if(k<0)k=w.findIndex(x=>/^[A-ZÀ-Ú]{3,}$/.test(x));if(k<0)return''}
@@ -468,9 +478,11 @@ function parsePM(t){
     if(prox&&!/Refer[êe]ncia|COMANDO\s+REGIONAL/i.test(prox)&&(/[-–]\s*\S*$|\b(?:DE|DO|DA|DOS|DAS|E)\s*$/.test(cab[iUni])||/^\W*[a-z]?\s*[A-ZÀ-Ú]{3,}/.test(prox))){const c=maius(prox,false);if(c)uni+=' '+c}
     uni=uni.replace(/^(\d+)\s*[º°o2]?\s*(?=COMPANHIA|CIA\b)/,'$1ª ').replace(/^(\d+)\s*[ª°o2]?\s*(?=BATALH|PELOT)/,'$1º ').replace(/\s+/g,' ').trim();
     const partes=uni.split(/\s+-\s+/);let mun='';
-    if(partes.length>1){const ult=partes[partes.length-1];if(muni(ult)){mun=muni(ult);partes.pop()}}
+    if(partes.length>1){const ult=partes[partes.length-1];const c=muni(ult)||muniQuase(ult);if(c){mun=c;partes.pop()}}
     const semNum=/^(?:BATALH|COMPANHIA|PELOT)/i.test(uni)&&/\d{1,2}º\s*(?:BPM|CIPM|CIA)/.test(r._tcoSuf||''); // OCR perdeu o nº da unidade: usa o do TCO
     if(uni&&!semNum){r._orgaoRaw=uni;r.delegaciaTipo=partes.map(tituloPM).join(' - ');if(mun)r.municipio=mun;else r._munFora=true}}
+  if(!r.delegaciaTipo&&(/REGIMENTO\s+DE\s+POLICIAMENTO\s+MONTADO/i.test(um)||/^RPMON/.test(r._tcoSuf||''))){ // cabeçalho ilegível: rodapé ou sigla do TCO
+    r._orgaoRaw=r.delegaciaTipo='Regimento de Policiamento Montado';if(cidData)r.municipio=cidData}
   if(!r.delegaciaTipo){
     let bpm='',cidBpm='',npm='';
     for(const l of L){
@@ -511,6 +523,10 @@ function valorRotulo(L,re,continua){ // valor de "Rótulo: valor", com linhas de
   for(let i=0;i<L.length;i++){const m=L[i].match(re);if(!m)continue;let v=m[1].trim();
     if(continua)for(let k=i+1;k<L.length&&k<=i+4&&!RE_ROTULO.test(L[k]);k++){const lk=L[k].replace(/^[^A-ZÀ-Ú\[,]*/,'');const c=soMaiusculas(lk.replace(/^[\[,\s]+(?:PRES[OA]|SOLT[OA])?\]?[,\s]*/,''));if(!c&&!/^[\[,]/.test(lk))break;v+=' '+lk}
     return v}return''}
+function unidadePJC(L){for(const l of L){const u=l.match(/\b((?:DELEGACIA|CENTRAL\s+DE\s+(?:FLAGRANTES?|PLANT[ÃA]O))\b.*)$/);if(u){const c=soMaiusculas(u[1]);if(c.split(' ').length>=3)return c}}return''}
+// "A.A.F.A.I." (procedimento de adolescente) como o OCR costuma ler: "A.A.F.AL", "A.A.FAL.", "AAFAI"
+const RE_AAFAI=/^A[\s.,]*A[\s.,]*F[\s.,]*A[\s.,]*[IL1l|](?=[\s.,]*(?:N[ºo°.]*\s*)?\d)[\s.,]*(?:N[ºo°.]*\s*)?(\d[\d.,\/-]*\d)/i;
+const pontosNum=x=>x.replace(/(\d),(?=\d)/g,'$1.'); // "111,1.2026.222": o OCR troca ponto por vírgula
 function parsePJC(t){
   const r={},L=t.split('\n').map(l=>l.trim()).filter(l=>l&&l!==RODAPE),um=L.join(' ');let m;
   // autuado(s): campo "Autuado:" (pode ter vários nomes e continuar na linha de baixo); reserva: "Nome:"
@@ -522,12 +538,13 @@ function parsePJC(t){
     if(iTag>=0){let k=iTag,bloco=[L[iTag]];while(k>0&&k>iTag-4&&/^[^a-zà-ú\d]*[A-ZÀ-Ú]{2,}[A-ZÀ-Ú ,'\[\]-]*$/.test(L[k-1])&&!RE_ROTULO.test(L[k-1])){k--;bloco.unshift(L[k])}
       nomes=listaNomes(bloco.join(' '))}}
   if(!nomes.length){ // reserva: todos os "Nome:" das seções de pessoa (exceto as de vítima)
-    L.forEach((l,i)=>{const mm=l.match(/^.{0,4}?Nome\s*:\s*(.+)$/i);if(!mm)return;const ctx=L.slice(Math.max(0,i-3),i).join(' ');if(/V[íi]tima/i.test(ctx))return;
+    L.forEach((l,i)=>{const mm=l.match(/^.{0,4}?Nome\s*:\s*(.+)$/i)||l.match(/^.{0,4}?Nome[ .;]+([A-ZÀ-Ú]{3,} .+)$/);if(!mm)return;const ctx=L.slice(Math.max(0,i-3),i).join(' ');if(/V[íi]tima/i.test(ctx))return;
       listaNomes(soMaiusculas(mm[1])).forEach(n=>{if(!nomes.some(x=>semAcento(x)===semAcento(n)))nomes.push(n)})})}
   if(nomes.length)r.investigados=juntar(nomes);
   // procedimento e BO (corrige confusões comuns do OCR: I.P. → LP./1P, ponto perdido no nº do BO)
-  const proc=valorRotulo(L,/^.{0,4}?Procedimento\s*:\s*(.+)$/i,false);
-  if((m=proc.match(/^(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|[IL1l]\.?\s?P\.?|Inqu[ée]rito(?:\s+Policial)?|TCO|T\.C\.O\.?)\s*(?:N[ºo°.]*)?\s*([\d][\d.\/-]*\d)/i))){
+  const proc=pontosNum(valorRotulo(L,/^.{0,4}?Procedimento\s*:\s*(.+)$/i,false));
+  if((m=proc.match(RE_AAFAI))){r.procTipo='A.A.F.A.I.';r.procNumero=m[1]}
+  else if((m=proc.match(/^(A\.?\s?P\.?\s?F\.?\s?D\.?|ATP|[IL1l]\.?\s?P\.?|Inqu[ée]rito(?:\s+Policial)?|TCO|T\.C\.O\.?)\s*(?:N[ºo°.]*)?\s*([\d][\d.\/-]*\d)/i))){
     const k=m[1].toUpperCase().replace(/[\s.]/g,'');r.procTipo=k==='APFD'?'A.P.F.D.':k==='ATP'?'ATP':k.startsWith('TCO')?'TCO':'Inquérito Policial';r.procNumero=m[2]}
   let bo=valorRotulo(L,/^.{0,4}?Boletim\s+de\s+Ocorr[êe]ncia\s*:\s*(.+)$/i,false);
   if(bo){bo=bo.replace(/^BO\s*/i,'').replace(/^[1l]P\b/,'IP');const b=bo.match(/^((?:[A-Z]{1,4}\s+)?[\d][\d.\/-]*\d)/);bo=b?b[1]:'';
@@ -540,7 +557,7 @@ function parsePJC(t){
   const vit=soMaiusculas(vitBr);
   if(vit&&!/N[ÃA]O\s+(CONSTA|INFORMAD|DECLARAD)/.test(vit)){const vs=listaNomes(vitBr);r.vitimas=vs.length?juntar(vs):nomeProprio(vit)} // termo que não é nome (ex.: A Sociedade) entra como está
   // unidade: a primeira ocorrência legível de DELEGACIA… / CENTRAL DE FLAGRANTES… / CENTRAL DE PLANTÃO…
-  let uni='';for(const l of L){const u=l.match(/\b((?:DELEGACIA|CENTRAL\s+DE\s+(?:FLAGRANTES?|PLANT[ÃA]O))\b.*)$/);if(u){const c=soMaiusculas(u[1]);if(c.split(' ').length>=3){uni=c;break}}}
+  let uni=unidadePJC(L);
   // cidade da data ("Cuiabá/MT, 1 de dezembro de 2026")
   let cidData='';if((m=um.match(/([A-ZÀ-Ú][A-Za-zÀ-ú ]{2,40})\s*\/\s*MT\s*,\s*\d{1,2}\s*de\s*[a-zç]+/i))){const w=m[1].trim().split(/\s+/);for(let k=0;k<w.length&&!cidData;k++){const c=w.slice(k).join(' ');if((cfg.municipios||[]).some(x=>semAcento(x)===semAcento(c)))cidData=canonico(c,cfg.municipios)}}
   if(uni){
@@ -632,7 +649,7 @@ function parseRequisicao(txt){
   const t=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
   const um=t.replace(/\s*\n\s*/g,' ');
   let m;
-  if((m=um.match(/REQUISI[ÇC][ÃA]O DE PER[ÍI]CIA\s*N[ºo°.]*\s*:?\s*(\d{4}\.\d+\.\d+)/i)))r.docNumero=m[1];
+  if((m=um.match(/REQUISI[ÇC][ÃA]O DE PER[ÍI]CIA\s*N[ºo°.]*\s*:?\s*(\d{4}[.,]\d+[.,]\d+)/i)))r.docNumero=pontosNum(m[1]);
   const ufm=um.match(/([A-ZÀ-Úa-zà-ú ]+)\/([A-Z]{2}),\s*\d{1,2}\s+de\s+[a-zç]+\s+de\s+\d{4}/);const uf=ufm?ufm[2]:'MT';
   if(!r.docData){const dd=dataDoDoc(t);if(dd)r.docData=dd}
   // Autoridade: várias fontes, em ordem de confiança; só entra no campo o que for nome próprio de pessoa

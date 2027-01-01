@@ -1663,7 +1663,7 @@ function atualizarListasForm(){
   set('dlDelTipo',[...new Set([...(cfg.delegacias||[]),...UNIDADES_PM])]);set('dlMun',cfg.municipios||[]);set('dlDel',cfg.delegados||[])}
 
 /* ---- Informações complementares (lista repetível, como os itens) ---- */
-const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão','Laudo de Constatação Preliminar'];
+const TIPOS_INFO=['Boletim de Ocorrência','A.P.F.D.','A.A.F.A.I.','ATP','Termo Circunstanciado de Ocorrência','TCO','Inquérito Policial','Autos de Inquérito Policial','Ato Infracional','Processo','Mandado de Busca e Apreensão','Laudo de Constatação Preliminar'];
 const UNIDADES_PM=[...Array.from({length:30},(_,i)=>`${i+1}º Batalhão de Polícia Militar`),...Array.from({length:10},(_,i)=>`${i+1}ª Companhia Independente de Polícia Militar`),'Batalhão de Polícia Militar','Companhia Independente de Polícia Militar','Força Tática da Polícia Militar','Batalhão de Rondas Ostensivas Tático Móvel (ROTAM)','Polícia Rodoviária Federal','Polícia Federal','Grupo Especial de Fronteira (GEFRON)'];
 function infosDe(c){ // migra laudos antigos (bo / procedimento / texto livre) para a lista
   if(!Array.isArray(c.infos)){const l=[];
@@ -3280,7 +3280,7 @@ const cargoPerito=()=>{const c=String(cfg.cargo||'').trim();return peritoFem()?c
 // cargo da autoridade, tolerante a erros do OCR (sem acento, 0 no lugar de o, 1 no lugar de l…)
 const CARGOS=['delegad','comandante','subcomandante','capitao','tenente','major','coronel','sargento','subtenente','escrivao','escriva','investigador','agente de policia','promotor','juiz','juiza','oficial de','chefe de','diretor','superintendente','coordenador','plantonista','cmt '];
 const normOCR=l=>semAcento(l).replace(/0/g,'o').replace(/1/g,'l').replace(/[^a-z ]+/g,' ').replace(/\s+/g,' ').trim();
-function ehCargo(l){const n=normOCR(l);if(!n||n.length>80)return false;return CARGOS.some(c=>n.includes(c.trim())&&(c!=='delegad'||!/delegacia/.test(n)))||/\b(cap|cel|maj|ten|sgt)\s*(qopm|pm|bm)\b/.test(n)}
+function ehCargo(l){const n=normOCR(l).replace(/coordenadoria/g,'');if(!n||n.length>80)return false;return CARGOS.some(c=>n.includes(c.trim())&&(c!=='delegad'||!/delegacia/.test(n)))||/\b(cap|cel|maj|ten|sgt)\s*(qopm|pm|bm)\b/.test(n)}
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
 
 /* ================= Configurações (o que é usado ao abrir o app; a janela está em configuracoes.js) ================= */
