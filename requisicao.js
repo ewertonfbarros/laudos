@@ -9,7 +9,6 @@ function abrirReq(){
   $('#reqOut').textContent='';$('#reqProg').textContent='';reqPags=[];reqAntes=null;renderReqPags();
   $('#reqFileWarn').innerHTML=location.protocol==='file:'?'<p class="hint" style="color:var(--warn);margin-top:0"><b>Para ler PDF ou foto, abra o app pelo atalho "Abrir Laudos.cmd".</b> Aberto direto pelo arquivo, o navegador bloqueia a leitura. Colar o texto funciona normalmente.</p>':'';
   $('#dlgReq').showModal()}
-$('#bReq').onclick=abrirReq;
 /* ---- Leitura em segundo plano: a janela é minimizada, o perito segue no laudo e os campos são preenchidos quando a leitura termina ----
    Cada leitura fica presa ao laudo em que começou, mesmo que outro seja aberto. O que o perito digitar durante a leitura não é trocado. */
 let reqJobs=[],reqLendo=null,reqAntes=null; // reqLendo: página que o OCR está lendo agora; reqAntes: campos do laudo quando a leitura que voltou à janela foi minimizada
