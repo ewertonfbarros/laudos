@@ -341,7 +341,7 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
   .layout{display:block;height:calc(100dvh - var(--tb,96px) - 56px)}
   .layout>aside,.layout>#form,.layout>#previewWrap{display:none;height:100%;overflow:auto;border:0}
   body[data-view="lista"] .layout>aside{display:flex}
-  body[data-view="lista"] #bReq,body[data-view="lista"] #bDocx,body[data-view="lista"] #bPdf{display:none}
+  body[data-view="lista"] #bDocx,body[data-view="lista"] #bPdf{display:none}
   body[data-view="form"] .layout>#form{display:block}
   body[data-view="preview"] .layout>#previewWrap{display:block}
   #form{padding:10px}
@@ -367,10 +367,10 @@ input::file-selector-button{font:inherit;font-weight:600;cursor:pointer;border:1
 /* ===== Botões maiores no celular e mais espaço no PC (junto com a descrição por frase) ===== */
 .rec{display:none}
 @media (max-width:860px){
-  /* topo em uma linha: a importação da requisição já está no Histórico, e Configurações vira a engrenagem */
+  /* topo em uma linha: Configurações vira a engrenagem */
   .modo-frase .topbar{gap:8px;padding:6px 8px}
   .modo-frase #marca{flex:1 1 0;min-width:0;padding:0}.modo-frase[data-view="lista"] #marca small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.modo-frase #marca span{min-width:0}
-  .modo-frase:not([data-view="lista"]) #marca{flex:0 0 auto}.modo-frase:not([data-view="lista"]) #marca span,.modo-frase #bReq{display:none}
+  .modo-frase:not([data-view="lista"]) #marca{flex:0 0 auto}.modo-frase:not([data-view="lista"]) #marca span{display:none}
   .modo-frase .topbar button{font-size:14px;padding:7px 8px;white-space:nowrap}
   .modo-frase .topbar #bCfg{flex:0 0 44px;padding:0;font-size:0}.modo-frase .topbar #bCfg::before{content:'⚙️';font-size:20px}
   .modo-frase .topbar #bCfg~button,.modo-frase .topbar .sp~button:not(#bCfg){order:9;flex:1 1 100%} /* Entrar no Google: linha própria, só quando aparece */
