@@ -175,11 +175,11 @@ A ponte avisa `versao: 9` ao conectar; com ponte antiga, o app envia como antes.
 Laudo excluído fica na pasta `lixeira/<perito>` do Drive compartilhado por 180 dias (constante `DIAS_LIXEIRA`,
 contados da exclusão). Depois disso, a função `limparLixeira` manda o arquivo para a lixeira do Google, que ainda
 o guarda por 30 dias antes de apagar de vez (dá para restaurar por lá nesse período).
-- Roda sozinha uma vez por dia, por volta das 3 h, depois de instalar o gatilho: no editor, escolha a função
-  `instalarLimpeza` e clique em **Executar** (uma vez só; rodar de novo não duplica o gatilho).
+- Roda sozinha seis vezes por madrugada (perto de 0h30, 1h30 … 5h30, lista `HORAS_LIMPEZA`), depois de instalar os gatilhos:
+  no editor, escolha a função `instalarLimpeza` e clique em **Executar** (rodar de novo troca os gatilhos, não duplica).
 - Junto com o laudo vão as versões antigas dele (pasta `versoes`) e as fotos que nenhum outro laudo do mesmo perito usa ou
   já usou. Word e PDF não são apagados. A aba `usoFotos` guarda quais fotos cada laudo usa; só a limpeza escreve nela.
-- Se não der para conferir as fotos dos outros laudos, nada sai naquela noite, e o motivo fica na aba `registro`.
+- Se não der para conferir as fotos dos outros laudos, nada sai naquela rodada, e o motivo fica na aba `registro`.
 - Cada laudo enviado à lixeira do Google fica anotado na aba `registro` ("limpeza automática").
 - O índice continua dizendo que o laudo foi excluído, para os aparelhos não o trazerem de volta.
 - Se um laudo excluído voltar a ser salvo depois (editado em outro aparelho), o servidor cria um arquivo novo.
@@ -187,10 +187,11 @@ o guarda por 30 dias antes de apagar de vez (dá para restaurar por lá nesse pe
 ## Cópias antigas: uma por dia
 
 Cada envio guarda em `versoes/<perito>` o laudo como estava antes. A mesma limpeza da madrugada (`limparLixeira`, sem gatilho
-novo) deixa, dos dias que já passaram, só a última cópia de cada dia de cada laudo; as outras vão para a lixeira do Google.
+próprio) deixa, dos dias que já passaram, só a última cópia de cada dia de cada laudo; as outras vão para a lixeira do Google.
 - Não saem: as cópias do dia, as `-recebida` (alteração que não valeu, em conflito entre aparelhos) e o Word/PDF substituído.
-- O total por perito fica na aba `registro`. O que não der tempo numa noite continua na seguinte.
-- Basta salvar o código no editor: o gatilho usa o código salvo, sem publicar versão nova.
+- O total por perito fica na aba `registro`. O que não der tempo numa rodada (5 min) continua na seguinte.
+- Ao mudar o código, basta salvar no editor: os gatilhos usam o código salvo, sem publicar versão nova. Se mudar `HORAS_LIMPEZA`,
+  rode `instalarLimpeza` de novo.
 
 ## iPhone: chave por aparelho, só envia (Versão 12)
 

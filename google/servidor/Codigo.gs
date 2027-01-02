@@ -7,7 +7,7 @@
  *    quem não está na lista pode "Pedir acesso", e o gestor aprova ou recusa). Gestores e PERITOS entram sempre.
  * Quem grava é sempre este script. Cada perito só lê, no Drive, as próprias pastas de Word/PDF e de fotos (Pastas.gs).
  * A versão substituída vai para "versoes" e o laudo excluído vai para "lixeira". Passados DIAS_LIXEIRA dias da exclusão,
- * a limpeza diária (gatilho instalado por "instalarLimpeza") manda o arquivo, as versões antigas e as fotos só dele para a
+ * a limpeza diária (gatilhos instalados por "instalarLimpeza") manda o arquivo, as versões antigas e as fotos só dele para a
  * lixeira do Google, que os guarda por mais 30 dias antes de apagar de vez. A mesma limpeza deixa em "versoes" só a última
  * cópia de cada dia de cada laudo.
  *
@@ -366,20 +366,23 @@ function excluir_(u, d) {
 }
 
 /* ================= Limpeza da lixeira =================
-   Rode "instalarLimpeza" uma vez pelo editor: cria um gatilho que roda "limparLixeira" todo dia de madrugada.
+   Rode "instalarLimpeza" uma vez pelo editor: cria os gatilhos que rodam "limparLixeira" de madrugada, uma vez
+   por hora (cada rodada para em 5 min; com uma só por noite, as cópias antigas entravam mais depressa do que saíam).
    Laudo excluído há mais de DIAS_LIXEIRA dias (conta a partir da exclusão, coluna "gravadoEm" do índice) vai para a
    lixeira do Google (setTrashed), que ainda o guarda por 30 dias. Vão junto as versões antigas dele e as fotos que nenhum
    outro laudo do perito usa. Word e PDF ficam como estão. A linha do índice continua marcada "excluido" (os aparelhos
    seguem sabendo que ele foi excluído), só perde o arquivoId. Se o perito voltar a salvar esse laudo, o servidor cria um
    arquivo novo, e o app envia de novo as fotos. */
+const HORAS_LIMPEZA = [0, 1, 2, 3, 4, 5];
 function instalarLimpeza() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'limparLixeira') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('limparLixeira').timeBased().everyDays(1).atHour(3).create();
-  Logger.log('Limpeza diária instalada (por volta das 3 h). Laudo excluído há mais de ' + DIAS_LIXEIRA + ' dias vai para a lixeira do Google.');
+  // perto do minuto 30 (o Google varia 15 min para mais ou para menos): uma rodada nunca encosta na outra
+  HORAS_LIMPEZA.forEach(function (h) { ScriptApp.newTrigger('limparLixeira').timeBased().everyDays(1).atHour(h).nearMinute(30).inTimezone(FUSO).create(); });
+  Logger.log('Limpeza instalada: ' + HORAS_LIMPEZA.length + ' rodadas por noite, da meia-noite às 6 h. Laudo excluído há mais de ' + DIAS_LIXEIRA + ' dias vai para a lixeira do Google.');
 }
 function limparLixeira() {
   const inicio = Date.now(), limite = inicio - DIAS_LIXEIRA * 86400000;
-  // O Google corta a execução em 6 min: o que não der tempo fica para o dia seguinte.
+  // O Google corta a execução em 6 min: o que não der tempo fica para a próxima rodada.
   const erros = atualizarUsoFotos_(inicio + 150000); // antes da trava: o app não espera por esta leitura
   let enviados = 0, falhas = 0;
   comTrava_(function () {
@@ -429,7 +432,7 @@ function reduzirVersoes_(fim) {
   const hoje = diaDe_(Date.now()), uso = linhasUso_(), donos = {};
   linhasIndice_().forEach(function (l) { donos[l.dono] = true; });
   Object.keys(donos).forEach(function (dono) {
-    if (Date.now() > fim) return; // o resto fica para a próxima noite
+    if (Date.now() > fim) return; // o resto fica para a próxima rodada
     let n = 0, erro = '';
     try {
       const sobra = copiasSobrando_(listarVersoes_(dono, ''), hoje);
