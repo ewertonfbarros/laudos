@@ -151,7 +151,8 @@ function abrirCfg(){
   $('#addSub').onclick=()=>{coletarCfg();const id=uid();cfAt='s:'+id;cfg.subs.push({id,rotulo:'',pos:'',neg:'',controlada:true,disc:''});abrirCfg()};
   $('#addEx').onclick=()=>{coletarCfg();const id=uid();cfAt='x:'+id;cfg.exames.push({id,rotulo:'',texto:'ao exame de '});abrirCfg()};
   $('#cfgReset').onclick=()=>{if(!confirm('Restaurar substâncias, protocolos e textos fixos para o padrão? Perito, logo e modelos rápidos são mantidos.'))return;const keep={perito:cfg.perito,cargo:cfg.cargo,matricula:cfg.matricula,peritoGenero:cfg.peritoGenero,logo:cfg.logo,logoW:cfg.logoW,logoH:cfg.logoH,modelos:cfg.modelos};cfg=Object.assign(clone(DEFAULT_CFG),keep);abrirCfg()};
-  $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){const d=rm.closest('.rowed');if(d.matches('.cf-g'))d.previousElementSibling.remove();d.remove();return}cfClique(e)};
+  $('#cfgBody').onclick=e=>{const rm=e.target.closest('[data-rm]');if(rm){const d=rm.closest('.rowed'),nome=$('[data-f="rotulo"],[data-f="nome"]',d).value.trim();
+    if(nome&&!confirm(`Excluir ${d.dataset.sub?'a substância':d.dataset.ex?'o protocolo':'o modelo'} “${nome}”?\n\nA exclusão só vale depois de “Salvar configurações”.`))return;if(d.matches('.cf-g'))d.previousElementSibling.remove();d.remove();return}cfClique(e)};
   if(!cfgGestor)cfgSoPerito();
   cfgMontar();
   if(!$('#dlgCfg').open){cfgAntes=clone(cfg);$('#dlgCfg').showModal()}
@@ -168,6 +169,14 @@ function coletarCfg(){
   const mods=Object.fromEntries(cfg.modelos.map(m=>[m.id,m]));
   cfg.modelos=$$('#cfgMod [data-mod]').map(r=>({...mods[r.dataset.mod],nome:$('[data-f="nome"]',r).value}));
 }
+/* Há algo na janela diferente do que está gravado? Compara os campos com cfgAntes, sem mexer no rascunho */
+function cfgMudou(){const a=cfgAntes;if(!a)return false;const t=v=>String(v??'').replace(/\s+/g,' ').trim(),val=e=>e.type==='checkbox'?String(e.checked):e.type==='color'?e.value.toLowerCase():t(e.value),
+    era=(e,v)=>e.type==='checkbox'?String(!!v):e.type==='color'?t(v).toLowerCase():t(v),linhas=l=>[...new Set(l.map(x=>x.trim()).filter(Boolean))].join('\n');
+  const quadro=(sel,at,L)=>{const R=$$(sel);return R.length!==(L||[]).length||R.some((r,i)=>r.dataset[at]!==String(L[i].id)||$$('[data-f]',r).some(e=>val(e)!==era(e,L[i][e.dataset.f])))};
+  return $$('#cfgBody [data-cfg]').some(e=>val(e)!==era(e,a[e.dataset.cfg]))||$$('#cfgBody [data-lista]').some(e=>linhas(e.value.split('\n'))!==linhas(a[e.dataset.lista]||[]))
+    ||(cfg.logo||'')!==(a.logo||'')||$$('#cfgBody [data-novo]').some(i=>t(i.value)&&t(i.value)!==t(i.closest('.cf-g').dataset.ed))
+    ||quadro('#cfgSubs [data-sub]','sub',a.subs)||quadro('#cfgEx [data-ex]','ex',a.exames)||quadro('#cfgMod [data-mod]','mod',a.modelos)}
+$('#dlgCfg').antesDeFechar=()=>!cfgMudou()||confirm('As alterações feitas nas Configurações não foram salvas.\n\nOK: fechar e descartar as alterações.\nCancelar: continuar nas Configurações.');
 $('#bCfg').onclick=abrirCfg;
 $('#cfgExp').onclick=()=>{coletarCfg();baixar(new Blob([JSON.stringify({app:'laudos-entorpecentes',versao:1,exportadoEm:new Date().toISOString(),cfg,casos:[]})],{type:'application/json'}),'configuracoes-laudos.json')};
 $('#cfgSave').onclick=async()=>{coletarCfg();await salvarCfg();window.Nuvem?.configSalva?.();renderMarca();medirTopo();$('#dlgCfg').close();renderForm();atualizarPreviewAgora();setStatus('Configurações salvas.')};

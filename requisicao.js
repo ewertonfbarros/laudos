@@ -24,6 +24,7 @@ function mostrarPill(){const P=reqJobs.flatMap(j=>j.pags),b=$('#reqPill');b.hidd
   b.textContent=`⏳ Lendo requisição ${Math.min(P.length,P.filter(p=>!p.lendo).length+1)}/${P.length}`}
 $('#reqPill').onclick=()=>{const j=reqJobs.find(j=>j.id===caso.id);if(j)reabrirReq(j);else aviso('A requisição que está sendo lida é de outro laudo. Os campos dele serão preenchidos sozinhos.')};
 $('#dlgReq').addEventListener('close',()=>{if(reqPags.some(p=>p.lendo))limparReq()}); // fechou sem minimizar: desiste da leitura
+$('#dlgReq').antesDeFechar=()=>!reqPags.some(p=>p.lendo)||confirm('A requisição ainda está sendo lida.\n\nOK: fechar e desistir da leitura.\nCancelar: continuar lendo. Para seguir no laudo enquanto o app lê, toque em “Minimizar”.');
 let reqTecla=0;$('#form').addEventListener('input',()=>{reqTecla=Date.now()});
 // espera o perito terminar de digitar num campo da Identificação ou do Histórico (nos materiais não precisa)
 async function esperarDigitacao(){for(;;){const e=document.activeElement;
@@ -759,9 +760,17 @@ function preencherReq(txt,pags,antes){
   if(ok.length&&!antes){histTodos=false;histAt=''} // leitura feita: mostra o resumo (em segundo plano, a linha que o perito abriu continua aberta)
   if(!r.orgao&&!(antes&&cheio(caso.orgao)))R.faltam.push(['delegaciaTipo','Delegacia/Batalhão']);if(!r.autoridade&&!(antes&&cheio(caso.autoridade)))R.faltam.push(['autoridade','Autoridade']);if(!r.docData&&!(antes&&cheio(caso.docData)))R.faltam.push(['docData','Data da requisição']);
   return R}
+// campos já preenchidos que a requisição vai trocar por outro valor: [nome, valor no laudo, valor lido]
+function trocasReq(r){const pad=novoCaso(),q={...r},mostra=(k,v)=>k.endsWith('Data')?fmtData(v):String(v);
+  if(q.municipio)q.municipio=canonico(q.municipio,cfg.municipios);if(q.autoridadeCargo)q.autoridadeCargo=ajustarCargo(q.autoridadeCargo,q.autoridade||caso.autoridade);
+  const L=Object.keys(NOMES).filter(k=>!['bo','procTipo','procNumero'].includes(k)).map(k=>[k,NOMES[k]]);
+  if(!q.orgao)L.push(['delegaciaTipo','Delegacia/Batalhão'],['municipio','Município']);
+  return L.filter(([k])=>q[k]&&String(caso[k]||'').trim()&&caso[k]!==pad[k]&&semAcento(caso[k])!==semAcento(q[k])).map(([k,n])=>[n,mostra(k,caso[k]),mostra(k,q[k])])}
 function piscarReq(r){[...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});}
 $('#reqGo').onclick=()=>{
   if(reqPags.some(p=>p.lendo)){minimizarReq();return}
+  if(!reqAntes){const T=trocasReq(parseRequisicao($('#reqTxt').value)); // na leitura em segundo plano, o que o perito digitou já é mantido
+    if(T.length&&!confirmarPerda(`A requisição vai trocar o que já está no laudo:\n\n${T.map(([n,de,para])=>`• ${n}: ${de} → ${para}`).join('\n')}\n\nOK: trocar pelos dados da requisição.\nCancelar: não preencher nada.`))return}
   const antes=reqAntes,R=preencherReq($('#reqTxt').value,reqPags,antes),{r,ok,faltam}=R;renderForm();
   if(alterado()===false){$('#dlgReq').close();return}
   if(antes)resultadoReq(caso,R,[],true);$('#dlgReq').close();

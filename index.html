@@ -474,10 +474,17 @@ async function marcarGerado(ids,eds){const agora=Date.now(),alterado=id=>!!eds&&
     const c=await DB.get('caso:'+id);if(!c)continue;c.geradoEm=agora;c.alteradoAposGerar=alterado(id);await DB.set('caso:'+id,c); // não muda a data de alteração
     const i=indice.findIndex(x=>x.id===id);if(i>=0)indice[i]=entradaIndice(c)}
   await DB.set('indice',indice).catch(()=>{});renderLista()}
+/* Pergunta antes de apagar ou trocar o que já foi preenchido. Só é chamada quando há dado a perder. Em laudo já gerado, a mesma
+   pergunta serve também para a de alterado(): o perito responde uma vez só. */
+let jaPerguntou=null;
+function confirmarPerda(msg){const g=!!(caso&&caso.geradoEm&&!caso.alteradoAposGerar);
+  if(!confirm((g?`ATENÇÃO: este laudo já foi gerado em ${dataHoraCurta(caso.geradoEm)}.\n\n`:'')+msg+(g?'\n\nSe continuar, gere o laudo de novo.':'')))return false;
+  if(g){jaPerguntou=caso;setTimeout(()=>{jaPerguntou=null})} // vale só para a alteração feita em seguida
+  return true}
 // devolve false quando o perito desistiu de alterar um laudo já gerado (a alteração foi desfeita e não é gravada)
 function alterado(){if(!DB.db)return; // aba parada (ver assumirAba): já gravou tudo
   const gerado=caso&&caso.geradoEm&&!caso.alteradoAposGerar&&mudouDesdeGerado();
-  if(gerado&&baseGerado&&baseGerado.caso===caso&&!perguntaGerado(caso)){voltarAoGerado();return false}
+  if(gerado&&baseGerado&&baseGerado.caso===caso&&jaPerguntou!==caso&&!perguntaGerado(caso)){voltarAoGerado();return false}
   if(caso){delete caso._vazio;edicoes[caso.id]=(edicoes[caso.id]||0)+1}if(gerado){caso.alteradoAposGerar=true;renderAvisoGerado()}atualizarFrase();setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
 
 /* ================= Geração dos textos ================= */
@@ -2277,9 +2284,10 @@ function menosFech(m,k0){const [e,k,pre]=frE(m,k0),b=k.slice(0,-1);
     Object.keys(m).filter(q=>q.startsWith('_outro_'+pre+b+2)).forEach(q=>delete m[q]);fechTirar(m,pre+b,3)}
   else fechTirar(m,pre+b,+k.slice(-1));
   if(fraseServe(m)){const u=frUI(m);u.at=u.outra=pre+b}}
+const aliqCheia=a=>!!(a.id||a.massa||[a.res,a.ex].some(o=>Object.values(o||{}).some(Boolean)));
 // nº de alíquotas do exame complementar: tira ou acrescenta tubos no fim da lista
 function mudarNAliq(m,v){const n=Math.min(200,parseInt(v)||0),A=aliqsDe(m);if(n<1)return false;
-  if(n<A.length&&A.slice(n).some(a=>a.id||a.massa||a.un)&&!confirm(`Ficam ${n} alíquota(s). Os dados das últimas ${A.length-n} serão apagados. Continuar?`))return false;
+  if(n<A.length&&A.slice(n).some(a=>a.un||aliqCheia(a))&&!confirmarPerda(`Ficam ${n} alíquota(s). Os dados das últimas ${A.length-n} serão apagados. Continuar?`))return false;
   if(n!==A.length&&m.visto){delete m.visto.aliqId;delete m.visto.aliqUn}
   A.length=Math.min(A.length,n);while(A.length<n)A.push({id:'',massa:''});return true}
 const operRever=m=>{if(m.visto&&m.objOper)delete m.visto.objOper}; // mudou o nº de objetos: confere de novo o funcionamento
@@ -2288,7 +2296,7 @@ function frEscolher(m,k,v){const [e,s,pre]=frE(m,k),jv=x=>{if(m.visto)delete m.v
   if(s==='emb2'){if(v.startsWith('__igual')){frLimparE2(m,pre);e.emb2='';e.emb2Igual=true;[,e.emb2M,e.emb2N]=v.split('|');e.emb2N=+e.emb2N;const u=frUI(m);u.outra='';u.at=faltaVer(m)[0]||'';return}
     if(e.emb2!==v||!m.visto||!m.visto[k]){frLimparE2(m,pre);delete e.emb2Igual;e.emb2=v;e.emb2Dev=EMB2_NAO_DEV.includes(v)?'nao':'sim'}return frSeguir(m,k)} // devolução: a sugestão de sempre, a conferir
   if(k==='aliqN'){if(!mudarNAliq(m,v))return;return frSeguir(m,k)}
-  if(k==='aliqUn'||k==='aliqId'){const c=k==='aliqId'?'id':'un';if(c==='id'&&aliqsDe(m).some(a=>String(a.id||'').trim())&&!confirm('Apagar a identificação dos tubos?'))return;aliqsDe(m).forEach(a=>{if(c==='id')a.id='';else delete a.un});return frSeguir(m,k)}
+  if(k==='aliqUn'||k==='aliqId'){const c=k==='aliqId'?'id':'un';if(c==='id'&&aliqsDe(m).some(a=>String(a.id||'').trim())&&!confirmarPerda('Apagar a identificação dos tubos?'))return;aliqsDe(m).forEach(a=>{if(c==='id')a.id='';else delete a.un});return frSeguir(m,k)}
   if(k==='objNome'){if(frValor(m,k)!==v){frLimparObj(m);m.objNome=v}return frSeguir(m,k)}
   if(k==='plRecip'){if(frValor(m,k)!==v){frLimparRecip(m);m.plRecip=v}return frSeguir(m,k)}
   if(k==='plIndiv'||k==='plInflor'){m[k]=v==='sim';return frSeguir(m,k)}
@@ -2336,7 +2344,8 @@ function e2Herdar(x){const refs=caso.materiais.filter(m=>m!==x).flatMap(m=>e2Ns(
   (caso.fotosEmb2||[]).forEach(f=>{if(f.mat===x.id&&(f.niv||0)>=n){f.mat=h.m.id;f.niv=(f.niv||0)+dif}})}
 // Tira uma das embalagens; as de fora ficam
 function menosE2(m,j){const N=e2Ns(m),ult=N.length===1,F=(caso.fotosEmb2||[]).filter(f=>f.mat===m.id&&(f.niv||0)===j);
-  if(!ult&&F.length&&!confirm('Remover esta embalagem apaga também a foto dela. Continuar?'))return;
+  const o=e2Ns(m)[j]||{},apagaFoto=!ult&&F.length; // a única embalagem sai da descrição, mas a foto fica
+  if((apagaFoto||o.emb2||o.emb2Igual)&&!confirmarPerda(apagaFoto?'Remover esta embalagem apaga também a foto dela. Continuar?':'Remover esta embalagem?'))return;
   e2Fixar();
   if(ult){m.emb2Igual=false;frLimparE2(m);m.emb2=''}
   else{
@@ -2685,6 +2694,33 @@ function aoMudarTipo(m){delete m.tonalidadees; // tonalidades adicionais não pa
   else if(ehCompr(m)){if(m.tonalidade==='castanho-esverdeada')m.tonalidade='esbranquiçada';if(!m.compApres)m.compApres='comprimido';if(m.compSulco===undefined)m.compSulco=false;
     m.exame='';m.res={};if(['trouxa','tubo','cigarro','fita'].includes(m.emb)){m.emb='plast';m.embCor='transparente';m.fech='nenhum';m.esc={...m.esc,fech:1}}}}
 
+/* O que se perde ao trocar o tipo, a medida etc. ou ao aplicar um modelo: faz a mudança numa cópia do material e compara */
+function copiaTeste(m,muda){const n={...clone({...m,fotos:[]}),id:'_teste'};muda(n);delete fraseUI._teste;return n}
+function perdasDe(a,b){const P=[],some=k=>String(a[k]||'').trim()&&!String(b[k]||'').trim(),vol=ehLiq(a)&&a.medida!=='massa';
+  if(Object.keys(a.res||{}).some(k=>a.res[k]&&(b.res||{})[k]!==a.res[k]))P.push('o resultado do exame');
+  if(some('massa'))P.push(vol?'o volume':'a massa');if(some('massaDev'))P.push(vol?'o volume de devolução':'a massa de devolução');
+  if(ehComp()&&(a.aliq||[]).some((x,i)=>x.massa&&!((b.aliq||[])[i]||{}).massa))P.push('as massas das alíquotas');
+  if(some('subIdent'))P.push('a substância identificada');
+  if(a.override&&String(a.textoManual||'').trim()&&!b.override)P.push('o texto editado à mão');
+  if((a.embs||[]).some(e=>e.emb)&&!(b.embs||[]).length)P.push('as outras embalagens');
+  return P}
+const TROCA_TXT={tipo:'Trocar o tipo do material',vegTipo:'Trocar o tipo de material vegetal',medida:'Trocar entre volume e massa',semExame:'Marcar “Sem exame no plantão”',encTodo:'Encaminhar todo o material',tipoMassa:'Trocar o tipo de massa',resqChk:'Mudar a opção “Resquício”'};
+// false: o perito desistiu da troca
+function podeTrocar(m,k,v){if(!TROCA_TXT[k]||(k==='tipo'&&(m.tipo===v||(v==='mesclado'&&ehMescl(m)))))return true;
+  const n=copiaTeste(m,n=>{
+    if(k==='tipo'){const ms=v==='mesclado';n.tipo=ms?'vegetal':v;aoMudarTipo(n);if(ms){n.vegTipo='mescl';aoMudarVegTipo(n)}}
+    else if(k==='vegTipo'){n.vegTipo=v;aoMudarVegTipo(n)}
+    else if(k==='medida'){if(n.medida!==v)n.massa=n.massaDev=''}
+    else if(k==='semExame'){if(v){n.res={};n.subIdent=''}}
+    else if(k==='encTodo'){if(v)n.massaDev=''}
+    else{n.tipoMassa=k==='tipoMassa'?v:v?'Resquício':massaPadrao();if(!aceitaSolv(n)&&n.res)cfg.subs.filter(s=>s.solvente).forEach(s=>delete n.res[s.id])}
+    if(!aceitaSint(n)&&n.res){delete n.res.nbome;delete n.res.sint}}),P=perdasDe(m,n);
+  return !P.length||confirmarPerda(`${TROCA_TXT[k]} apaga ${juntar(P)} do Material ${letra(caso.materiais.indexOf(m))}. Continuar?`)}
+// modelo rápido ou "Mais usadas" em material já descrito (material novo, ainda sem nada conferido, não pergunta)
+function podeModelo(m,muda,nome){const n=copiaTeste(m,muda),P=perdasDe(m,n),desc=x=>JSON.stringify(CAMPOS_MODELO.filter(k=>!['res','exame','exameLivre','exAdic','exPad'].includes(k)).map(k=>{const y=x[k];return y===undefined||y===null||y===false||(Array.isArray(y)&&!y.length)?'':y}));
+  if((!m.visto||Object.keys(m.visto).some(k=>k!=='qtd'&&!FR_ALIQ.test(k)))&&desc(m)!==desc(n))P.unshift('a descrição');
+  return !P.length||confirmarPerda(`Aplicar ${nome} troca ou apaga ${juntar(P)} do Material ${letra(caso.materiais.indexOf(m))}. Continuar?`)}
+
 const F=$('#form');
 // Faixa fixa no topo: o protocolo aparece quando o campo dele sai da tela; nos materiais, junto com a letra e a massa do material que está na tela
 // Tipo do material vegetal: tonalidade, "constituído por" e estado padrão de cada um
@@ -2718,7 +2754,7 @@ F.addEventListener('scroll',agendarMatFixo,{passive:true});
 F.addEventListener('input',agendarMatFixo);F.addEventListener('change',agendarMatFixo);
 function onEdit(e){
   const el=e.target;if(!el.dataset)return;
-  if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
+  if(el.dataset.modelo!==undefined){if(e.type!=='change'||!el.value)return;const m=caso.materiais[+el.dataset.modelo];const mod=cfg.modelos.find(x=>x.id===el.value);if(mod&&!podeModelo(m,n=>aplicarModelo(n,mod),`o modelo “${mod.nome}”`)){renderItens();return}if(mod)aplicarModelo(m,mod);renderItens();alterado();return}
   if(el.id==='addModelo'){if(e.type!=='change'||!el.value)return;const mod=cfg.modelos.find(x=>x.id===el.value);const m=novoMaterial();if(mod)aplicarModelo(m,mod);if(ehComp())m.tipoMassa='Líquida';caso.materiais.push(m);itemAtivo=caso.materiais.length-1;el.value='';renderItens();alterado();return}
   if(el.dataset.embk!==undefined){if(e.type!=='change'||el.value==='')return;const m=caso.materiais[+el.dataset.mi],k=el.dataset.embk,u=frUI(m),at=u.at; // caixa de embalagem: a janela continua aberta
     if(el.value!=='-1')frEscolher(m,k,el.value);u.at=at;u.outra=at;renderItens();alterado();return}
@@ -2798,6 +2834,7 @@ function onEdit(e){
       const nf=k.match(/^divF\.(\d+)\.t$/);if(nf&&e.type==='change'){m.divF[+nf[1]]={t:v};Object.keys(m).filter(x=>x.startsWith(`_outro_divF.${nf[1]}.`)).forEach(x=>delete m[x])}
       if(el.dataset.rr!==undefined&&e.type==='change')renderItens();else{const g=$('#gen'+i);if(g)g.textContent=textoMaterial(m)}
       alterado();return}
+    if(el._trocaOk!==v){if(!podeTrocar(m,k,v)){renderItens();return}el._trocaOk=v} // desistiu: volta a opção de antes. O navegador avisa a mesma troca duas vezes (input e change): pergunta só na primeira
     if(fraseOn()&&(e.type==='change'||k==='qtd'))frMarcar(m,k);
     const virouMescl=k==='tipo'&&v==='mesclado';if(virouMescl)v='vegetal'; // "Mesclado (maconha + cocaína)" = material vegetal do tipo mesclado
     if(m[k]===v&&e.type==='change'&&el.dataset.rr===undefined)return;
@@ -2862,7 +2899,9 @@ F.addEventListener('click',async e=>{
   const dv=e.target.closest('[data-dival]');
   if(dv){const m=caso.materiais[+dv.dataset.mi],sid=dv.dataset.dival,k=+dv.dataset.k,a=aliqsDe(m)[k],nv=resAliq(m,k,sid)==='P'?'N':'P';
     a.res=a.res||{};if(nv===m.res[sid])delete a.res[sid];else a.res[sid]=nv;renderItens();alterado();return}
-  if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
+  if(chip){const m=caso.materiais[+chip.dataset.mi],sid=chip.dataset.chip;m.res=m.res||{};
+    if(Array.isArray(m.aliq)&&m.aliq.some(a=>(a.res||{})[sid])&&!confirmarPerda('Há alíquota com resultado diferente para esta substância. Mudar o resultado geral apaga os resultados das alíquotas. Continuar?'))return;
+    const v=m.res[sid]||'';m.res[sid]=v===''?'P':v==='P'?'N':'';
     if(Array.isArray(m.aliq))m.aliq.forEach(a=>{if(a.res)delete a.res[sid]}); // resultado geral mudou: as alíquotas voltam a segui-lo
     if(!m.res[sid]&&m.prelim)delete m.prelim[sid]; // desmarcou a substância: some também o "preliminar"
     if(v===''&&m.res[sid]==='P'&&PRELIM_AUTO.has(sid)&&!ehComp()){m.prelim=m.prelim||{};m.prelim[sid]=true} // só teste preliminar no plantão
@@ -2876,8 +2915,8 @@ F.addEventListener('click',async e=>{
   switch(b.dataset.act){
     // descrição por frase
     case 'frp':{const u=frUI(M[i]),k=b.dataset.k;u.at=frAtual(M[i])===k?'':k;u.outra='';renderItens();return}
-    case 'frveg':{const m=M[i];if(vegTipo(m)===b.dataset.v)return;frMarcar(m,'vegTipo');m.vegTipo=b.dataset.v;aoMudarVegTipo(m);if(!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint}break}
-    case 'fruso':usarDescricao(M[i],+b.dataset.j);break;
+    case 'frveg':{const m=M[i];if(vegTipo(m)===b.dataset.v||!podeTrocar(m,'vegTipo',b.dataset.v))return;frMarcar(m,'vegTipo');m.vegTipo=b.dataset.v;aoMudarVegTipo(m);if(!aceitaSint(m)&&m.res){delete m.res.nbome;delete m.res.sint}break}
+    case 'fruso':if(!podeModelo(M[i],n=>usoAplicar(n,usosDe(M[i])[+b.dataset.j].u),'esta descrição'))return;usarDescricao(M[i],+b.dataset.j);break;
     case 'frv':frEscolher(M[i],b.dataset.k,b.dataset.v);break;
     case 'frok':if(b.dataset.k==='aliqN'){const e=b.closest('.fr-p').querySelector('[data-naliq]');if(e&&!mudarNAliq(M[i],e.value)){renderItens();return}}if(frFalta(M[i],b.dataset.k)){aviso(/emb$/.test(b.dataset.k)?'Escolha a embalagem na caixa, ou remova no ✕.':'Escolha o fechamento na caixa, ou remova no ✕.',true);return}frSeguir(M[i],b.dataset.k);break;
     case 'froutra':{const m=M[i];frUI(m).outra=b.dataset.k;const q=b.dataset.k;if(q==='objNome'){if(frValor(m,q)==='outro'){renderItens();return}frLimparObj(m);m.objNome='outro';break}
@@ -2894,7 +2933,7 @@ F.addEventListener('click',async e=>{
       Object.assign(el.dataset,{mi:i,mk:rq?'resqChk':k,rr:''});onEdit({target:el,type:'change'});return}
     case 'freditar':{const m=M[i];m.textoManual=textoMaterial(m);m.override=true;frUI(m).at='';break}
     case 'frdesfaz':{const m=M[i],t=m.textoManual.trim();m.override=false;
-      if(t&&t!==textoMaterial(m).trim()&&!confirm('Voltar à frase apaga o que foi editado no texto deste material. Continuar?')){m.override=true;return}
+      if(t&&t!==textoMaterial(m).trim()&&!confirmarPerda('Voltar à frase apaga o que foi editado no texto deste material. Continuar?')){m.override=true;return}
       m.textoManual='';delete frUI(m).at;break}
     case 'frvolta':frUI(M[i]).todos=false;renderItens();return;
     case 'abriritem':abrirItem(i);atualizarPreview();return;
@@ -2903,14 +2942,14 @@ F.addEventListener('click',async e=>{
       if(n.visto&&ehComp()){delete n.visto.aliqId;delete n.visto.aliqUn} // os tubos da cópia estão em branco
       if(n.override){n.override=false;n.textoManual='';if(n.visto)n.visto={}} // o texto editado à mão não vai junto: a cópia volta a seguir os campos
       M.splice(i+1,0,n);itemAtivo=i+1;break}
-    case 'delitem':if(!confirm(`Remover o item ${letra(i)}?`))return;e2Fixar();e2Herdar(M[i]);M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
+    case 'delitem':if(!confirmarPerda(`Remover o item ${letra(i)}?`))return;e2Fixar();e2Herdar(M[i]);M.splice(i,1);itemAtivo=Math.max(0,Math.min(itemAtivo,M.length-1));break;
     case 'up':if(i>0){e2Fixar();[M[i-1],M[i]]=[M[i],M[i-1]];itemAtivo=i-1}break;
     case 'down':if(i<M.length-1){e2Fixar();[M[i+1],M[i]]=[M[i],M[i+1]];itemAtivo=i+1}break;
     case 'usarlacre':{const x=M[+b.dataset.j],m=M[i];if(!x||!m)return; // toca de novo no lacre já usado: limpa
       if(chaveLacre(m)===chaveLacre(x)){m.lacre='';m.fitaLacre=''}else{m.lacre=x.lacre;m.fitaLacre=x.fitaLacre||''}break}
     case 'balkg':caso.balancaKg=b.dataset.b;_balSig='';break; // refaz também o campo do início dos itens
     case 'addemb':maisUmaEmb(M[i]);break;
-    case 'delemb1':menosUmaEmb(M[i],+b.dataset.j);break;
+    case 'delemb1':if((M[i].embs||[])[+b.dataset.j]?.emb&&!confirmarPerda('Remover esta embalagem?'))return;menosUmaEmb(M[i],+b.dataset.j);break;
     case 'adddivf':M[i].divF.push({t:''});break;
     case 'deldivf':{const m=M[i];m.divF.splice(+b.dataset.j,1);Object.keys(m).filter(k=>k.startsWith('_outro_divF.')).forEach(k=>delete m[k]);break}
     case 'addtampa':{const m=b.dataset.p?valMk(M[i],b.dataset.p):M[i];m.tampaN=Math.min(3,nTampas(m)+1);
@@ -2922,21 +2961,23 @@ F.addEventListener('click',async e=>{
       Object.keys(M[i]).filter(k=>k.startsWith('_outro_'+(b.dataset.p?b.dataset.p+'.':'')+'tampa')).forEach(k=>delete M[i][k]);m.tampaN=nt-1;break}
     case 'addcor':{const k=b.dataset.k+'es';const a=valMk(M[i],k)||[];a.push('');gravaMk(M[i],k,a);break}
     case 'delcor':{const k=b.dataset.k+'es',j=+b.dataset.j,a=valMk(M[i],k)||[];a.splice(j,1);for(let x=j;x<=a.length;x++)delete M[i]['_outro_'+k+'.'+x];break}
-    case 'delfoto':M[i].fotos.splice(+b.dataset.k,1);break;
+    case 'delfoto':if(!confirmarPerda(`Apagar esta foto do Material ${letra(i)}?`))return;M[i].fotos.splice(+b.dataset.k,1);break;
     case 'girarfoto':girarFoto(i,+b.dataset.k);return;
     case 'girarlac':girarFoto('L',+b.dataset.k);return;
-    case 'dellac':(caso.fotosLacre||[]).splice(+b.dataset.k,1);break;
-    case 'delemb':(caso.fotosEmb2||[]).splice(+b.dataset.k,1);break;
+    case 'dellac':if(!confirmarPerda('Apagar esta foto do lacre?'))return;(caso.fotosLacre||[]).splice(+b.dataset.k,1);break;
+    case 'delemb':if(!confirmarPerda('Apagar esta foto da embalagem?'))return;(caso.fotosEmb2||[]).splice(+b.dataset.k,1);break;
     case 'giraremb':girarFoto('E',+b.dataset.k);return;
     case 'cortarfoto':cortarFoto(fotoDe(i,+b.dataset.k));return;
     case 'cortarlac':cortarFoto(fotoDe('L',+b.dataset.k));return;
     case 'cortaremb':cortarFoto(fotoDe('E',+b.dataset.k));return;
     case 'addaliq':aliqsDe(M[i]).push({id:'',massa:''});if(M[i].visto){delete M[i].visto.aliqId;delete M[i].visto.aliqUn}break;
-    case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if((A[k].id||A[k].massa)&&!confirm(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
-    case 'ldevmais':case 'ldevtira':{const V=devLinhas();if(b.dataset.act==='ldevmais')V.push('');else V.splice(+b.dataset.j,1);
+    case 'delaliq':{const A=aliqsDe(M[i]),k=+b.dataset.k;if(A.length<2)return;if(aliqCheia(A[k])&&!confirmarPerda(`Remover a alíquota ${rotAliq(letra(i),k,A.length)}?`))return;A.splice(k,1);break}
+    case 'ldevmais':case 'ldevtira':{const V=devLinhas();if(b.dataset.act==='ldevmais')V.push('');else{const l=String(V[+b.dataset.j]||'').trim();if(l&&!confirmarPerda(`Remover o lacre de devolução ${l}?`))return;V.splice(+b.dataset.j,1)}
       devConferir();renderEnc();alterado();if(b.dataset.act==='ldevmais'){const f=$(`[data-ldev="${V.length-1}"]`);if(f)f.focus()}return}
     case 'salvarModelo':{const nome=prompt('Nome do modelo rápido:',resumoModelo(M[i]));if(!nome)return;const c={};CAMPOS_MODELO.forEach(k=>c[k]=clone(M[i][k]));cfg.modelos.push({id:uid(),nome,c});await salvarCfg();renderForm();setStatus('Modelo salvo.');return}
-    case 'agora':{const d=new Date();caso.encData=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;caso.encHora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;renderForm();alterado();return}
+    case 'agora':{const d=new Date(),dia=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`,hora=`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      if((caso.encData&&caso.encData!==dia||caso.encHora&&caso.encHora!==hora)&&!confirmarPerda(`O encerramento já está com ${[caso.encData&&fmtData(caso.encData),caso.encHora].filter(Boolean).join(' às ')}. Trocar pela data e hora de agora?`))return;
+      caso.encData=dia;caso.encHora=hora;renderForm();alterado();return}
     case 'req':abrirReq();return;
     case 'dupLaudo':perguntarDuplicar();return;
     case 'delLaudo':excluirLaudoAberto();return;
@@ -2950,7 +2991,7 @@ F.addEventListener('click',async e=>{
     case 'idmodo':{const s=$('#idR [data-k="modo"]');histAt='';if(s.value===b.dataset.v){histVer();atualizarPreviewAgora();return}s.value=b.dataset.v;s.dispatchEvent(new Event('change',{bubbles:true}));return}
     case 'histTodos':histTodos=!histTodos;renderForm();atualizarPreviewAgora();return;
     case 'addinfo':infosDe(caso).push({tipo:'',numero:''});renderForm();alterado();{const l=$$('[data-ik="tipo"]');if(l.length)l[l.length-1].focus()}return;
-    case 'delinfo':{const L=infosDe(caso),k=+b.dataset.ii;if((L[k].tipo||L[k].numero)&&!confirm(`Remover a informação complementar ${k+1}?`))return;L.splice(k,1);renderForm();alterado();return}
+    case 'delinfo':{const L=infosDe(caso),k=+b.dataset.ii;if((L[k].tipo||L[k].numero)&&!confirmarPerda(`Remover a informação complementar ${k+1}?`))return;L.splice(k,1);renderForm();alterado();return}
     default:return;
   }
   if(fraseOn()&&['add','dupitem'].includes(b.dataset.act))abrirItem(itemAtivo);else renderItens();
@@ -3301,7 +3342,12 @@ const cargoPerito=()=>{const c=String(cfg.cargo||'').trim();return peritoFem()?c
 const CARGOS=['delegad','comandante','subcomandante','capitao','tenente','major','coronel','sargento','subtenente','escrivao','escriva','investigador','agente de policia','promotor','juiz','juiza','oficial de','chefe de','diretor','superintendente','coordenador','plantonista','cmt '];
 const normOCR=l=>semAcento(l).replace(/0/g,'o').replace(/1/g,'l').replace(/[^a-z ]+/g,' ').replace(/\s+/g,' ').trim();
 function ehCargo(l){const n=normOCR(l).replace(/coordenadoria/g,'');if(!n||n.length>80)return false;return CARGOS.some(c=>n.includes(c.trim())&&(c!=='delegad'||!/delegacia/.test(n)))||/\b(cap|cel|maj|ten|sgt)\s*(qopm|pm|bm)\b/.test(n)}
-document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))e.target.closest('dialog').close()});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-close]'))return;const d=e.target.closest('dialog');if(podeFechar(d))d.close()});
+/* Janelas que perguntam antes de fechar quando há algo a perder (✕, Cancelar e Esc): d.antesDeFechar devolve false para continuar aberta */
+const podeFechar=d=>!d.antesDeFechar||d.antesDeFechar();
+['dlgCfg','dlgReq'].forEach(id=>$('#'+id).addEventListener('cancel',e=>{if(e.target===e.currentTarget&&!podeFechar(e.target))e.preventDefault()}));
+// Roda do mouse com o cursor num campo de número: rola a tela, em vez de mudar o número sem o perito perceber
+document.addEventListener('wheel',e=>{const a=document.activeElement;if(a&&a===e.target&&a.type==='number')a.blur()},{passive:true,capture:true});
 
 /* ================= Configurações (o que é usado ao abrir o app; a janela está em configuracoes.js) ================= */
 const limparCfg=c=>{Object.keys(c).forEach(k=>{if(typeof c[k]==='string')c[k]=c[k].trim()});return c}; // tira espaços sobrando no início/fim (ex.: "Nome " → vírgula com espaço antes no laudo)
