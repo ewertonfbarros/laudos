@@ -446,7 +446,24 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)gravarPende
 window.addEventListener('beforeunload',()=>{gravarPendente()});window.addEventListener('pagehide',()=>{gravarPendente()});
 /* ---- Situação do laudo: guarda quando o Word/PDF foi gerado; editar depois mostra aviso para gerar de novo ---- */
 const dataHoraCurta=t=>{const d=new Date(t);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
-function renderAvisoGerado(){const el=$('#avisoGerado');if(!el)return;const mostra=!!(caso&&caso.geradoEm&&caso.alteradoAposGerar);el.hidden=!mostra;
+/* Laudo gerado e ainda sem alteração: guarda uma cópia dele. Na primeira alteração, o app pergunta; "Cancelar" volta para a cópia.
+   A cópia é refeita só quando muda o laudo aberto ou a data de geração: renderForm() também roda no meio de uma alteração. */
+let baseGerado=null; // {caso, geradoEm, json, fotos}
+const SO_TELA=new Set(['visto','duvReq','atualizadoEm','perito','matricula','subsInfo','alteradoAposGerar']); // não são conteúdo digitado do laudo
+function copiaLaudo(c,tudo){const fotos=[],json=JSON.stringify(c,(k,v)=>!tudo&&(SO_TELA.has(k)||k[0]==='_')?undefined:k==='src'&&typeof v==='string'?fotos.push(v)-1:v);return{json,fotos}} // fotos à parte, sem duplicar na memória
+function guardarGerado(){if(!caso||!caso.geradoEm||caso.alteradoAposGerar){baseGerado=null;return}
+  if(!baseGerado||baseGerado.caso!==caso||baseGerado.geradoEm!==caso.geradoEm)baseGerado={caso,geradoEm:caso.geradoEm,igual:copiaLaudo(caso),...copiaLaudo(caso,true)}}
+function mudouDesdeGerado(){const b=baseGerado;if(!b||b.caso!==caso)return true;const a=copiaLaudo(caso);
+  return a.json!==b.igual.json||a.fotos.some((s,i)=>s!==b.igual.fotos[i])}
+const perguntaGerado=c=>confirm(`ATENÇÃO: este laudo já foi gerado em ${dataHoraCurta(c.geradoEm)}.\n\nTem certeza de que quer alterar o laudo?\n\nOK: fazer a alteração. Depois, gere o laudo de novo.\nCancelar: manter o laudo como foi gerado.`);
+function voltarAoGerado(){const b=baseGerado,n=JSON.parse(b.json,(k,v)=>k==='src'&&typeof v==='number'?b.fotos[v]:v),y=$('#form').scrollTop;
+  ['atualizadoEm','perito','matricula','subsInfo'].forEach(k=>{if(caso[k]===undefined)delete n[k];else n[k]=caso[k]}); // gravados pelo app, não pelo perito
+  caso=n;itemAtivo=Math.max(0,Math.min(itemAtivo,n.materiais.length-1));
+  const parar=e=>e.stopImmediatePropagation(); // refazer a tela tira o campo que estava em uso, e o navegador avisa a mudança dele: não pode valer de novo
+  ['input','change'].forEach(t=>addEventListener(t,parar,true));try{renderForm()}finally{['input','change'].forEach(t=>removeEventListener(t,parar,true))}
+  $('#form').scrollTop=y;atualizarPreviewAgora();
+  setTimeout(()=>{setStatus('Alteração cancelada.');aviso('Alteração cancelada. O laudo continua como foi gerado.')})} // depois dos avisos da própria alteração
+function renderAvisoGerado(){guardarGerado();const el=$('#avisoGerado');if(!el)return;const mostra=!!(caso&&caso.geradoEm&&caso.alteradoAposGerar);el.hidden=!mostra;
   el.innerHTML=mostra?`⚠ Este laudo já foi gerado em ${dataHoraCurta(caso.geradoEm)} e foi alterado depois. Gere de novo depois de alterar, para o arquivo entregue ficar igual ao laudo.`:''}
 const edicoes={}; // quantas vezes cada laudo foi alterado nesta abertura do app
 const contarEdicoes=ids=>Object.fromEntries(ids.map(id=>[id,edicoes[id]||0]));
@@ -457,8 +474,11 @@ async function marcarGerado(ids,eds){const agora=Date.now(),alterado=id=>!!eds&&
     const c=await DB.get('caso:'+id);if(!c)continue;c.geradoEm=agora;c.alteradoAposGerar=alterado(id);await DB.set('caso:'+id,c); // não muda a data de alteração
     const i=indice.findIndex(x=>x.id===id);if(i>=0)indice[i]=entradaIndice(c)}
   await DB.set('indice',indice).catch(()=>{});renderLista()}
+// devolve false quando o perito desistiu de alterar um laudo já gerado (a alteração foi desfeita e não é gravada)
 function alterado(){if(!DB.db)return; // aba parada (ver assumirAba): já gravou tudo
-  if(caso){delete caso._vazio;edicoes[caso.id]=(edicoes[caso.id]||0)+1}if(caso&&caso.geradoEm&&!caso.alteradoAposGerar){caso.alteradoAposGerar=true;renderAvisoGerado()}atualizarFrase();setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
+  const gerado=caso&&caso.geradoEm&&!caso.alteradoAposGerar&&mudouDesdeGerado();
+  if(gerado&&baseGerado&&baseGerado.caso===caso&&!perguntaGerado(caso)){voltarAoGerado();return false}
+  if(caso){delete caso._vazio;edicoes[caso.id]=(edicoes[caso.id]||0)+1}if(gerado){caso.alteradoAposGerar=true;renderAvisoGerado()}atualizarFrase();setStatus('Salvando…');salvarCaso();atualizarPreview();if(typeof renderBal==='function')renderBal()}
 
 /* ================= Geração dos textos ================= */
 // Cores da embalagem/fechamento: a primeira fica em m.embCor (ou m.fechCor) e as adicionais em m.embCores (m.fechCores)
@@ -2989,7 +3009,7 @@ async function addFotos(i,files){const imgs=[...files].filter(f=>f.type.startsWi
           if(cod&&cod.length>=5){m.lacre=cod;aviso(`Lacre ${cod} lido na foto. Confira o número.`)}
           else aviso('Não consegui ler o código de barras na foto. Use "📷 Ler" (câmera ao vivo) ou digite o número do lacre.',true)}}
       dest.push(o);novas.push(o)}catch(err){alert('Não foi possível ler a imagem: '+err.message)}}
-  itemAtivo=idx;renderItens();alterado();return novas}
+  itemAtivo=idx;renderItens();return alterado()===false?[]:novas}
 F.addEventListener('change',e=>{const d=e.target.dataset;if(d.file!==undefined||d.cam!==undefined){const cam=d.cam!==undefined;
     addFotos(d.file??d.cam,e.target.files).then(n=>{if(cam&&n.length===1)cortarFoto(n[0],true)}); // foto recém-tirada: já abre o corte (pode usar inteira)
     e.target.value=''}
