@@ -124,7 +124,7 @@ async function entregar(blob,nome,acao){
 /* Depois de gerar o Word/PDF: grava o laudo e continua nele, para gerar o outro formato sem precisar reabrir (laudo novo: botão "Novo laudo") */
 async function concluirLaudo(nome,c,eds){
   if(!caso||caso.id!==c.id){if(!c._vazio)await marcarGerado([c.id],eds);return} // outro laudo foi aberto antes de o compartilhamento terminar
-  if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=eds[c.id]!==(edicoes[c.id]||0)}
+  if(!caso._vazio){caso.geradoEm=Date.now();caso.alteradoAposGerar=eds[c.id]!==(edicoes[c.id]||0);renderAvisoGerado()}
   window.limparReq?.(); // a requisição lida não passa para o próximo laudo
   const ok=await gravarCaso();renderAvisoGerado();
   if(ok||caso._vazio)setStatus(`"${nome}" gerado. O laudo continua aberto.`)} // se a gravação falhou, fica à vista o "Erro ao salvar"

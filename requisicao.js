@@ -34,10 +34,11 @@ async function concluirReq(j){
   if(!reqJobs.includes(j))return;reqJobs=reqJobs.filter(x=>x!==j);mostrarPill();
   if(!c||!DB.db)return; // laudo excluído durante a leitura, ou app aberto em outra aba
   const txt=j.pags.map(p=>p.txt.trim()).filter(Boolean).join('\n\n'),falhas=j.pags.filter(p=>p.erro).map(p=>p.nome),aberto=c===caso;
+  if(!aberto&&c.geradoEm&&!c.alteradoAposGerar&&!perguntaGerado(c))return; // laudo já gerado, fora da tela: pergunta antes de preencher
   const atual=caso;let R;
   caso=c;try{R=preencherReq(txt,j.pags,j.antes)}finally{caso=atual} // as funções de preenchimento usam o laudo "atual"
   if(R.ok.length){
-    if(aberto){atualizarTopo();alterado();piscarReq(R.r)}
+    if(aberto){atualizarTopo();if(alterado()===false)return;piscarReq(R.r)}
     else{delete c._vazio;edicoes[c.id]=(edicoes[c.id]||0)+1;if(c.geradoEm)c.alteradoAposGerar=true;await gravarCaso(c)
       if(caso.id===c.id&&caso!==c){caso=c;renderForm();atualizarPreviewAgora()}}} // o laudo foi aberto bem na hora da gravação
   resultadoReq(c,R,falhas,aberto)}
@@ -761,8 +762,9 @@ function preencherReq(txt,pags,antes){
 function piscarReq(r){[...Object.keys(NOMES),'delegaciaTipo','municipio'].forEach(k=>{if(r[k]){const el=$(`[data-k="${k}"]`);if(el){el.classList.add('filled');setTimeout(()=>el.classList.remove('filled'),3000)}}});}
 $('#reqGo').onclick=()=>{
   if(reqPags.some(p=>p.lendo)){minimizarReq();return}
-  const antes=reqAntes,R=preencherReq($('#reqTxt').value,reqPags,antes),{r,ok,faltam}=R;if(antes)resultadoReq(caso,R,[],true);
-  renderForm();alterado();$('#dlgReq').close();
+  const antes=reqAntes,R=preencherReq($('#reqTxt').value,reqPags,antes),{r,ok,faltam}=R;renderForm();
+  if(alterado()===false){$('#dlgReq').close();return}
+  if(antes)resultadoReq(caso,R,[],true);$('#dlgReq').close();
   setStatus((ok.length?'Requisição importada: '+ok.join(', ')+'.':'Nenhum campo reconhecido na requisição.')+(faltam.length?` Não encontrado(s): ${faltam.map(f=>f[1]).join(', ')} — preencha no campo destacado em amarelo.`:''));
   piscarReq(r);
   faltam.forEach(([k])=>{const el=$(`[data-k="${k}"]`);if(el)el.classList.add('falta')});
